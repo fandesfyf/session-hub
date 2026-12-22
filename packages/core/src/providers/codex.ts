@@ -18,13 +18,95 @@ import {
   fileStatOrThrow,
   streamJsonlFile,
 } from "./base.js";
+import { calculateCost } from "../services/pricing.js";
 import {
   fileChangesFromToolCalls,
   mergeAssistantText,
   titleFromUserText,
 } from "./utils.js";
 
-export const CODEX_PARSER_VERSION = "1.0.0";
+export const CODEX_PARSER_VERSION = "1.0.1";
+
+export interface CodexTokenUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheCreation: number;
+}
+
+function emptyTokenUsage(): CodexTokenUsage {
+  return { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+}
+
+function addTokenUsage(target: CodexTokenUsage, delta: CodexTokenUsage): void {
+  target.input += delta.input;
+  target.output += delta.output;
+  target.cacheRead += delta.cacheRead;
+  target.cacheCreation += delta.cacheCreation;
+}
+
+function hasTokenUsage(u: CodexTokenUsage): boolean {
+  return (
+    u.input > 0 ||
+    u.output > 0 ||
+    u.cacheRead > 0 ||
+    u.cacheCreation > 0
+  );
+}
+
+function pickTokenField(
+  obj: Record<string, unknown> | undefined,
+  key: string,
+): number {
+  const v = obj?.[key];
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+function usageFromTokenBlock(
+  block: Record<string, unknown> | undefined,
+): CodexTokenUsage | null {
+  if (!block) {
+    return null;
+  }
+  const input = pickTokenField(block, "input_tokens");
+  let output =
+    pickTokenField(block, "output_tokens") +
+    pickTokenField(block, "reasoning_output_tokens");
+  const cacheRead = pickTokenField(block, "cached_input_tokens");
+  const cacheCreation = pickTokenField(block, "cache_write_input_tokens");
+  const totalTokens = pickTokenField(block, "total_tokens");
+
+  if (
+    input === 0 &&
+    output === 0 &&
+    cacheRead === 0 &&
+    cacheCreation === 0 &&
+    totalTokens > 0
+  ) {
+    // Leju / partial Codex exports often only populate total_tokens on last_token_usage.
+    output = totalTokens;
+  }
+
+  const usage = { input, output, cacheRead, cacheCreation };
+  return hasTokenUsage(usage) ? usage : null;
+}
+
+/** Exported for unit tests — maps Codex `event_msg.token_count`.info to usage numbers. */
+export function tokenUsageFromInfo(
+  info: Record<string, unknown> | undefined,
+): CodexTokenUsage {
+  const total = asRecord(info?.total_token_usage);
+  const last = asRecord(info?.last_token_usage);
+  const fromTotal = usageFromTokenBlock(total);
+  const fromLast = usageFromTokenBlock(last);
+  if (fromTotal) {
+    return fromTotal;
+  }
+  if (fromLast) {
+    return fromLast;
+  }
+  return emptyTokenUsage();
+}
 
 interface CodexLine {
   timestamp?: string;
@@ -116,27 +198,6 @@ function parseFunctionCall(
   };
 }
 
-function tokenUsageFromInfo(info: Record<string, unknown> | undefined): {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheCreation: number;
-} {
-  const total = asRecord(info?.total_token_usage);
-  const last = asRecord(info?.last_token_usage);
-  const pick = (obj: Record<string, unknown> | undefined, key: string): number => {
-    const v = obj?.[key];
-    return typeof v === "number" ? v : 0;
-  };
-  const src = total && pick(total, "total_tokens") > 0 ? total : last;
-  return {
-    input: pick(src, "input_tokens"),
-    output: pick(src, "output_tokens"),
-    cacheRead: pick(src, "cached_input_tokens"),
-    cacheCreation: pick(src, "cache_write_input_tokens"),
-  };
-}
-
 function extractGitBranches(meta: Record<string, unknown> | undefined): string[] | undefined {
   const git = asRecord(meta?.git);
   if (!git) {
@@ -178,10 +239,15 @@ async function parseCodexFile(filePath: string): Promise<ProviderParseResult> {
   let userCount = 0;
   let aiCount = 0;
 
-  let totalInput = 0;
-  let totalOutput = 0;
-  let totalCacheRead = 0;
-  let totalCacheCreation = 0;
+  const sessionTokenTotals = emptyTokenUsage();
+  let turnTokenSnapshot: CodexTokenUsage | null = null;
+
+  const flushTurnTokenSnapshot = () => {
+    if (turnTokenSnapshot && hasTokenUsage(turnTokenSnapshot)) {
+      addTokenUsage(sessionTokenTotals, turnTokenSnapshot);
+    }
+    turnTokenSnapshot = null;
+  };
 
   let latestRateLimits: unknown;
   let latestRateLimitsAt: string | undefined;
@@ -267,16 +333,17 @@ async function parseCodexFile(filePath: string): Promise<ProviderParseResult> {
       case "event_msg": {
         const evt = payload.type;
         if (evt === "task_started") {
+          flushTurnTokenSnapshot();
           finalizeDraft();
           draft = { toolCalls: [] };
         } else if (evt === "task_complete") {
+          flushTurnTokenSnapshot();
           finalizeDraft();
         } else if (evt === "token_count") {
           const usage = tokenUsageFromInfo(asRecord(payload.info));
-          totalInput = Math.max(totalInput, usage.input);
-          totalOutput = Math.max(totalOutput, usage.output);
-          totalCacheRead = Math.max(totalCacheRead, usage.cacheRead);
-          totalCacheCreation = Math.max(totalCacheCreation, usage.cacheCreation);
+          if (hasTokenUsage(usage)) {
+            turnTokenSnapshot = usage;
+          }
           if (draft) {
             draft.inputTokens = usage.input;
             draft.outputTokens = usage.output;
@@ -355,6 +422,7 @@ async function parseCodexFile(filePath: string): Promise<ProviderParseResult> {
   });
 
   finalizeDraft();
+  flushTurnTokenSnapshot();
 
   if (!rawId) {
     const base = filePath.replace(/\\/g, "/").split("/").pop() ?? "unknown";
@@ -392,6 +460,20 @@ async function parseCodexFile(filePath: string): Promise<ProviderParseResult> {
     };
   }
 
+  const usageForCost = {
+    inputTokens: sessionTokenTotals.input,
+    outputTokens: sessionTokenTotals.output,
+    cacheReadTokens: sessionTokenTotals.cacheRead,
+    cacheCreationTokens: sessionTokenTotals.cacheCreation,
+  };
+  const primaryModel =
+    modelsUsed.size > 0 ? [...modelsUsed][0]! : "codex-mini";
+  let costBreakdown = calculateCost(primaryModel, usageForCost);
+  // ponytail: unknown custom model IDs get a codex-mini estimate so usage USD is non-zero when tokens are.
+  if (costBreakdown.totalUsd === 0 && hasTokenUsage(sessionTokenTotals)) {
+    costBreakdown = calculateCost("codex-mini", usageForCost);
+  }
+
   const session: NormalizedSession = {
     sessionId,
     provider: "codex",
@@ -405,10 +487,14 @@ async function parseCodexFile(filePath: string): Promise<ProviderParseResult> {
     sourceMissing: false,
     userMessages: userCount,
     aiMessages: aiCount,
-    inputTokens: totalInput,
-    outputTokens: totalOutput,
-    cacheReadTokens: totalCacheRead,
-    cacheCreationTokens: totalCacheCreation,
+    inputTokens: sessionTokenTotals.input,
+    outputTokens: sessionTokenTotals.output,
+    cacheReadTokens: sessionTokenTotals.cacheRead,
+    cacheCreationTokens: sessionTokenTotals.cacheCreation,
+    ...(costBreakdown.totalUsd > 0 ||
+    hasTokenUsage(sessionTokenTotals)
+      ? { totalCost: costBreakdown.totalUsd }
+      : {}),
     filesChanged: filePathSet.size,
     totalAdditions: totalAdds,
     totalDeletions: totalDels,

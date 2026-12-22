@@ -28,6 +28,10 @@ describe("runIncrementalScan", () => {
       "codex:a1111111-1111-4111-8111-111111111111",
     );
     expect(session?.provider).toBe("codex");
+    expect(session?.inputTokens).toBeGreaterThan(0);
+
+    const usage = db.getUsageStats().find((r) => r.provider === "codex");
+    expect(usage?.outputTokens).toBeGreaterThan(0);
 
     db.close();
   });
