@@ -58,6 +58,7 @@
         {
           "id": "sessionHub.sessions",
           "name": "Sessions",
+          "type": "webview",
           "contextualTitle": "Session Hub"
         },
         {

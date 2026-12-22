@@ -1,5 +1,12 @@
 import { SessionIdSchema, UiFromWebviewMessageSchema } from "@session-hub/core";
-import type { SessionId, UiFromWebviewMessage } from "@session-hub/core";
+import type { ProviderId, SessionId, UiFromWebviewMessage } from "@session-hub/core";
+
+import {
+  parseInstallTarget,
+  parsePanelView,
+  parseProviderId,
+  type PanelView,
+} from "./parse-utils.js";
 
 export type UiExtensionMessage =
   | { type: "usage/fetch"; requestId?: string }
@@ -17,7 +24,35 @@ export type UiExtensionMessage =
       copyOnly?: boolean;
     }
   | { type: "host/export"; requestId?: string; sessionId: SessionId }
-  | { type: "host/archive"; requestId?: string; sessionId: SessionId };
+  | { type: "host/archive"; requestId?: string; sessionId: SessionId }
+  | { type: "setup/status"; requestId?: string }
+  | {
+      type: "setup/install-mcp";
+      requestId?: string;
+      target: "cursor" | "claude" | "codex" | "all";
+    }
+  | {
+      type: "setup/install-skill";
+      requestId?: string;
+      target: "cursor" | "claude" | "codex" | "all";
+    }
+  | { type: "setup/install-all"; requestId?: string }
+  | {
+      type: "panel/open";
+      requestId?: string;
+      view: PanelView;
+      sessionId?: SessionId;
+      turn?: number;
+    }
+  | {
+      type: "sessions/list";
+      requestId?: string;
+      cwd?: string;
+      tool?: ProviderId;
+      limit?: number;
+      includeHidden?: boolean;
+      query?: string;
+    };
 
 export type ParsedInbound =
   | { kind: "official"; message: UiFromWebviewMessage }
@@ -43,76 +78,144 @@ function parseSessionId(o: Record<string, unknown>, key: string): SessionId | un
   return parsed.success ? (parsed.data as SessionId) : undefined;
 }
 
+function hasExtendedSessionsList(o: Record<string, unknown>): boolean {
+  return (
+    "includeHidden" in o ||
+    (typeof o.query === "string" && o.query.length > 0) ||
+    (typeof o.limit === "number" && o.limit > 100)
+  );
+}
+
+function parseExtendedSessionsList(
+  o: Record<string, unknown>,
+  requestId: string | undefined,
+): UiExtensionMessage | undefined {
+  return {
+    type: "sessions/list",
+    requestId,
+    cwd: typeof o.cwd === "string" ? o.cwd : undefined,
+    tool: parseProviderId(o.tool),
+    limit: typeof o.limit === "number" ? o.limit : undefined,
+    includeHidden: o.includeHidden === true,
+    query: typeof o.query === "string" ? o.query : undefined,
+  };
+}
+
 export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
+  const o = record(raw);
+  if (o && typeof o.type === "string") {
+    const requestId = optionalRequestId(o);
+    switch (o.type) {
+      case "setup/status":
+        return { kind: "extension", message: { type: "setup/status", requestId } };
+      case "setup/install-mcp": {
+        const target = parseInstallTarget(o.target);
+        if (target) {
+          return {
+            kind: "extension",
+            message: { type: "setup/install-mcp", requestId, target },
+          };
+        }
+        break;
+      }
+      case "setup/install-skill": {
+        const target = parseInstallTarget(o.target);
+        if (target) {
+          return {
+            kind: "extension",
+            message: { type: "setup/install-skill", requestId, target },
+          };
+        }
+        break;
+      }
+      case "setup/install-all":
+        return { kind: "extension", message: { type: "setup/install-all", requestId } };
+      case "panel/open": {
+        const view = parsePanelView(o.view);
+        if (view) {
+          return {
+            kind: "extension",
+            message: {
+              type: "panel/open",
+              requestId,
+              view,
+              sessionId: parseSessionId(o, "sessionId"),
+              turn: typeof o.turn === "number" ? o.turn : undefined,
+            },
+          };
+        }
+        break;
+      }
+      case "sessions/list":
+        if (hasExtendedSessionsList(o)) {
+          return {
+            kind: "extension",
+            message: parseExtendedSessionsList(o, requestId)!,
+          };
+        }
+        break;
+      case "usage/fetch":
+        return { kind: "extension", message: { type: "usage/fetch", requestId } };
+      case "changes/load": {
+        const sessionId = parseSessionId(o, "sessionId");
+        const format = o.format;
+        if (!sessionId || (format !== "summary" && format !== "diff")) {
+          break;
+        }
+        return {
+          kind: "extension",
+          message: {
+            type: "changes/load",
+            requestId,
+            sessionId,
+            format,
+            file: typeof o.file === "string" ? o.file : undefined,
+          },
+        };
+      }
+      case "host/resume": {
+        const sessionId = parseSessionId(o, "sessionId");
+        if (!sessionId) {
+          break;
+        }
+        return {
+          kind: "extension",
+          message: {
+            type: "host/resume",
+            requestId,
+            sessionId,
+            copyOnly: o.copyOnly === true,
+          },
+        };
+      }
+      case "host/export": {
+        const sessionId = parseSessionId(o, "sessionId");
+        if (!sessionId) {
+          break;
+        }
+        return {
+          kind: "extension",
+          message: { type: "host/export", requestId, sessionId },
+        };
+      }
+      case "host/archive": {
+        const sessionId = parseSessionId(o, "sessionId");
+        if (!sessionId) {
+          break;
+        }
+        return {
+          kind: "extension",
+          message: { type: "host/archive", requestId, sessionId },
+        };
+      }
+      default:
+        break;
+    }
+  }
+
   const official = UiFromWebviewMessageSchema.safeParse(raw);
   if (official.success) {
     return { kind: "official", message: official.data };
-  }
-
-  const o = record(raw);
-  if (!o || typeof o.type !== "string") {
-    return { kind: "invalid", message: official.error.message };
-  }
-
-  const requestId = optionalRequestId(o);
-
-  switch (o.type) {
-    case "usage/fetch":
-      return { kind: "extension", message: { type: "usage/fetch", requestId } };
-    case "changes/load": {
-      const sessionId = parseSessionId(o, "sessionId");
-      const format = o.format;
-      if (!sessionId || (format !== "summary" && format !== "diff")) {
-        break;
-      }
-      return {
-        kind: "extension",
-        message: {
-          type: "changes/load",
-          requestId,
-          sessionId,
-          format,
-          file: typeof o.file === "string" ? o.file : undefined,
-        },
-      };
-    }
-    case "host/resume": {
-      const sessionId = parseSessionId(o, "sessionId");
-      if (!sessionId) {
-        break;
-      }
-      return {
-        kind: "extension",
-        message: {
-          type: "host/resume",
-          requestId,
-          sessionId,
-          copyOnly: o.copyOnly === true,
-        },
-      };
-    }
-    case "host/export": {
-      const sessionId = parseSessionId(o, "sessionId");
-      if (!sessionId) {
-        break;
-      }
-      return {
-        kind: "extension",
-        message: { type: "host/export", requestId, sessionId },
-      };
-    }
-    case "host/archive": {
-      const sessionId = parseSessionId(o, "sessionId");
-      if (!sessionId) {
-        break;
-      }
-      return {
-        kind: "extension",
-        message: { type: "host/archive", requestId, sessionId },
-      };
-    }
-    default:
-      break;
   }
 
   return { kind: "invalid", message: official.error.message };
