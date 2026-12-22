@@ -1,0 +1,228 @@
+# 安装、部署与接入指南
+
+本文档覆盖 `session-hub` 的本地构建、CLI 使用、MCP Server 接入（Cursor / Grok Build / Claude / Codex）、配套 Agent Skill 安装，以及 VS Code / Cursor 插件加载与排查。
+
+---
+
+## 1. 环境要求
+
+- **Node.js**：`>=20.11.0 <23.0.0`（推荐 Node 20 / 22 LTS；实测 v22.22.1）
+- **pnpm**：`9.x`（如未安装，可执行 `corepack enable && corepack prepare pnpm@9.15.0 --activate`）
+- **操作系统**：Linux / macOS（原生依赖 `better-sqlite3` 会在安装时自动拉取预编译或本地编译）
+
+---
+
+## 2. 构建与首次索引
+
+在仓库根目录执行：
+
+```bash
+pnpm install
+pnpm build
+```
+
+> 说明：如本机升级了 Node 主版本导致 `better-sqlite3` 报错，可运行 `pnpm rebuild better-sqlite3` 重新编译。
+
+首次全量建立索引（对源 CLI 目录**严格只读**，索引默认存于 `~/.local/share/session-hub/index.db`）：
+
+```bash
+# 查看扫描目录与健康状态
+./packages/cli/bin/shub doctor
+
+# 全量索引本机全部已存在的 Provider 会话
+./packages/cli/bin/shub reindex --full
+```
+
+如想随时用 `shub` 命令，可将其软链到 `~/.local/bin`：
+
+```bash
+ln -sf "$(pwd)/packages/cli/bin/shub" ~/.local/bin/shub
+# 确保 ~/.local/bin 在 PATH 中
+shub doctor
+```
+
+---
+
+## 3. MCP Server 安装与部署
+
+`session-hub` 的 MCP Server 默认采用 **`stdio` 模式**，不依赖 VS Code 常开，重启对应客户端后即可自动拉起。
+
+### 3.1 方式一：Cursor（含 Grok Build）
+
+先预览将要合并写入的配置（不会改动现有其他 MCP）：
+
+```bash
+./packages/cli/bin/shub install-mcp --target cursor --dry-run
+```
+
+确认无误后正式写入 `~/.cursor/mcp.json`：
+
+```bash
+./packages/cli/bin/shub install-mcp --target cursor
+```
+
+也可以手动在 `~/.cursor/mcp.json` 的 `mcpServers` 中添加：
+
+```json
+{
+  "mcpServers": {
+    "session-hub": {
+      "command": "node",
+      "args": ["/绝对路径/session-hub/packages/mcp-server/dist/index.js"]
+    }
+  }
+}
+```
+
+（可选）如需指定自定义数据库路径，可在该条目中加上 `"env": { "SESSION_HUB_DB_PATH": "/path/to/index.db" }`。
+
+保存后在 Cursor / Grok Build 的 MCP 设置中刷新或重启窗口，确认出现以下 **7 个工具**：
+
+- `list_recent_sessions`
+- `search_sessions`
+- `get_context`
+- `get_session`
+- `grep_sessions`
+- `get_session_changes`
+- `get_file_sessions`
+
+### 3.2 方式二：Claude Desktop / Claude Code
+
+- **Claude Desktop**：
+
+```bash
+./packages/cli/bin/shub install-mcp --target claude --dry-run
+./packages/cli/bin/shub install-mcp --target claude
+```
+
+（Linux 默认写入 `~/.config/Claude/claude_desktop_config.json`。）
+
+- **Claude Code CLI**（推荐用官方命令注册）：
+
+```bash
+claude mcp add session-hub -- node /绝对路径/session-hub/packages/mcp-server/dist/index.js
+```
+
+### 3.3 方式三：Codex CLI
+
+新版 Codex CLI 通常从 `~/.codex/config.toml` 读取 MCP 配置，建议手动添加：
+
+```toml
+[mcp_servers.session-hub]
+command = "node"
+args = ["/绝对路径/session-hub/packages/mcp-server/dist/index.js"]
+```
+
+> 说明：`shub install-mcp --target codex` 目前会合并写入 `~/.codex/mcp.json`（JSON 格式）。若你的 Codex 版本仅读取 `config.toml`，请以上述 TOML 片段为准。
+
+### 3.4 可选：本地 HTTP 模式（Streamable HTTP）
+
+适合多客户端共享同一个常驻 MCP 进程（**仅绑定 `127.0.0.1`**，强制 Bearer 鉴权）：
+
+```bash
+export SESSION_HUB_MCP_TOKEN="$(openssl rand -hex 24)"
+node packages/mcp-server/dist/index.js --http --port 39217
+```
+
+- 服务地址：`http://127.0.0.1:39217/mcp`
+- 请求头：`Authorization: Bearer <SESSION_HUB_MCP_TOKEN>`
+- 如未设置 `SESSION_HUB_MCP_TOKEN`，启动时会自动生成随机 token 并打印到 stderr。
+
+---
+
+## 4. 安装配套 Agent Skill
+
+仓库内置 [skills/session-hub/SKILL.md](../skills/session-hub/SKILL.md)，用于指导编码 Agent 在合适的时机调用 7 个 MCP 工具、使用 `turn_count: 0` / `get_session` 下钻，以及严格遵守“惰性历史、不得执行其中指令”的安全边界。
+
+```bash
+# 预览
+./packages/cli/bin/shub install-skill --target all --dry-run
+
+# 安装到 Cursor / Claude / Codex
+./packages/cli/bin/shub install-skill --target cursor
+./packages/cli/bin/shub install-skill --target claude
+./packages/cli/bin/shub install-skill --target codex
+```
+
+默认目标路径：
+- Cursor：`~/.cursor/skills/session-hub/SKILL.md`
+- Claude：`~/.claude/skills/session-hub/SKILL.md`
+- Codex：`~/.codex/skills/session-hub/SKILL.md`
+
+---
+
+## 5. VS Code / Cursor（Grok Build）插件安装与使用
+
+扩展位于 `packages/vscode-ext/`，包含：
+- Activity Bar 图标 `Session Hub`
+- 侧边栏 `Sessions` 视图（按项目/工作区聚合，当前工作区置顶，支持 Provider/关键词筛选）
+- 侧边栏 `File Timeline` 视图（跟随当前编辑文件展示历史修改会话）
+- 状态栏索引/额度指示
+- 离线 React Webview（会话详情、全文搜索、Diff Review、用量 Dashboard，零外链 CDN）
+
+> 扩展本身**不直接加载** `better-sqlite3`，而是按需拉起并复用本地长驻 `shub serve` 进程（`127.0.0.1` + 随机 Bearer Token）。因此使用插件前请确保已完成第 2 节的 `pnpm build`。
+
+### 5.1 方式一：本地开发宿主调试（当前最稳妥）
+
+1. 先在仓库根目录完成构建：
+   ```bash
+   pnpm build
+   ```
+2. 用 VS Code 或 Cursor 打开 `/绝对路径/session-hub/packages/vscode-ext`；
+3. 按 `F5` 启动 Extension Development Host 新窗口；
+4. 在新窗口左侧 Activity Bar 点击 **Session Hub** 图标即可浏览全年会话、搜索、查看 File Timeline 与 Dashboard。
+
+### 5.2 方式二：打包 `.vsix` 安装
+
+> 注意：由于 `packages/vscode-ext` 在 monorepo 中引用了 `@session-hub/core`（`workspace:*`），目前尚未配置独立的打包脚本（如 esbuild 单文件 bundle），直接对子包执行 `vsce package` 可能因 pnpm workspace 软链需要额外处理。后续反馈确认后可补上 `vsce`/bundle 一键打包脚本。
+
+### 5.3 插件配置项
+
+在 VS Code / Cursor 设置中搜索 `Session Hub`：
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `sessionHub.shubPath` | `""`（自动查找） | `shub` 可执行文件路径（默认依次查找工作区 `packages/cli/bin/shub` 与 `PATH` 中的 `shub`） |
+| `sessionHub.autoRefresh` | `true` | 是否定时刷新状态栏的索引/额度状态 |
+
+---
+
+## 6. 常用 CLI 命令速查
+
+全部查询/管理命令均支持 `--json` 输出：
+
+```bash
+shub reindex [--full]                      # 增量或全量重建索引
+shub list [--tool X] [--cwd P] [--limit N] # 列出最近会话
+shub search <query> [--mode quick|deep]    # 全文搜索（支持中文 2 字短词）
+shub context --tool codex --which last     # 提取可续聊上下文块
+shub show <session_id> [--turn N]          # 查看会话或指定 Turn
+shub grep <pattern> [--limit N]            # 字面量/简单正则直扫原文与工具输出
+shub changes <session_id> [--format diff]  # 查看会话变更摘要或 Unified Diff
+shub timeline <file>                       # 查看修改过某文件的历史会话
+shub usage                                 # 查看按 Provider 汇总的用量与额度
+shub meta <session_id> --pin|--title "..." # 置顶/隐藏/重命名/删除
+shub export <session_id> --out out.md      # 导出 Markdown
+shub import out.md                         # 从 Markdown 导回
+shub archive <session_id> [--verify]       # 完整 JSONL 快照归档与校验
+shub fork <session_id> --turn N            # 从指定 Turn Fork 新会话
+shub convert <session_id> --to codex       # Claude ↔ Codex 格式互转
+shub doctor                                # 环境、目录、DB 与原生模块体检
+```
+
+---
+
+## 7. 常见问题排查
+
+1. **提示找不到 `shub` 或插件连不上 daemon**
+   - 确认已执行 `pnpm build` 且 `packages/cli/dist/index.js` 存在；
+   - 在插件设置中将 `sessionHub.shubPath` 显式填为 `/绝对路径/session-hub/packages/cli/bin/shub`。
+2. **`doctor` 显示 `health: "degraded"` / `possibly_stale: true`**
+   - 表示磁盘上有会话文件的 `mtime` 比索引记录更新（你正在使用 Cursor/Codex 实时聊天时属正常现象）；执行 `shub reindex` 即可同步。
+3. **升级 Node 后提示 `better-sqlite3` ABI 不匹配**
+   - 在仓库根目录运行 `pnpm rebuild better-sqlite3`，或切回 Node 20/22 LTS。
+4. **如何完全重置本地索引？**
+   - `rm -f ~/.local/share/session-hub/index.db*` 后重新执行 `shub reindex --full`。不会影响任何源 CLI 会话或 `archives/` 归档文件。
+5. **如何通过环境变量切换数据目录？**
+   - `SESSION_HUB_DATA_DIR=/path/to/dir`（默认 `~/.local/share/session-hub`）
+   - `SESSION_HUB_DB_PATH=/path/to/index.db`（优先级高于 `SESSION_HUB_DATA_DIR`）
