@@ -1,0 +1,9 @@
+{"type":"api-request-route","provider":"customEndpoint","sessionId":"sess-demo-001"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-10T08:00:00.000Z","sessionId":"sess-demo-001","content":"queued prompt"}
+{"parentUuid":null,"isSidechain":true,"type":"user","message":{"role":"user","content":"sidechain subtask"},"timestamp":"2026-01-10T08:00:01.000Z","cwd":"/workspace/demo-app","gitBranch":"main","sessionId":"sess-demo-001"}
+{"type":"api-request-blob","sessionId":"sess-demo-001","message":{"role":"user","content":[{"type":"text","text":"mirror user prompt should be skipped"}]}}
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"Fix the login bug in session-hub fixtures"},"timestamp":"2026-01-10T08:00:05.000Z","cwd":"/workspace/demo-app","gitBranch":"main","sentAtMs":1736496005000,"sessionId":"sess-demo-001"}
+{"parentUuid":"u1","isSidechain":false,"type":"assistant","message":{"role":"assistant","model":"demo-model","usage":{"input_tokens":120,"output_tokens":40,"cache_read_input_tokens":10,"cache_creation_input_tokens":5},"content":[{"type":"text","text":"I will patch the file."},{"type":"tool_use","id":"tu-1","name":"Edit","input":{"file_path":"src/auth.ts","old_string":"a","new_string":"b"}}]},"timestamp":"2026-01-10T08:00:10.000Z","sessionId":"sess-demo-001"}
+{"type":"last-prompt","lastPrompt":"Fix the login bug in session-hub fixtures","sessionId":"sess-demo-001"}
+{"type":"system","subtype":"info","message":"session started","timestamp":"2026-01-10T08:00:00.000Z"}
+{not valid json
