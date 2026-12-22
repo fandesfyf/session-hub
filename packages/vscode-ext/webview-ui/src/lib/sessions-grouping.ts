@@ -1,0 +1,44 @@
+import type { SessionAnchor } from "../types.js";
+
+export function projectKey(session: SessionAnchor): string {
+  const cwd = session.cwd?.trim();
+  if (!cwd) return "（无项目路径）";
+  const parts = cwd.replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? cwd;
+}
+
+export function projectPath(session: SessionAnchor): string {
+  return session.cwd ?? "";
+}
+
+export interface ProjectGroup {
+  key: string;
+  path: string;
+  sessions: SessionAnchor[];
+}
+
+export function groupByProject(sessions: SessionAnchor[]): ProjectGroup[] {
+  const map = new Map<string, ProjectGroup>();
+  for (const s of sessions) {
+    const key = projectKey(s);
+    const path = projectPath(s);
+    let g = map.get(key);
+    if (!g) {
+      g = { key, path, sessions: [] };
+      map.set(key, g);
+    }
+    g.sessions.push(s);
+  }
+  for (const g of map.values()) {
+    g.sessions.sort((a, b) => Date.parse(b.last_modified) - Date.parse(a.last_modified));
+  }
+  return [...map.values()].sort((a, b) => {
+    const ta = a.sessions[0] ? Date.parse(a.sessions[0].last_modified) : 0;
+    const tb = b.sessions[0] ? Date.parse(b.sessions[0].last_modified) : 0;
+    return tb - ta;
+  });
+}
+
+export function sumSessionCost(sessions: SessionAnchor[]): number {
+  return sessions.reduce((acc, s) => acc + (s.estimated_cost_usd ?? 0), 0);
+}

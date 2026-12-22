@@ -1,0 +1,248 @@
+import type { ReactElement } from "react";
+import type { AppView, ProviderId } from "../types.js";
+
+type IconProps = { size?: number; className?: string };
+
+export function IconSessions({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M2 3.5A1.5 1.5 0 0 1 3.5 2h5A1.5 1.5 0 0 1 10 3.5V5h2.5A1.5 1.5 0 0 1 14 6.5v6A1.5 1.5 0 0 1 12.5 14h-9A1.5 1.5 0 0 1 2 12.5v-9ZM3.5 3a.5.5 0 0 0-.5.5V6h6V3.5a.5.5 0 0 0-.5-.5h-5ZM3 7v5.5a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5V7H3Z"
+      />
+    </svg>
+  );
+}
+
+export function IconSearch({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M6.5 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 1a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm4.85 7.35 2.8 2.8-.7.7-2.8-2.8.7-.7Z"
+      />
+    </svg>
+  );
+}
+
+export function IconDiff({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M3 2h7v1H4v10h9V7h1v7H3V2Zm9-1 3 3-3 3V3h-2V1h2ZM6 5h6v1H6V5Zm0 3h4v1H6V8Z"
+      />
+    </svg>
+  );
+}
+
+export function IconTimeline({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M2 3h12v1H2V3Zm0 4h8v1H2V7Zm0 4h10v1H2v-1Zm10-6h2v6h-1V6h-1V5Z"
+      />
+    </svg>
+  );
+}
+
+export function IconChart({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M3 13V8h2v5H3Zm4 0V3h2v10H7Zm4 0V6h2v7h-2Z"
+      />
+    </svg>
+  );
+}
+
+export function IconSetup({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M8 1.5 9.2 3h1.3l.5 1.3 1.2-.3.9 1-.9 1 .3 1.2-1.3.5-.5 1.3H9.2L8 11.5 6.8 10H5.5l-.5-1.3-1.2.3-.9-1 .9-1-.3-1.2 1.3-.5.5-1.3h1.3L8 1.5ZM8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"
+      />
+    </svg>
+  );
+}
+
+export function IconRefresh({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M8 2.5a5.5 5.5 0 0 1 5.45 4.65h-1.1A4.5 4.5 0 1 0 8 12.5v1A5.5 5.5 0 1 1 8 2.5Zm.5-2v3h-3v1h4V.5Z"
+      />
+    </svg>
+  );
+}
+
+export function IconFolder({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1 1.5h5.5A1.5 1.5 0 0 1 14 6v6.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5V4.5Z"
+      />
+    </svg>
+  );
+}
+
+export function IconChevron({ open, size = 12, className }: IconProps & { open: boolean }) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      aria-hidden
+      style={{ transform: open ? "rotate(90deg)" : undefined }}
+    >
+      <path fill="currentColor" d="M6 4l4 4-4 4V4Z" />
+    </svg>
+  );
+}
+
+export function IconTerminal({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path fill="currentColor" d="M2 3h12v10H2V3Zm1 1v8h10V4H3Zm1.5 2 2 2-2 2v-1l1-1-1-1V7Zm2.5 4h4v1H6v-1Z" />
+    </svg>
+  );
+}
+
+export function IconPin({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path fill="currentColor" d="M8 1 9 5h3l-2 2 1 5-2-1-2 1 1-5-2-2h3L8 1Z" />
+    </svg>
+  );
+}
+
+export function IconHide({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M8 3c2.8 0 5.2 1.6 6.5 4-.3.5-.6 1-1 1.4l-1-1c.7-1.1 1.8-2 3-2.5C14.5 6.2 11.5 4 8 4 4.5 4 1.5 6.2.5 8.9c.7.5 1.8 1.4 3 2.5l-1 1C2.1 12.3 1.8 11.8 1.5 11.3 2.8 8.9 5.2 7 8 7Zm0 2a3 3 0 0 0-2.8 4l1.2-1.2a1.5 1.5 0 1 1 2.1-2.1L9.2 9A3 3 0 0 0 8 5Zm5.3 3.3-5.6 5.6-.7-.7 5.6-5.6.7.7Z"
+      />
+    </svg>
+  );
+}
+
+export function IconOpenPanel({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path fill="currentColor" d="M2 2h12v12H2V2Zm1 1v4h5V3H3Zm6 0v10h4V3H9ZM3 8v7h5V8H3Z" />
+    </svg>
+  );
+}
+
+export function IconFilter({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path fill="currentColor" d="M2 3h12v1.5L9 9v4l-2 1V9L2 4.5V3Z" />
+    </svg>
+  );
+}
+
+export function IconSend({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path fill="currentColor" d="M2 2l12 6-12 6 3-6-3-6Zm2.8 6L4 11.2 10.5 8 4 4.8 4.8 8Z" />
+    </svg>
+  );
+}
+
+const NAV_ICONS: Record<AppView, (p: IconProps) => ReactElement> = {
+  sessions: IconSessions,
+  session: IconSessions,
+  search: IconSearch,
+  diff: IconDiff,
+  timeline: IconTimeline,
+  dashboard: IconChart,
+  setup: IconSetup,
+};
+
+export function navIconFor(view: AppView, props?: IconProps) {
+  const C = NAV_ICONS[view] ?? IconSessions;
+  return <C {...props} />;
+}
+
+/** Minimal geometric marks per provider (clean-room). */
+export function ProviderGlyph({ provider, size = 14 }: { provider: ProviderId; size?: number }) {
+  const s = size;
+  switch (provider) {
+    case "cursor":
+      return (
+        <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
+          <polygon fill="var(--pv-cursor)" points="2,14 2,2 14,8" />
+        </svg>
+      );
+    case "codex":
+      return (
+        <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
+          <rect x="2" y="2" width="12" height="12" rx="2" fill="var(--pv-codex)" />
+          <rect x="5" y="5" width="6" height="6" fill="var(--sh-bg)" opacity="0.35" />
+        </svg>
+      );
+    case "claude":
+      return (
+        <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
+          <circle cx="8" cy="8" r="6" fill="var(--pv-claude)" />
+          <circle cx="8" cy="8" r="2.5" fill="var(--sh-bg)" />
+        </svg>
+      );
+    case "antigravity":
+      return (
+        <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
+          <path fill="var(--pv-antigravity)" d="M8 1 15 15H1Z" />
+        </svg>
+      );
+    case "grok":
+      return (
+        <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
+          <path
+            fill="var(--pv-grok)"
+            d="M3 3h4v4H3V3Zm6 0h4v4H9V3ZM3 9h4v4H3V9Zm6 2h4v2H9v-2Z"
+          />
+        </svg>
+      );
+    default:
+      return (
+        <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
+          <circle cx="8" cy="8" r="5" fill="var(--sh-muted)" />
+        </svg>
+      );
+  }
+}
+
+export function ProviderFilterIcon({
+  provider,
+  active,
+  onClick,
+}: {
+  provider: ProviderId | "all";
+  active: boolean;
+  onClick: () => void;
+}) {
+  const label = provider === "all" ? "全部" : provider;
+  return (
+    <button
+      type="button"
+      className={`pv-filter ${active ? "active" : ""}`}
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+    >
+      {provider === "all" ? (
+        <span className="pv-all">∗</span>
+      ) : (
+        <ProviderGlyph provider={provider} size={12} />
+      )}
+    </button>
+  );
+}

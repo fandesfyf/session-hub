@@ -55,7 +55,7 @@ export function DiffReviewView({
   }
 
   return (
-    <div className="diff-view">
+    <div className="diff-view view-page">
       <div className="diff-toolbar">
         <span className="badge">{sessionId}</span>
         {changesPayload?.truncated ? <span className="badge warn">diff 已截断</span> : null}

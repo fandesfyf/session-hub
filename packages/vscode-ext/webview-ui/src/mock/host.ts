@@ -1,64 +1,79 @@
 import type { InboundMessage, OutboundMessage } from "../bridge.js";
 import { nextRequestId } from "../bridge.js";
 import type {
+  ProviderId,
   SessionAnchor,
   SessionChangesPayload,
   SessionDetailPayload,
   SessionId,
+  SetupStatusPayload,
   UsageDashboardPayload,
 } from "../types.js";
 
-const MOCK_SESSION_ID = "codex:mock-session-001" as SessionId;
+const MOCK_TOTAL = 4730;
 
-const mockSessions: SessionAnchor[] = [
-  {
-    session_id: MOCK_SESSION_ID,
-    provider: "codex",
-    title: "实现 session-hub Webview UI",
-    cwd: "/home/user/workspace/session-hub",
-    last_modified: new Date().toISOString(),
-    preview: "配置 React + Vite 离线构建",
-    turn_count: 4,
-    model: "gpt-5.3-codex",
-  },
-  {
-    session_id: "cursor:mock-002" as SessionId,
-    provider: "cursor",
-    title: "修复索引增量刷新",
-    cwd: "/home/user/workspace/session-hub",
-    last_modified: new Date(Date.now() - 86_400_000).toISOString(),
-    preview: "FTS5 trigram 中文搜索",
-    turn_count: 12,
-    model: "composer",
-  },
+const PROJECTS = [
+  "/home/user/workspace/session-hub",
+  "/home/user/workspace/feishu-ci-agent-miaoda",
+  "/home/user/workspace/leju-robot-core",
+] as const;
+
+const TITLES = [
+  "实现 Webview 离线 UI 与 CCAssist 风格会话列表",
+  "修复 FTS5 trigram 中文搜索与增量索引",
+  "轮臂运动学标定参数回归",
+  "北通手柄按键映射与 debounce",
+  "配置 shub serve daemon 健康检查",
+  "MCP get_context 惰性历史安全边界",
+  "Codex rate_limits 状态栏展示",
+  "Apply/Undo diff 预览与冲突检测",
 ];
+
+function buildMockSessions(): SessionAnchor[] {
+  const out: SessionAnchor[] = [];
+  let n = 0;
+  const providers: ProviderId[] = ["cursor", "codex", "claude", "antigravity", "grok"];
+  for (const cwd of PROJECTS) {
+    for (let i = 0; i < 12; i++) {
+      const provider = providers[n % providers.length];
+      const id = `${provider}:mock-${n}` as SessionId;
+      const hoursAgo = n * 5 + i * 2;
+      out.push({
+        session_id: id,
+        provider,
+        title: TITLES[n % TITLES.length],
+        cwd,
+        last_modified: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+        preview: "本地 mock 会话预览文本…",
+        turn_count: 4 + (n % 20),
+        model: provider === "codex" ? "gpt-5.3-codex" : "composer",
+        estimated_cost_usd: Math.round((0.02 + (n % 10) * 0.03) * 100) / 100,
+        pinned: n % 17 === 0,
+      });
+      n++;
+    }
+  }
+  return out;
+}
+
+const mockSessions = buildMockSessions();
+const MOCK_SESSION_ID = mockSessions[0].session_id;
 
 const mockDetail: SessionDetailPayload = {
   session_id: MOCK_SESSION_ID,
-  title: "实现 session-hub Webview UI",
+  title: mockSessions[0].title,
   turns: [
     {
       turn_index: 0,
-      user_text: "请搭建 **React + Vite** 离线 webview，禁止 CDN。\n\n```ts\nconst base = './';\n```",
-      assistant_text: "已配置 `base: './'`，资源打进 `dist/`。",
+      user_text: "请参考 CCAssist 样式整理会话列表 UI",
+      assistant_text: "已新增 SessionsView 与紧凑工具栏。",
       model: "gpt-5.3-codex",
       input_tokens: 1200,
       output_tokens: 400,
       context_window: 128000,
       context_used_tokens: 8000,
       timestamp: new Date().toISOString(),
-      tool_summaries: ["Read package.json", "Write vite.config.ts"],
-    },
-    {
-      turn_index: 1,
-      user_text: "加上全文搜索视图",
-      assistant_text: "SearchView 支持 Quick / Deep 与高亮。",
-      model: "gpt-5.3-codex",
-      input_tokens: 2000,
-      output_tokens: 600,
-      context_window: 128000,
-      context_used_tokens: 12000,
-      timestamp: new Date().toISOString(),
+      tool_summaries: ["Read App.tsx", "Write SessionsView.tsx"],
     },
   ],
 };
@@ -68,23 +83,40 @@ const mockChanges: SessionChangesPayload = {
   format: "diff",
   files: [
     {
-      file_path: "packages/vscode-ext/webview-ui/src/App.tsx",
+      file_path: "packages/vscode-ext/webview-ui/src/views/SessionsView.tsx",
       operation: "edit",
-      additions: 42,
-      deletions: 3,
+      additions: 120,
+      deletions: 0,
       turn_index: 0,
-      diff: `--- a/packages/vscode-ext/webview-ui/src/App.tsx
-+++ b/packages/vscode-ext/webview-ui/src/App.tsx
-@@ -1,3 +1,5 @@
- import React from "react";
-+import { Nav } from "./components/Nav";
-+
- export function App() {
--  return <div>placeholder</div>;
-+  return <div><Nav /></div>;
- }`,
+      diff: `--- a/SessionsView.tsx
++++ b/SessionsView.tsx
+@@ -0,0 +1,3 @@
++export function SessionsView() {
++  return null;
++}`,
     },
   ],
+};
+
+const mockSetupStatus: SetupStatusPayload = {
+  cursor: {
+    mcpInstalled: true,
+    mcpPath: "~/.cursor/mcp.json",
+    skillInstalled: false,
+    skillPath: "~/.cursor/skills/session-hub/SKILL.md",
+  },
+  claude: {
+    mcpInstalled: false,
+    mcpPath: "~/.claude/settings.json",
+    skillInstalled: true,
+    skillPath: "~/.claude/skills/session-hub/SKILL.md",
+  },
+  codex: {
+    mcpInstalled: true,
+    mcpPath: "~/.codex/config.toml",
+    skillInstalled: true,
+    skillPath: "~/.codex/skills/session-hub/SKILL.md",
+  },
 };
 
 const mockUsage: UsageDashboardPayload = {
@@ -119,6 +151,13 @@ const mockUsage: UsageDashboardPayload = {
   ],
   totals: { session_count: 30, total_tokens: 312_000, estimated_cost_usd: 3.3 },
   activity_by_day: buildActivityDays(),
+  by_provider: {
+    cursor: { tokens: 95_000, cost_usd: 0.85, session_count: 14 },
+    codex: { tokens: 180_000, cost_usd: 1.72, session_count: 22 },
+    claude: { tokens: 24_000, cost_usd: 0.42, session_count: 8 },
+    antigravity: { tokens: 8_000, cost_usd: 0.12, session_count: 3 },
+    grok: { tokens: 5_000, cost_usd: 0.19, session_count: 2 },
+  },
 };
 
 function buildActivityDays(): Record<string, number> {
@@ -140,12 +179,26 @@ export function handleMockMessage(
 
   switch (message.type) {
     case "init":
-      reply({ type: "ready", requestId: rid, daemonConnected: true });
+      reply({
+        type: "ready",
+        requestId: rid,
+        daemonConnected: true,
+        mode: "sidebar",
+      });
       reply({ type: "usage/dashboard", payloadJson: JSON.stringify(mockUsage) });
       break;
-    case "sessions/list":
-      reply({ type: "sessions/list", requestId: rid, sessions: mockSessions, possiblyStale: false });
+    case "sessions/list": {
+      const limit = message.limit ?? 50;
+      const slice = mockSessions.slice(0, Math.min(limit, mockSessions.length));
+      reply({
+        type: "sessions/list",
+        requestId: rid,
+        sessions: slice,
+        possiblyStale: slice.length < MOCK_TOTAL,
+        totalCount: MOCK_TOTAL,
+      });
       break;
+    }
     case "search": {
       const q = message.query.toLowerCase();
       const sessions = mockSessions.filter(
@@ -158,7 +211,7 @@ export function handleMockMessage(
         requestId: rid,
         query: message.query,
         mode: message.mode ?? "quick",
-        sessions,
+        sessions: sessions.slice(0, 20),
         hint: sessions.length === 0 ? "Quick 无命中，可尝试 Deep 模式" : undefined,
       });
       break;
@@ -168,7 +221,7 @@ export function handleMockMessage(
         type: "session/detail",
         requestId: rid,
         sessionId: message.sessionId,
-        title: mockDetail.title,
+        title: mockSessions.find((s) => s.session_id === message.sessionId)?.title ?? mockDetail.title,
         turnsJson: JSON.stringify(mockDetail.turns),
         truncated: false,
       });
@@ -184,16 +237,45 @@ export function handleMockMessage(
     case "usage/fetch":
       reply({ type: "usage/dashboard", requestId: rid, payloadJson: JSON.stringify(mockUsage) });
       break;
+    case "setup/status":
+      reply({ type: "setup/status", requestId: rid, status: { ...mockSetupStatus } });
+      break;
+    case "setup/install-mcp":
+    case "setup/install-skill":
+    case "setup/install-all":
+      reply({
+        type: "setup/status",
+        requestId: rid,
+        status: {
+          ...mockSetupStatus,
+          cursor: { ...mockSetupStatus.cursor, mcpInstalled: true, skillInstalled: true },
+        },
+      });
+      break;
+    case "timeline/open":
+      reply({
+        type: "timeline/file",
+        requestId: rid,
+        fileQuery: message.file,
+        sessions: mockSessions.slice(0, 6).map((s) => ({
+          session_id: s.session_id,
+          title: s.title,
+          provider: s.provider,
+          change_count: 1 + (s.turn_count ?? 0) % 5,
+          last_modified: s.last_modified,
+        })),
+      });
+      break;
+    case "panel/open":
     case "apply/preview":
     case "meta":
-    case "timeline/open":
     case "host/resume":
     case "host/export":
     case "host/archive":
       reply({
         type: "error",
         requestId: rid,
-        message: `[mock] 已收到 ${message.type}，请在 VS Code 宿主中实现`,
+        message: `[mock] 已收到 ${message.type}`,
         code: "mock_only",
       });
       break;
