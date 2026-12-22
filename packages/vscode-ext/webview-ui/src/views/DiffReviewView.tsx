@@ -1,0 +1,228 @@
+import { useEffect, useState } from "react";
+import type { BridgeSend } from "../app-state.js";
+import { nextRequestId } from "../bridge.js";
+import { parseUnifiedDiff, type DiffLine } from "../lib/diff.js";
+import type { FileChangeDiff, FileChangeSummary, SessionId } from "../types.js";
+import { isFileChangeDiff } from "../types-guards.js";
+
+export function DiffReviewView({
+  sessionId,
+  send,
+  changesPayload,
+  onSelectSession,
+}: {
+  sessionId: SessionId | null;
+  send: BridgeSend;
+  changesPayload: {
+    session_id: SessionId;
+    files: Array<FileChangeSummary | FileChangeDiff>;
+    truncated?: boolean;
+  } | null;
+  onSelectSession: (id: SessionId) => void;
+}) {
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"unified" | "split">("unified");
+
+  useEffect(() => {
+    if (sessionId) {
+      send({
+        type: "changes/load",
+        requestId: nextRequestId(),
+        sessionId,
+        format: "diff",
+      });
+    }
+  }, [sessionId, send]);
+
+  useEffect(() => {
+    const first = changesPayload?.files[0];
+    if (first && !selectedFile) {
+      setSelectedFile(first.file_path);
+    }
+  }, [changesPayload, selectedFile]);
+
+  const files = changesPayload?.files ?? [];
+  const current = files.find((f) => f.file_path === selectedFile);
+  const diffText = current && isFileChangeDiff(current) ? current.diff : "";
+
+  if (!sessionId) {
+    return (
+      <div className="view-empty">
+        <p>请先打开会话，或输入 session id：</p>
+        <SessionIdPicker onPick={onSelectSession} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="diff-view">
+      <div className="diff-toolbar">
+        <span className="badge">{sessionId}</span>
+        {changesPayload?.truncated ? <span className="badge warn">diff 已截断</span> : null}
+        <DiffViewToggle viewMode={viewMode} onChange={setViewMode} />
+        {current ? (
+          <DiffApplyButtons
+            onApply={() => postApply(send, sessionId, current, "apply")}
+            onUndo={() => postApply(send, sessionId, current, "undo")}
+          />
+        ) : null}
+      </div>
+
+      <div className="diff-layout">
+        <ul className="file-list">
+          {files.map((f) => (
+            <li key={f.file_path}>
+              <button
+                type="button"
+                className={selectedFile === f.file_path ? "file-row active" : "file-row"}
+                onClick={() => setSelectedFile(f.file_path)}
+              >
+                <span className="file-name">{f.file_path}</span>
+                <span className="file-stats">
+                  <span className="add">+{f.additions}</span>
+                  <span className="del">-{f.deletions}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="diff-pane">
+          {diffText ? (
+            viewMode === "unified" ? (
+              <UnifiedDiff lines={parseUnifiedDiff(diffText)} />
+            ) : (
+              <SplitDiff lines={parseUnifiedDiff(diffText)} />
+            )
+          ) : (
+            <p className="muted">选择文件查看 diff（宿主需实现 changes/load）。</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SessionIdPicker({ onPick }: { onPick: (id: SessionId) => void }) {
+  const [value, setValue] = useState("codex:mock-session-001");
+  return (
+    <span className="form-row">
+      <input className="input" value={value} onChange={(e) => setValue(e.target.value)} />
+      <button
+        type="button"
+        className="btn"
+        onClick={() => onPick(value as SessionId)}
+      >
+        加载
+      </button>
+    </span>
+  );
+}
+
+function postApply(
+  send: BridgeSend,
+  sessionId: SessionId,
+  file: FileChangeSummary,
+  action: "apply" | "undo" | "reapply",
+) {
+  send({
+    type: "apply/preview",
+    requestId: nextRequestId(),
+    sessionId,
+    turnIndex: file.turn_index,
+    filePath: file.file_path,
+    action,
+  });
+}
+
+function UnifiedDiff({ lines }: { lines: DiffLine[] }) {
+  return (
+    <pre className="diff-unified">
+      {lines.map((line, i) => (
+        <div
+          key={i}
+          className={`diff-line ${line.type}`}
+        >
+          <span className="diff-gutter">
+            {line.oldNum ?? ""} {line.newNum ?? ""}
+          </span>
+          <span className="diff-text">{line.text}</span>
+        </div>
+      ))}
+    </pre>
+  );
+}
+
+function SplitDiff({ lines }: { lines: DiffLine[] }) {
+  return (
+    <div className="diff-split">
+      <div className="split-col">
+        <span className="col-title">原文件</span>
+        {lines.map((line, i) =>
+          line.type === "add" ? (
+            <div key={i} className="diff-line ctx">
+              &nbsp;
+            </div>
+          ) : (
+            <div key={i} className={`diff-line ${line.type}`}>
+              {line.text}
+            </div>
+          ),
+        )}
+      </div>
+      <div className="split-col">
+        <span className="col-title">新文件</span>
+        {lines.map((line, i) =>
+          line.type === "del" ? (
+            <div key={i} className="diff-line ctx">
+              &nbsp;
+            </div>
+          ) : (
+            <div key={i} className={`diff-line ${line.type}`}>
+              {line.text}
+            </div>
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DiffViewToggle({
+  viewMode,
+  onChange,
+}: {
+  viewMode: "unified" | "split";
+  onChange: (m: "unified" | "split") => void;
+}) {
+  return (
+    <div className="segmented">
+      <button
+        type="button"
+        className={viewMode === "unified" ? "seg active" : "seg"}
+        onClick={() => onChange("unified")}
+      >
+        Unified
+      </button>
+      <button
+        type="button"
+        className={viewMode === "split" ? "seg active" : "seg"}
+        onClick={() => onChange("split")}
+      >
+        Split
+      </button>
+    </div>
+  );
+}
+
+function DiffApplyButtons({ onApply, onUndo }: { onApply: () => void; onUndo: () => void }) {
+  return (
+    <>
+      <button type="button" className="btn primary" onClick={onApply}>
+        Apply
+      </button>
+      <button type="button" className="btn" onClick={onUndo}>
+        Undo
+      </button>
+    </>
+  );
+}
