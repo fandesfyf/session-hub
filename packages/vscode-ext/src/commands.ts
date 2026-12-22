@@ -1,15 +1,17 @@
-import { spawn } from "node:child_process";
-
-import { PRIMARY_PROVIDER_IDS, type SessionId } from "@session-hub/core";
+import type { SessionId } from "@session-hub/core";
 
 import * as vscode from "vscode";
 
 import type { DaemonClient } from "./daemon-client.js";
-import { resolveShubExecutable } from "./daemon-client.js";
 import { buildResumeCommandForSession } from "./resume.js";
 import { SessionMetaStore } from "./session-meta-store.js";
+import {
+  INSTALL_TARGETS,
+  runShubCli,
+  type InstallTarget,
+} from "./lib/shub-cli.js";
 import { SessionHubPanel } from "./webview/panel.js";
-import type { SessionsTreeProvider } from "./views/sessions-tree.js";
+import type { SessionHubSidebarProvider } from "./webview/sidebar-provider.js";
 import type { TimelineTreeProvider } from "./views/timeline-tree.js";
 import type { SessionHubStatusBar } from "./views/status-bar.js";
 
@@ -17,20 +19,9 @@ export interface CommandDeps {
   context: vscode.ExtensionContext;
   daemon: DaemonClient;
   metaStore: SessionMetaStore;
-  sessionsTree: SessionsTreeProvider;
+  sidebarProvider: SessionHubSidebarProvider;
   timelineTree: TimelineTreeProvider;
   statusBar: SessionHubStatusBar;
-}
-
-function resolveShub(context: vscode.ExtensionContext): string {
-  const cfg = vscode.workspace.getConfiguration("sessionHub");
-  const configured = cfg.get<string>("shubPath");
-  const roots = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
-  return resolveShubExecutable({
-    configuredPath: configured,
-    workspaceRoots: roots,
-    extensionPath: context.extensionPath,
-  });
 }
 
 async function pickSessionId(
@@ -49,53 +40,47 @@ async function pickSessionId(
   return pick?.id as SessionId | undefined;
 }
 
-function runShubCli(
-  context: vscode.ExtensionContext,
-  args: string[],
-): Promise<{ code: number | null; output: string }> {
-  const shub = resolveShub(context);
-  const isJs = shub.endsWith(".js");
-  return new Promise((resolve) => {
-    const proc = isJs
-      ? spawn(process.execPath, [shub, ...args], { stdio: ["ignore", "pipe", "pipe"] })
-      : spawn(shub, args, { stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
-    proc.stdout?.on("data", (c) => {
-      out += c.toString();
-    });
-    proc.stderr?.on("data", (c) => {
-      out += c.toString();
-    });
-    proc.on("close", (code) => resolve({ code, output: out }));
-  });
+async function pickInstallTarget(title: string): Promise<InstallTarget | undefined> {
+  const pick = await vscode.window.showQuickPick([...INSTALL_TARGETS], { title });
+  return pick as InstallTarget | undefined;
 }
 
 export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
-  const { context, daemon, metaStore, sessionsTree, timelineTree, statusBar } =
-    deps;
+  const {
+    context,
+    daemon,
+    metaStore,
+    sidebarProvider,
+    timelineTree,
+    statusBar,
+  } = deps;
   const disposables: vscode.Disposable[] = [];
 
   const register = (id: string, handler: (...args: unknown[]) => unknown) => {
     disposables.push(vscode.commands.registerCommand(id, handler));
   };
 
+  const openPanel = (options: Parameters<typeof SessionHubPanel.open>[3]) => {
+    SessionHubPanel.open(context, daemon, metaStore, options);
+  };
+
   register("session-hub.openPanel", () => {
-    SessionHubPanel.open(context, daemon);
+    openPanel({});
   });
 
   register("session-hub.openSearch", () => {
-    SessionHubPanel.open(context, daemon, { page: "search" });
+    openPanel({ page: "search" });
   });
 
   register("session-hub.openDashboard", () => {
-    SessionHubPanel.open(context, daemon, { page: "dashboard" });
+    openPanel({ page: "dashboard" });
     statusBar.openDashboard();
   });
 
   register("session-hub.openSession", async (...args: unknown[]) => {
     const sessionId = args[0] as SessionId;
     const turn = args[1] as number | undefined;
-    SessionHubPanel.open(context, daemon, { sessionId, turn });
+    openPanel({ page: "detail", sessionId, turn });
   });
 
   register("session-hub.refreshIndex", async () => {
@@ -107,7 +92,7 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
       async () => {
         const res = await daemon.reindex({ full: false });
         await statusBar.refresh();
-        sessionsTree.refresh();
+        sidebarProvider.refresh();
         timelineTree.refresh();
         void vscode.window.showInformationMessage(
           `Indexed ${res.indexed_files} file(s) in ${res.duration_ms}ms`,
@@ -117,35 +102,21 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
   });
 
   register("session-hub.refreshViews", async () => {
-    sessionsTree.refresh();
+    sidebarProvider.refresh();
     timelineTree.refresh();
     await statusBar.refresh();
   });
 
   register("session-hub.filterProvider", async () => {
-    const pick = await vscode.window.showQuickPick(
-      ["(all)", ...PRIMARY_PROVIDER_IDS],
-      { title: "Filter by provider" },
+    void vscode.window.showInformationMessage(
+      "请在侧边栏 Session Hub 面板内使用分类 / Provider 筛选。",
     );
-    if (!pick) {
-      return;
-    }
-    sessionsTree.filters.tool =
-      pick === "(all)" ? undefined : (pick as (typeof PRIMARY_PROVIDER_IDS)[number]);
-    sessionsTree.refresh();
   });
 
   register("session-hub.filterKeyword", async () => {
-    const kw = await vscode.window.showInputBox({
-      title: "Filter sessions by keyword",
-      placeHolder: "title, cwd, session id…",
-      value: sessionsTree.filters.keyword ?? "",
-    });
-    if (kw === undefined) {
-      return;
-    }
-    sessionsTree.filters.keyword = kw.trim() || undefined;
-    sessionsTree.refresh();
+    void vscode.window.showInformationMessage(
+      "请在侧边栏 Session Hub 面板内使用搜索框筛选。",
+    );
   });
 
   register("session-hub.resumeInTerminal", async (...args: unknown[]) => {
@@ -239,7 +210,7 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
     if (res.hidden !== undefined) {
       await metaStore.patch(id, { hidden: res.hidden });
     }
-    sessionsTree.refresh();
+    sidebarProvider.refresh();
   };
 
   register("session-hub.pinSession", async (...args: unknown[]) => {
@@ -262,10 +233,7 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
   });
 
   register("session-hub.installMcp", async () => {
-    const target = await vscode.window.showQuickPick(
-      ["all", "cursor", "claude", "codex"],
-      { title: "Install session-hub MCP config" },
-    );
+    const target = await pickInstallTarget("Install session-hub MCP config");
     if (!target) {
       return;
     }
@@ -282,7 +250,15 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
   });
 
   register("session-hub.installSkill", async () => {
-    const { code, output } = await runShubCli(context, ["install-skill"]);
+    const target = await pickInstallTarget("Install session-hub Agent Skill");
+    if (!target) {
+      return;
+    }
+    const { code, output } = await runShubCli(context, [
+      "install-skill",
+      "--target",
+      target,
+    ]);
     if (code === 0) {
       void vscode.window.showInformationMessage("Skill installed.");
     } else {

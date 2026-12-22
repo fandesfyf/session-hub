@@ -3,9 +3,9 @@ import * as vscode from "vscode";
 import { registerCommands } from "./commands.js";
 import { DaemonClient, resolveShubExecutable } from "./daemon-client.js";
 import { SessionMetaStore } from "./session-meta-store.js";
-import { SessionsTreeProvider } from "./views/sessions-tree.js";
 import { TimelineTreeProvider } from "./views/timeline-tree.js";
 import { SessionHubStatusBar } from "./views/status-bar.js";
+import { SessionHubSidebarProvider } from "./webview/sidebar-provider.js";
 
 let daemonClient: DaemonClient | undefined;
 
@@ -25,20 +25,28 @@ export function activate(context: vscode.ExtensionContext): void {
   const daemon = daemonClient;
   const metaStore = new SessionMetaStore(context.workspaceState);
 
-  const sessionsTree = new SessionsTreeProvider(daemon, metaStore);
+  const sidebarProvider = new SessionHubSidebarProvider(
+    context.extensionUri,
+    daemon,
+    context,
+    metaStore,
+  );
   const timelineTree = new TimelineTreeProvider(daemon);
   const statusBar = new SessionHubStatusBar(daemon, () => {
     void vscode.commands.executeCommand("session-hub.openDashboard");
   });
 
   context.subscriptions.push(
-    vscode.window.registerTreeDataProvider("sessionHub.sessions", sessionsTree),
+    vscode.window.registerWebviewViewProvider(
+      SessionHubSidebarProvider.viewId,
+      sidebarProvider,
+    ),
     vscode.window.registerTreeDataProvider("sessionHub.timeline", timelineTree),
     ...registerCommands({
       context,
       daemon,
       metaStore,
-      sessionsTree,
+      sidebarProvider,
       timelineTree,
       statusBar,
     }),
@@ -63,7 +71,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   void daemon.ensureStarted().then(
     () => {
-      sessionsTree.refresh();
+      sidebarProvider.refresh();
       void statusBar.refresh();
     },
     (e: unknown) => {

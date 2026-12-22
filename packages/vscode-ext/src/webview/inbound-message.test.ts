@@ -32,6 +32,34 @@ describe("parseInboundWebviewMessage", () => {
     }
   });
 
+  it("parses setup/status", () => {
+    const r = parseInboundWebviewMessage({ type: "setup/status", requestId: "s1" });
+    expect(r).toEqual({
+      kind: "extension",
+      message: { type: "setup/status", requestId: "s1" },
+    });
+  });
+
+  it("parses panel/open", () => {
+    const r = parseInboundWebviewMessage({
+      type: "panel/open",
+      view: "dashboard",
+    });
+    expect(r.kind).toBe("extension");
+    if (r.kind === "extension") {
+      expect(r.message.type).toBe("panel/open");
+    }
+  });
+
+  it("parses extended sessions/list", () => {
+    const r = parseInboundWebviewMessage({
+      type: "sessions/list",
+      limit: 500,
+      includeHidden: true,
+    });
+    expect(r.kind).toBe("extension");
+  });
+
   it("parses host/resume with copyOnly", () => {
     const r = parseInboundWebviewMessage({
       type: "host/resume",
