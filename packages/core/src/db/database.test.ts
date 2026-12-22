@@ -131,6 +131,23 @@ describe("SessionHubDatabase", () => {
     expect(like.sessions.some((s) => s.sessionId === "claude:short")).toBe(true);
   });
 
+  it("returns one anchor per session when multiple messages match", () => {
+    const s = makeSession({ sessionId: "codex:multi-hit", filePath: "/multi.jsonl" });
+    db.upsertSessionBundle(
+      s,
+      [
+        { turnIndex: 0, message: { seq: 0, role: "user", text: "会话 keyword alpha" } },
+        { turnIndex: 1, message: { seq: 0, role: "user", text: "会话 keyword beta" } },
+        { turnIndex: 2, message: { seq: 0, role: "user", text: "会话 keyword gamma" } },
+      ],
+      [],
+    );
+    const res = db.searchQuick({ query: "keyword" });
+    const hits = res.sessions.filter((row) => row.sessionId === "codex:multi-hit");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.preview).toContain("gamma");
+  });
+
   it("finds English error substring via FTS", () => {
     const s = makeSession({ sessionId: "codex:err", filePath: "/err.jsonl" });
     db.upsertSessionBundle(
