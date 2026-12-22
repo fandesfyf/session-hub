@@ -1,0 +1,80 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  PRICING_TABLE_UPDATED_AT,
+  PRICING_TABLE_VERSION,
+  calculateCost,
+  getBuiltinPricingTable,
+  mergePricingTables,
+  resolvePricingTable,
+} from "./pricing.js";
+
+describe("pricing", () => {
+  const tmpFiles: string[] = [];
+
+  afterEach(() => {
+    for (const f of tmpFiles) {
+      fs.rmSync(f, { force: true });
+    }
+    tmpFiles.length = 0;
+  });
+
+  it("exposes builtin table metadata", () => {
+    const table = getBuiltinPricingTable();
+    expect(table.version).toBe(PRICING_TABLE_VERSION);
+    expect(table.updatedAt).toBe(PRICING_TABLE_UPDATED_AT);
+    expect(table.models["claude-sonnet-4"]).toBeDefined();
+    expect(table.models["grok-3-mini"]).toBeDefined();
+  });
+
+  it("calculates cost for known models", () => {
+    const cost = calculateCost("claude-sonnet-4-20250514", {
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+    });
+    expect(cost.inputUsd).toBe(3);
+    expect(cost.totalUsd).toBe(3);
+    expect(cost.pricingVersion).toBe(PRICING_TABLE_VERSION);
+  });
+
+  it("merges custom pricing file overrides", () => {
+    const customPath = path.join(os.tmpdir(), `pricing-${Date.now()}.json`);
+    tmpFiles.push(customPath);
+    fs.writeFileSync(
+      customPath,
+      JSON.stringify({
+        version: "test-override",
+        updatedAt: "2026-01-01T00:00:00Z",
+        models: {
+          "my-local-model": {
+            inputPerMillion: 1,
+            outputPerMillion: 2,
+          },
+        },
+      }),
+    );
+    const merged = resolvePricingTable(customPath);
+    expect(merged.models["my-local-model"]?.outputPerMillion).toBe(2);
+    expect(merged.models["gpt-4o"]).toBeDefined();
+
+    const cost = calculateCost(
+      "my-local-model",
+      { outputTokens: 2_000_000 },
+      mergePricingTables(getBuiltinPricingTable(), {
+        version: "x",
+        updatedAt: "y",
+        models: {
+          "my-local-model": {
+            inputPerMillion: 1,
+            outputPerMillion: 2,
+          },
+        },
+      }),
+    );
+    expect(cost.outputUsd).toBe(4);
+  });
+});
