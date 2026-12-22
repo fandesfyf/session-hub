@@ -283,6 +283,7 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
     sourceMissing: false,
     userMessages: userCount,
     aiMessages: aiCount,
+    // Cursor agent-transcripts JSONL has no token usage fields (verified on local samples).
     inputTokens: 0,
     outputTokens: 0,
     cacheReadTokens: 0,

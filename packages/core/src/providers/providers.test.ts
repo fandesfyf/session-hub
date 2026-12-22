@@ -6,10 +6,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { streamJsonlFile } from "./base.js";
+import { SessionHubDatabase } from "../db/index.js";
+import { runIncrementalScan } from "../indexer.js";
 import {
   CODEX_PARSER_VERSION,
   buildCodexResumeCommand,
   codexProvider,
+  tokenUsageFromInfo,
 } from "./codex.js";
 import {
   CURSOR_PARSER_VERSION,
@@ -31,6 +34,10 @@ const cursorBroken = join(
   "fixtures/cursor/agent-transcripts/demo-sess-0001/broken-lines.jsonl",
 );
 const codexFixture = join(repoRoot, "fixtures/codex/minimal-session.jsonl");
+const codexLastOnlyFixture = join(
+  repoRoot,
+  "fixtures/codex/last-token-usage-only.jsonl",
+);
 const codexBroken = join(repoRoot, "fixtures/codex/broken-lines.jsonl");
 
 describe("streamJsonlFile", () => {
@@ -65,6 +72,47 @@ describe("cursorProvider", () => {
     const root = join(repoRoot, "fixtures/cursor");
     const files = await cursorProvider.discoverFiles([root]);
     expect(files.some((f) => f.endsWith("demo-sess-0001.jsonl"))).toBe(true);
+  });
+});
+
+describe("tokenUsageFromInfo", () => {
+  it("falls back to last_token_usage.total_tokens when total breakdown is zero", () => {
+    const usage = tokenUsageFromInfo({
+      total_token_usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        total_tokens: 0,
+      },
+      last_token_usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        total_tokens: 8398,
+      },
+    });
+    expect(usage.output).toBe(8398);
+    expect(usage.input).toBe(0);
+  });
+
+  it("sums per-turn last_token_usage snapshots into session totals", async () => {
+    const { session } = await codexProvider.parseFile(codexLastOnlyFixture);
+    expect(session.outputTokens).toBe(1500);
+    expect(session.inputTokens).toBe(0);
+    expect(session.totalCost).toBeDefined();
+    expect(session.totalCost).toBeGreaterThan(0);
+  });
+
+  it("indexes codex tokens into getUsageStats via runIncrementalScan", async () => {
+    const db = new SessionHubDatabase({ memory: true });
+    await runIncrementalScan(db, {
+      full: true,
+      providers: ["codex"],
+      roots: { codex: [join(repoRoot, "fixtures/codex")] },
+    });
+    const row = db.getUsageStats().find((r) => r.provider === "codex");
+    expect(row?.inputTokens).toBeGreaterThan(0);
+    expect(row?.outputTokens).toBeGreaterThan(0);
+    expect(row?.totalCost).toBeGreaterThan(0);
+    db.close();
   });
 });
 
@@ -124,23 +172,44 @@ describe("local dry-run (read-only)", () => {
       }
     }
 
+    const codexTokenSamples: {
+      file: string;
+      input: number;
+      output: number;
+      cacheRead: number;
+    }[] = [];
+
     if (existsSync(codexRoot)) {
       const files = (await codexProvider.discoverFiles([codexRoot])).slice(
-        0,
-        15,
+        -200,
       );
       for (const fp of files) {
         try {
           const r = await codexProvider.parseFile(fp);
           report.codex.sampled += 1;
           report.codex.skippedLines += r.stats.skippedLines;
+          if (
+            r.session.outputTokens > 0 ||
+            r.session.inputTokens > 0 ||
+            r.session.cacheReadTokens > 0
+          ) {
+            codexTokenSamples.push({
+              file: fp.split("/").slice(-1)[0] ?? fp,
+              input: r.session.inputTokens,
+              output: r.session.outputTokens,
+              cacheRead: r.session.cacheReadTokens,
+            });
+          }
         } catch {
           report.codex.errors += 1;
         }
       }
     }
 
-    console.info("[T1-B dry-run]", JSON.stringify(report));
+    console.info(
+      "[codex-token-dry-run]",
+      JSON.stringify({ report, codexTokenSamples: codexTokenSamples.slice(0, 10) }),
+    );
     expect(report.cursor.errors).toBe(0);
     expect(report.codex.errors).toBe(0);
   }, 120_000);
