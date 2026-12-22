@@ -1,0 +1,513 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+import {
+  ArchiveRequestSchema,
+  ArchiveResponseSchema,
+  ExportRequestSchema,
+  ExportResponseSchema,
+  FileTimelineRequestSchema,
+  FileTimelineResponseSchema,
+  ForkRequestSchema,
+  ForkResponseSchema,
+  GetContextRequestSchema,
+  GetContextResponseSchema,
+  GetSessionChangesRequestSchema,
+  GetSessionChangesResponseSchema,
+  GetSessionResponseSchema,
+  GrepRequestSchema,
+  GrepResponseSchema,
+  HealthResponseSchema,
+  IndexStatusResponseSchema,
+  ListSessionsQuerySchema,
+  ListSessionsResponseSchema,
+  ReindexRequestSchema,
+  ReindexResponseSchema,
+  SearchSessionsRequestSchema,
+  SearchSessionsResponseSchema,
+  SessionMetaRequestSchema,
+  SessionMetaResponseSchema,
+  UsageQuerySchema,
+  UsageResponseSchema,
+  type ProviderId,
+  type SessionId,
+} from "@session-hub/core";
+
+export interface DaemonReadyInfo {
+  host: string;
+  port: number;
+  token: string;
+  pid: number;
+}
+
+export class DaemonError extends Error {
+  readonly code: string;
+  readonly details: unknown;
+
+  constructor(code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "DaemonError";
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export function parseDaemonReadyLine(line: string): DaemonReadyInfo {
+  const trimmed = line.trim();
+  if (!trimmed) {
+    throw new Error("Empty daemon ready line");
+  }
+  const parsed = JSON.parse(trimmed) as Partial<DaemonReadyInfo>;
+  if (typeof parsed.host !== "string") {
+    throw new Error(`Unexpected daemon host: ${String(parsed.host)}`);
+  }
+  if (typeof parsed.port !== "number" || parsed.port <= 0) {
+    throw new Error("Invalid daemon port in ready line");
+  }
+  if (typeof parsed.token !== "string" || parsed.token.length < 8) {
+    throw new Error("Invalid daemon token in ready line");
+  }
+  if (typeof parsed.pid !== "number" || parsed.pid <= 0) {
+    throw new Error("Invalid daemon pid in ready line");
+  }
+  return {
+    host: parsed.host === "localhost" ? "127.0.0.1" : parsed.host!,
+    port: parsed.port,
+    token: parsed.token,
+    pid: parsed.pid,
+  };
+}
+
+export function bearerAuthHeader(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}` };
+}
+
+export type FetchLike = (
+  input: string,
+  init?: RequestInit,
+) => Promise<Response>;
+
+export interface DaemonHttpClientOptions {
+  baseUrl: string;
+  token: string;
+  fetchImpl?: FetchLike;
+}
+
+/** Low-level JSON RPC over the daemon HTTP API (testable without VS Code). */
+export class DaemonHttpClient {
+  private readonly baseUrl: string;
+  private readonly token: string;
+  private readonly fetchImpl: FetchLike;
+
+  constructor(options: DaemonHttpClientOptions) {
+    this.baseUrl = options.baseUrl.replace(/\/$/, "");
+    this.token = options.token;
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  }
+
+  getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
+  async requestJson<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    query?: Record<string, string | number | boolean | undefined>,
+  ): Promise<T> {
+    const url = new URL(path, this.baseUrl);
+    if (query) {
+      for (const [k, v] of Object.entries(query)) {
+        if (v !== undefined) {
+          url.searchParams.set(k, String(v));
+        }
+      }
+    }
+    const headers: Record<string, string> = {
+      ...bearerAuthHeader(this.token),
+      Accept: "application/json",
+    };
+    let payload: string | undefined;
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      payload = JSON.stringify(body);
+    }
+    const res = await this.fetchImpl(url.toString(), {
+      method,
+      headers,
+      body: payload,
+    });
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch {
+      throw new DaemonError(
+        "invalid_json",
+        `Daemon returned non-JSON (${res.status})`,
+      );
+    }
+    const envelope = json as {
+      ok?: boolean;
+      data?: T;
+      error?: { code: string; message: string; details?: unknown };
+    };
+    if (envelope.ok !== true) {
+      const err = envelope.error;
+      throw new DaemonError(
+        err?.code ?? "daemon_error",
+        err?.message ?? `HTTP ${res.status}`,
+        err?.details,
+      );
+    }
+    if (!res.ok) {
+      throw new DaemonError(
+        "http_error",
+        `Unexpected HTTP ${res.status}`,
+        envelope,
+      );
+    }
+    return envelope.data as T;
+  }
+}
+
+export interface ResolveShubPathOptions {
+  configuredPath?: string | undefined;
+  workspaceRoots: readonly string[];
+  extensionPath: string;
+}
+
+export function resolveShubExecutable(
+  options: ResolveShubPathOptions,
+): string {
+  const candidates: string[] = [];
+  if (options.configuredPath?.trim()) {
+    candidates.push(options.configuredPath.trim());
+  }
+  for (const root of options.workspaceRoots) {
+    candidates.push(
+      path.join(root, "packages", "cli", "bin", "shub"),
+      path.join(root, "packages", "cli", "dist", "index.js"),
+    );
+  }
+  candidates.push(
+    path.join(options.extensionPath, "..", "..", "cli", "bin", "shub"),
+    "shub",
+  );
+  for (const c of candidates) {
+    if (c === "shub") {
+      return c;
+    }
+    try {
+      if (fs.existsSync(c)) {
+        return c;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return "shub";
+}
+
+export interface DaemonClientOptions {
+  resolveShub: () => string;
+  spawnProcess?: typeof spawn;
+  fetchImpl?: FetchLike;
+  onReady?: (info: DaemonReadyInfo) => void;
+}
+
+export class DaemonClient {
+  private readonly resolveShub: () => string;
+  private readonly spawnProcess: typeof spawn;
+  private readonly fetchImpl: FetchLike | undefined;
+  private readonly onReady: ((info: DaemonReadyInfo) => void) | undefined;
+
+  private child: ChildProcess | undefined;
+  private ready: DaemonReadyInfo | undefined;
+  private http: DaemonHttpClient | undefined;
+  private startPromise: Promise<void> | undefined;
+  private stopping = false;
+
+  constructor(options: DaemonClientOptions) {
+    this.resolveShub = options.resolveShub;
+    this.spawnProcess = options.spawnProcess ?? spawn;
+    this.fetchImpl = options.fetchImpl;
+    this.onReady = options.onReady;
+  }
+
+  isConnected(): boolean {
+    return this.http !== undefined;
+  }
+
+  getReadyInfo(): DaemonReadyInfo | undefined {
+    return this.ready;
+  }
+
+  async ensureStarted(): Promise<DaemonHttpClient> {
+    if (this.http && !this.stopping) {
+      try {
+        await this.health();
+        return this.http;
+      } catch {
+        await this.restart();
+      }
+    }
+    if (!this.startPromise) {
+      this.startPromise = this.start();
+    }
+    await this.startPromise;
+    this.startPromise = undefined;
+    if (!this.http) {
+      throw new Error("Daemon failed to start");
+    }
+    return this.http;
+  }
+
+  async restart(): Promise<void> {
+    await this.stop();
+    this.startPromise = undefined;
+    await this.ensureStarted();
+  }
+
+  async stop(): Promise<void> {
+    this.stopping = true;
+    this.http = undefined;
+    this.ready = undefined;
+    const proc = this.child;
+    this.child = undefined;
+    if (proc && proc.pid && !proc.killed) {
+      proc.kill("SIGTERM");
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(() => {
+          if (!proc.killed) {
+            proc.kill("SIGKILL");
+          }
+          resolve();
+        }, 5000);
+        proc.once("exit", () => {
+          clearTimeout(t);
+          resolve();
+        });
+      });
+    }
+    this.stopping = false;
+  }
+
+  private async start(): Promise<void> {
+    const shub = this.resolveShub();
+    const isNodeEntry = shub.endsWith(".js");
+    const proc = isNodeEntry
+      ? this.spawnProcess(process.execPath, [shub, "serve"], {
+          stdio: ["ignore", "pipe", "pipe"],
+          env: { ...process.env },
+        })
+      : this.spawnProcess(shub, ["serve"], {
+          stdio: ["ignore", "pipe", "pipe"],
+          env: { ...process.env },
+        });
+
+    this.child = proc;
+    const readyLine = await new Promise<string>((resolve, reject) => {
+      let settled = false;
+      const onData = (chunk: Buffer) => {
+        const line = chunk.toString("utf8").split("\n")[0] ?? "";
+        if (line.trim()) {
+          settled = true;
+          proc.stdout?.off("data", onData);
+          resolve(line);
+        }
+      };
+      proc.stdout?.on("data", onData);
+      proc.stderr?.on("data", (c) => {
+        const msg = c.toString("utf8");
+        if (msg.includes("Error") && !settled) {
+          settled = true;
+          reject(new Error(msg.trim()));
+        }
+      });
+      proc.on("error", reject);
+      proc.on("exit", (code, signal) => {
+        if (!settled) {
+          reject(
+            new Error(
+              `shub serve exited early (code=${String(code)} signal=${String(signal)})`,
+            ),
+          );
+        }
+      });
+      setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error("Timed out waiting for daemon ready line"));
+        }
+      }, 60_000);
+    });
+
+    const info = parseDaemonReadyLine(readyLine);
+    this.ready = info;
+    this.http = new DaemonHttpClient({
+      baseUrl: `http://${info.host}:${info.port}`,
+      token: info.token,
+      fetchImpl: this.fetchImpl,
+    });
+    this.onReady?.(info);
+    await this.health();
+  }
+
+  private async api(): Promise<DaemonHttpClient> {
+    return this.ensureStarted();
+  }
+
+  async health() {
+    const client = this.http ?? (await this.ensureStarted());
+    const data = await client.requestJson<unknown>("GET", "/health");
+    return HealthResponseSchema.parse(data);
+  }
+
+  async indexStatus() {
+    const client = await this.api();
+    const data = await client.requestJson<unknown>("GET", "/index/status");
+    return IndexStatusResponseSchema.parse(data);
+  }
+
+  async listRecent(query: {
+    cwd?: string;
+    tool?: ProviderId;
+    limit?: number;
+    include_hidden?: boolean;
+  }) {
+    const client = await this.api();
+    const parsed = ListSessionsQuerySchema.parse(query);
+    const data = await client.requestJson<unknown>("GET", "/sessions/recent", undefined, {
+      cwd: parsed.cwd,
+      tool: parsed.tool,
+      limit: parsed.limit,
+      include_hidden: parsed.include_hidden,
+    });
+    return ListSessionsResponseSchema.parse(data);
+  }
+
+  async search(body: {
+    query: string;
+    mode?: "quick" | "deep";
+    cursor?: string;
+    tool?: ProviderId;
+    cwd?: string;
+    timeframe?: string;
+    limit?: number;
+  }) {
+    const client = await this.api();
+    const req = SearchSessionsRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>(
+      "POST",
+      "/sessions/search",
+      req,
+    );
+    return SearchSessionsResponseSchema.parse(data);
+  }
+
+  async getSession(
+    sessionId: SessionId,
+    query?: {
+      cursor?: string;
+      turn?: number;
+      max_chars?: number;
+      turn_limit?: number;
+      max_tool_chars?: number;
+    },
+  ) {
+    const client = await this.api();
+    const path = `/sessions/${encodeURIComponent(sessionId)}`;
+    const data = await client.requestJson<unknown>("GET", path, undefined, query);
+    return GetSessionResponseSchema.parse(data);
+  }
+
+  async getContext(body: Parameters<typeof GetContextRequestSchema.parse>[0]) {
+    const client = await this.api();
+    const req = GetContextRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>(
+      "POST",
+      "/sessions/context",
+      req,
+    );
+    return GetContextResponseSchema.parse(data);
+  }
+
+  async getChanges(
+    body: Parameters<typeof GetSessionChangesRequestSchema.parse>[0],
+  ) {
+    const client = await this.api();
+    const req = GetSessionChangesRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>(
+      "POST",
+      "/sessions/changes",
+      req,
+    );
+    return GetSessionChangesResponseSchema.parse(data);
+  }
+
+  async fileTimeline(
+    body: Parameters<typeof FileTimelineRequestSchema.parse>[0],
+  ) {
+    const client = await this.api();
+    const req = FileTimelineRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>("POST", "/timeline/file", req);
+    return FileTimelineResponseSchema.parse(data);
+  }
+
+  async grep(body: Parameters<typeof GrepRequestSchema.parse>[0]) {
+    const client = await this.api();
+    const req = GrepRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>("POST", "/grep", req);
+    return GrepResponseSchema.parse(data);
+  }
+
+  async usage(query?: Parameters<typeof UsageQuerySchema.parse>[0]) {
+    const client = await this.api();
+    const q = UsageQuerySchema.parse(query ?? {});
+    const data = await client.requestJson<unknown>("GET", "/usage", undefined, {
+      from: q.from,
+      to: q.to,
+      cwd: q.cwd,
+      group_by: q.group_by,
+    });
+    return UsageResponseSchema.parse(data);
+  }
+
+  async meta(body: Parameters<typeof SessionMetaRequestSchema.parse>[0]) {
+    const client = await this.api();
+    const req = SessionMetaRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>("POST", "/meta", req);
+    return SessionMetaResponseSchema.parse(data);
+  }
+
+  async archive(body: Parameters<typeof ArchiveRequestSchema.parse>[0]) {
+    const client = await this.api();
+    const req = ArchiveRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>("POST", "/archive", req);
+    return ArchiveResponseSchema.parse(data);
+  }
+
+  async exportSessions(
+    body: Parameters<typeof ExportRequestSchema.parse>[0],
+  ) {
+    const client = await this.api();
+    const req = ExportRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>("POST", "/export", req);
+    return ExportResponseSchema.parse(data);
+  }
+
+  async fork(body: Parameters<typeof ForkRequestSchema.parse>[0]) {
+    const client = await this.api();
+    const req = ForkRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>("POST", "/fork", req);
+    return ForkResponseSchema.parse(data);
+  }
+
+  async reindex(body?: Parameters<typeof ReindexRequestSchema.parse>[0]) {
+    const client = await this.api();
+    const req = ReindexRequestSchema.parse(body ?? {});
+    const data = await client.requestJson<unknown>("POST", "/reindex", req);
+    return ReindexResponseSchema.parse(data);
+  }
+}

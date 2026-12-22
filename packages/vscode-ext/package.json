@@ -1,7 +1,9 @@
 {
   "name": "@session-hub/vscode-ext",
+  "displayName": "Session Hub",
+  "description": "本地跨 CLI AI 会话历史中心（离线浏览、搜索、File Timeline）",
   "version": "0.0.0",
-  "description": "Session-hub VS Code / Cursor extension",
+  "publisher": "session-hub",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/extension.js",
@@ -20,13 +22,216 @@
   "engines": {
     "vscode": "^1.95.0"
   },
-  "activationEvents": [],
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
   "contributes": {
+    "configuration": {
+      "title": "Session Hub",
+      "properties": {
+        "sessionHub.shubPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to shub CLI (default: workspace packages/cli/bin/shub or shub on PATH)"
+        },
+        "sessionHub.autoRefresh": {
+          "type": "boolean",
+          "default": true,
+          "description": "Periodically refresh status bar index/usage indicators"
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "session-hub",
+          "title": "Session Hub",
+          "icon": "$(history)"
+        }
+      ]
+    },
+    "views": {
+      "session-hub": [
+        {
+          "id": "sessionHub.sessions",
+          "name": "Sessions",
+          "contextualTitle": "Session Hub"
+        },
+        {
+          "id": "sessionHub.timeline",
+          "name": "File Timeline",
+          "contextualTitle": "File Timeline"
+        }
+      ]
+    },
     "commands": [
       {
+        "command": "session-hub.openPanel",
+        "title": "Open Session Hub",
+        "category": "Session Hub",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "session-hub.openSearch",
+        "title": "Search Sessions",
+        "category": "Session Hub",
+        "icon": "$(search)"
+      },
+      {
+        "command": "session-hub.openDashboard",
+        "title": "Open Usage Dashboard",
+        "category": "Session Hub",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "session-hub.openSession",
+        "title": "Open Session",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.refreshIndex",
+        "title": "Refresh Index",
+        "category": "Session Hub",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "session-hub.refreshViews",
+        "title": "Refresh Views",
+        "category": "Session Hub",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "session-hub.filterProvider",
+        "title": "Filter by Provider",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.filterKeyword",
+        "title": "Filter by Keyword",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.resumeInTerminal",
+        "title": "Resume in Terminal",
+        "category": "Session Hub",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "session-hub.copyResumeCommand",
+        "title": "Copy Resume Command",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.exportMarkdown",
+        "title": "Export Markdown",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.archiveSession",
+        "title": "Archive Session",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.pinSession",
+        "title": "Pin Session",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.unpinSession",
+        "title": "Unpin Session",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.hideSession",
+        "title": "Hide Session",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.unhideSession",
+        "title": "Unhide Session",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.renameSession",
+        "title": "Rename Session",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.deleteSession",
+        "title": "Delete Session",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.installMcp",
+        "title": "Install MCP Configuration",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.installSkill",
+        "title": "Install Agent Skill",
+        "category": "Session Hub"
+      },
+      {
+        "command": "session-hub.doctor",
+        "title": "Run Doctor",
+        "category": "Session Hub"
+      },
+      {
         "command": "session-hub.showVersion",
-        "title": "Session Hub: Show Version"
+        "title": "Show Version",
+        "category": "Session Hub"
       }
-    ]
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "session-hub.refreshViews",
+          "when": "view == sessionHub.sessions || view == sessionHub.timeline",
+          "group": "navigation"
+        },
+        {
+          "command": "session-hub.filterProvider",
+          "when": "view == sessionHub.sessions",
+          "group": "navigation"
+        },
+        {
+          "command": "session-hub.filterKeyword",
+          "when": "view == sessionHub.sessions",
+          "group": "navigation"
+        },
+        {
+          "command": "session-hub.refreshIndex",
+          "when": "view == sessionHub.sessions",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "session-hub.openSession",
+          "when": "view == sessionHub.sessions && viewItem == sessionHub.session",
+          "group": "inline"
+        },
+        {
+          "command": "session-hub.resumeInTerminal",
+          "when": "view == sessionHub.sessions && viewItem == sessionHub.session",
+          "group": "1_actions"
+        },
+        {
+          "command": "session-hub.pinSession",
+          "when": "view == sessionHub.sessions && viewItem == sessionHub.session",
+          "group": "2_meta"
+        },
+        {
+          "command": "session-hub.hideSession",
+          "when": "view == sessionHub.sessions && viewItem == sessionHub.session",
+          "group": "2_meta"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "session-hub.openSession",
+          "when": "false"
+        }
+      ]
+    }
   }
 }
