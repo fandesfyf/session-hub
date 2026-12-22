@@ -49,7 +49,7 @@
         {
           "id": "session-hub",
           "title": "Session Hub",
-          "icon": "$(history)"
+          "icon": "media/icon.svg"
         }
       ]
     },
