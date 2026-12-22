@@ -4,6 +4,9 @@
   "description": "Session-hub MCP server (stdio / optional HTTP)",
   "license": "Apache-2.0",
   "type": "module",
+  "bin": {
+    "session-hub-mcp": "./dist/index.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -17,6 +20,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@session-hub/core": "workspace:*"
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@session-hub/core": "workspace:*",
+    "zod": "^3.24.1"
   }
 }
