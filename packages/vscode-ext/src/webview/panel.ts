@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
-  UiFromWebviewMessageSchema,
   type SessionId,
   type UiFromWebviewMessage,
   type WebviewToUiMessage,
@@ -11,6 +10,24 @@ import {
 import * as vscode from "vscode";
 
 import type { DaemonClient } from "../daemon-client.js";
+import {
+  hostArchiveSession,
+  hostExportMarkdown,
+  hostResumeSession,
+} from "./host-actions.js";
+import {
+  parseInboundWebviewMessage,
+  type UiExtensionMessage,
+} from "./inbound-message.js";
+
+type HostToWebviewMessage =
+  | WebviewToUiMessage
+  | {
+      type: "changes/detail";
+      requestId?: string;
+      sessionId: SessionId;
+      payloadJson: string;
+    };
 
 export type WebviewPage = "session" | "search" | "dashboard";
 
@@ -138,25 +155,29 @@ export class SessionHubPanel {
     }
   }
 
-  private post(message: WebviewToUiMessage): void {
+  private post(message: HostToWebviewMessage): void {
     if (!this.disposed) {
       this.panel.webview.postMessage(message);
     }
   }
 
   private async handleMessage(raw: unknown): Promise<void> {
-    const parsed = UiFromWebviewMessageSchema.safeParse(raw);
-    if (!parsed.success) {
+    const parsed = parseInboundWebviewMessage(raw);
+    if (parsed.kind === "invalid") {
       this.post({
         type: "error",
-        message: parsed.error.message,
+        message: parsed.message,
         code: "invalid_message",
       });
       return;
     }
-    const msg: UiFromWebviewMessage = parsed.data;
+    const requestId = parsed.message.requestId;
     try {
-      await this.dispatch(msg);
+      if (parsed.kind === "official") {
+        await this.dispatchOfficial(parsed.message);
+      } else {
+        await this.dispatchExtension(parsed.message);
+      }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       const code =
@@ -167,12 +188,46 @@ export class SessionHubPanel {
         type: "error",
         message,
         code,
-        requestId: msg.requestId,
+        requestId,
       });
     }
   }
 
-  private async dispatch(msg: UiFromWebviewMessage): Promise<void> {
+  private async dispatchExtension(msg: UiExtensionMessage): Promise<void> {
+    switch (msg.type) {
+      case "usage/fetch":
+        await this.sendDashboard(msg.requestId);
+        break;
+      case "changes/load": {
+        const data = await this.daemon.getChanges({
+          session_id: msg.sessionId,
+          file: msg.file,
+          format: msg.format,
+          max_chars: 500_000,
+        });
+        this.post({
+          type: "changes/detail",
+          requestId: msg.requestId,
+          sessionId: msg.sessionId,
+          payloadJson: JSON.stringify(data),
+        });
+        break;
+      }
+      case "host/resume":
+        await hostResumeSession(msg.sessionId, msg.copyOnly === true);
+        break;
+      case "host/export":
+        await hostExportMarkdown(this.daemon, msg.sessionId);
+        break;
+      case "host/archive":
+        await hostArchiveSession(this.daemon, msg.sessionId);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private async dispatchOfficial(msg: UiFromWebviewMessage): Promise<void> {
     switch (msg.type) {
       case "init": {
         let connected = false;
@@ -224,7 +279,7 @@ export class SessionHubPanel {
       }
       case "session/open": {
         const sessionId = msg.sessionId as SessionId;
-        await this.openSession(sessionId, msg.turn);
+        await this.openSession(sessionId, msg.turn, msg.requestId);
         break;
       }
       case "timeline/open": {
@@ -279,7 +334,11 @@ export class SessionHubPanel {
     }
   }
 
-  private async openSession(sessionId: SessionId, turn?: number): Promise<void> {
+  private async openSession(
+    sessionId: SessionId,
+    turn?: number,
+    requestId?: string,
+  ): Promise<void> {
     const detail = await this.daemon.getSession(sessionId, {
       turn,
       turn_limit: 50,
@@ -287,6 +346,7 @@ export class SessionHubPanel {
     });
     this.post({
       type: "session/detail",
+      requestId,
       sessionId: detail.session_id,
       title: detail.title,
       turnsJson: JSON.stringify(detail.turns),
@@ -294,11 +354,12 @@ export class SessionHubPanel {
     });
   }
 
-  private async sendDashboard(): Promise<void> {
+  private async sendDashboard(requestId?: string): Promise<void> {
     const usage = await this.daemon.usage({ group_by: "day" });
     const index = await this.daemon.indexStatus();
     this.post({
       type: "usage/dashboard",
+      requestId,
       payloadJson: JSON.stringify({ usage, index }),
     });
   }
