@@ -21,6 +21,9 @@ export interface SessionAnchor {
   preview?: string;
   turn_count?: number;
   model?: string;
+  /** Optional; from host index pricing estimate */
+  estimated_cost_usd?: number;
+  pinned?: boolean;
 }
 
 export interface SessionTurn {
@@ -93,6 +96,41 @@ export interface UsageDashboardPayload {
   };
   /** day -> activity count for heatmap */
   activity_by_day?: Record<string, number>;
+  by_provider?: Partial<
+    Record<ProviderId, { tokens: number; cost_usd: number; session_count: number }>
+  >;
 }
 
-export type AppView = "session" | "search" | "diff" | "dashboard";
+export type AppView =
+  | "sessions"
+  | "session"
+  | "search"
+  | "diff"
+  | "timeline"
+  | "dashboard"
+  | "setup";
+
+export type WebviewLayoutMode = "sidebar" | "panel";
+
+export type SetupInstallTarget = "cursor" | "claude" | "codex";
+
+export interface SetupTargetStatus {
+  mcpInstalled: boolean;
+  mcpPath: string;
+  skillInstalled: boolean;
+  skillPath: string;
+}
+
+export interface SetupStatusPayload {
+  cursor: SetupTargetStatus;
+  claude: SetupTargetStatus;
+  codex: SetupTargetStatus;
+}
+
+export interface FileTimelineEntry {
+  session_id: SessionId;
+  title: string;
+  provider: ProviderId;
+  change_count: number;
+  last_modified: string;
+}

@@ -67,7 +67,7 @@ export function SearchView({
     : results;
 
   return (
-    <div className="search-view">
+    <div className="search-view view-page">
       <form
         className="search-form"
         onSubmit={(e) => {

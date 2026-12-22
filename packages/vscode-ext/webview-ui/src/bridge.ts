@@ -12,12 +12,19 @@ import type { ProviderId, SessionId } from "./types.js";
 // --- Official protocol (webview.ts) ---
 
 export type WebviewToUiMessage =
-  | { type: "ready"; requestId?: string; daemonConnected: boolean }
+  | {
+      type: "ready";
+      requestId?: string;
+      daemonConnected: boolean;
+      mode?: import("./types.js").WebviewLayoutMode;
+    }
   | {
       type: "sessions/list";
       requestId?: string;
       sessions: import("./types.js").SessionAnchor[];
       possiblyStale: boolean;
+      /** Total sessions in index when known (T3-A optional). */
+      totalCount?: number;
     }
   | {
       type: "search/results";
@@ -104,14 +111,42 @@ export type UiExtensionMessage =
     }
   | { type: "host/resume"; requestId?: string; sessionId: SessionId; copyOnly?: boolean }
   | { type: "host/export"; requestId?: string; sessionId: SessionId }
-  | { type: "host/archive"; requestId?: string; sessionId: SessionId };
+  | { type: "host/archive"; requestId?: string; sessionId: SessionId }
+  | { type: "setup/status"; requestId?: string }
+  | {
+      type: "setup/install-mcp";
+      requestId?: string;
+      target: import("./types.js").SetupInstallTarget;
+    }
+  | {
+      type: "setup/install-skill";
+      requestId?: string;
+      target: import("./types.js").SetupInstallTarget;
+    }
+  | {
+      type: "setup/install-all";
+      requestId?: string;
+    }
+  | {
+      type: "panel/open";
+      requestId?: string;
+      view: import("./types.js").AppView;
+      sessionId?: SessionId;
+      turn?: number;
+    };
 
-export type WebviewExtensionMessage = {
-  type: "changes/detail";
-  requestId?: string;
-  sessionId: SessionId;
-  payloadJson: string;
-};
+export type WebviewExtensionMessage =
+  | {
+      type: "changes/detail";
+      requestId?: string;
+      sessionId: SessionId;
+      payloadJson: string;
+    }
+  | {
+      type: "setup/status";
+      requestId?: string;
+      status: import("./types.js").SetupStatusPayload;
+    };
 
 export type OutboundMessage = UiFromWebviewMessage | UiExtensionMessage;
 export type InboundMessage = WebviewToUiMessage | WebviewExtensionMessage;

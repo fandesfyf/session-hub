@@ -1,7 +1,9 @@
 import { useMemo } from "react";
+import { ActivityTrendChart } from "../components/ActivityTrendChart.js";
+import { ProviderGlyph } from "../components/icons.js";
 import type { BridgeSend } from "../app-state.js";
 import { formatTokens, formatUsd } from "../lib/format.js";
-import type { ProviderId, UsageDashboardPayload } from "../types.js";
+import { PRIMARY_PROVIDER_IDS, type ProviderId, type UsageDashboardPayload } from "../types.js";
 
 export function DashboardView({
   data,
@@ -47,8 +49,31 @@ export function DashboardView({
   const heat = data?.activity_by_day ?? {};
   const heatDays = Object.keys(heat).sort();
 
+  const cacheHitPct = useMemo(() => {
+    if (!data) return null;
+    let read = 0;
+    let total = 0;
+    for (const b of data.buckets) {
+      read += b.cache_read_tokens;
+      total += b.input_tokens + b.output_tokens + b.cache_read_tokens + b.cache_creation_tokens;
+    }
+    if (total === 0) return null;
+    return (read / total) * 100;
+  }, [data]);
+
+  const byProvider = useMemo(() => {
+    if (!data?.by_provider) return [];
+    return PRIMARY_PROVIDER_IDS.map((p) => ({
+      provider: p,
+      ...(data.by_provider![p] ?? { tokens: 0, cost_usd: 0, session_count: 0 }),
+    })).filter((x) => x.tokens > 0 || x.session_count > 0);
+  }, [data]);
+
+  const maxProv =
+    byProvider.reduce((m, x) => Math.max(m, x.tokens), 0) || 1;
+
   return (
-    <div className="dashboard-view">
+    <div className="dashboard-view view-page">
       <div className="dashboard-toolbar">
         <button type="button" className="btn" onClick={onRefresh}>
           刷新
@@ -62,11 +87,43 @@ export function DashboardView({
         <p className="muted">等待宿主推送 usage/dashboard…</p>
       ) : (
         <>
-          <div className="stat-cards">
+          <div className="stat-cards kpi-grid">
             <StatCard label="会话数" value={String(totals?.session_count ?? "—")} />
             <StatCard label="总 Token" value={formatTokens(totals?.total_tokens)} />
             <StatCard label="估算费用" value={formatUsd(totals?.estimated_cost_usd)} />
+            <StatCard
+              label="缓存命中"
+              value={cacheHitPct !== null ? `${cacheHitPct.toFixed(0)}%` : "—"}
+            />
           </div>
+
+          <section className="chart-section">
+            <h2>活跃趋势</h2>
+            <ActivityTrendChart data={data} />
+          </section>
+
+          {byProvider.length > 0 ? (
+            <section className="chart-section">
+              <h2>按 Provider</h2>
+              <div className="bar-chart">
+                {byProvider.map((row) => {
+                  const pct = Math.max(4, (row.tokens / maxProv) * 100);
+                  return (
+                    <div key={row.provider} className="bar-row">
+                      <span className="bar-label provider-label">
+                        <ProviderGlyph provider={row.provider} size={12} />
+                        {row.provider}
+                      </span>
+                      <span className="bar-track">
+                        <span className="bar-fill" style={{ width: `${pct}%` }} />
+                      </span>
+                      <span className="bar-value tabular">{formatTokens(row.tokens)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
 
           <section className="chart-section">
             <h2>按模型</h2>

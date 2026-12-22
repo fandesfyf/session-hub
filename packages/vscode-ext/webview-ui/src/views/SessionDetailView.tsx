@@ -57,7 +57,7 @@ export function SessionDetailView({
   };
 
   return (
-    <div className="session-detail">
+    <div className="session-detail view-page">
       <div className="session-header">
         <div>
           <h1 className="session-title">{title}</h1>
