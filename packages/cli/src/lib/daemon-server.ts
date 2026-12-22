@@ -1,0 +1,539 @@
+import crypto from "node:crypto";
+import http from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { URL } from "node:url";
+
+import {
+  DAEMON_ROUTES,
+  SCHEMA_VERSION,
+  runIncrementalScan,
+  resolveDbPath,
+  type ProviderId,
+  type SessionHubDatabase,
+  type SessionId,
+} from "@session-hub/core";
+
+import fs from "node:fs";
+import nodePath from "node:path";
+
+import {
+  archiveSessionJsonl,
+  defaultDataDir,
+  exportSessionMarkdown,
+  forkSessionFromTurn,
+  importSessionMarkdown,
+} from "@session-hub/core";
+
+import { refreshIndex } from "./db.js";
+import {
+  buildContext,
+  getFileTimeline,
+  getSessionChanges,
+  getSessionPage,
+  grepSessions,
+  listSessions,
+  resolveTargetSession,
+  searchSessions,
+} from "./queries.js";
+import { requireSessionId } from "./session-resolve.js";
+import { toWireFreshness } from "./wire.js";
+
+export interface DaemonReadyInfo {
+  host: string;
+  port: number;
+  token: string;
+  pid: number;
+}
+
+export interface DaemonServerOptions {
+  db: SessionHubDatabase;
+  port?: number | undefined;
+  token?: string | undefined;
+  watch?: boolean | undefined;
+  version?: string | undefined;
+  onReady?: (info: DaemonReadyInfo) => void | undefined;
+}
+
+export interface RunningDaemon {
+  server: http.Server;
+  token: string;
+  port: number;
+  close: () => Promise<void>;
+}
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  payload: unknown,
+): void {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(body),
+  });
+  res.end(body);
+}
+
+function unauthorized(res: ServerResponse): void {
+  sendJson(res, 401, {
+    ok: false,
+    error: { code: "unauthorized", message: "Missing or invalid Bearer token" },
+  });
+}
+
+export async function startDaemon(
+  options: DaemonServerOptions,
+): Promise<RunningDaemon> {
+  const host = "127.0.0.1";
+  const token = options.token ?? crypto.randomBytes(24).toString("hex");
+  const startedAt = Date.now();
+  const version = options.version ?? "0.0.0";
+  let watcherEnabled = false;
+
+  const server = http.createServer(async (req, res) => {
+    const auth = req.headers.authorization;
+    const expected = `Bearer ${token}`;
+    if (auth !== expected) {
+      unauthorized(res);
+      return;
+    }
+
+    try {
+      const url = new URL(req.url ?? "/", `http://${host}`);
+      await route(options.db, req, res, url, startedAt, version, watcherEnabled);
+    } catch (e) {
+      sendJson(res, 500, {
+        ok: false,
+        error: {
+          code: "internal",
+          message: e instanceof Error ? e.message : String(e),
+        },
+      });
+    }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(options.port ?? 0, host, () => resolve());
+  });
+
+  const addr = server.address();
+  if (!addr || typeof addr === "string") {
+    throw new Error("Failed to bind daemon");
+  }
+  const port = addr.port;
+
+  if (options.watch) {
+    watcherEnabled = true;
+    // ponytail: filesystem watcher omitted in v1; POST /reindex on demand for vscode-ext
+  }
+
+  options.onReady?.({ host, port, token, pid: process.pid });
+
+  const close = (): Promise<void> =>
+    new Promise((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+
+  return { server, token, port, close };
+}
+
+async function route(
+  db: SessionHubDatabase,
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  startedAt: number,
+  version: string,
+  watcherEnabled: boolean,
+): Promise<void> {
+  const method = req.method ?? "GET";
+  const path = url.pathname;
+
+  if (method === "GET" && path === DAEMON_ROUTES.health.path) {
+    sendJson(res, 200, {
+      ok: true,
+      data: {
+        status: "ok",
+        version,
+        pid: process.pid,
+        uptime_seconds: Math.floor((Date.now() - startedAt) / 1000),
+      },
+    });
+    return;
+  }
+
+  if (method === "GET" && path === DAEMON_ROUTES.indexStatus.path) {
+    const raw = db.getRawDb();
+    const sessionCount = (
+      raw.prepare("SELECT COUNT(*) AS c FROM sessions").get() as { c: number }
+    ).c;
+    const messageCount = (
+      raw.prepare("SELECT COUNT(*) AS c FROM messages").get() as { c: number }
+    ).c;
+    const skipped = (
+      raw.prepare("SELECT COUNT(*) AS c FROM index_skips").get() as { c: number }
+    ).c;
+    const row = raw
+      .prepare(
+        "SELECT parser_version FROM sessions ORDER BY last_modified DESC LIMIT 1",
+      )
+      .get() as { parser_version: string } | undefined;
+    sendJson(res, 200, {
+      ok: true,
+      data: {
+        db_path: resolveDbPath(),
+        schema_version: String(SCHEMA_VERSION),
+        parser_version: row?.parser_version ?? "unknown",
+        session_count: sessionCount,
+        message_count: messageCount,
+        skipped_file_count: skipped,
+        index_freshness: toWireFreshness(db.getIndexFreshness()),
+        watcher_enabled: watcherEnabled,
+      },
+    });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.resolveSession.path) {
+    const body = JSON.parse(await readBody(req)) as {
+      identifier: string;
+      tool?: string;
+    };
+    const data = db.resolveSessionId(body.identifier, body.tool as ProviderId);
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  if (method === "GET" && path === DAEMON_ROUTES.listRecent.path) {
+    const data = listSessions(db, {
+      cwd: url.searchParams.get("cwd") ?? undefined,
+      tool: (url.searchParams.get("tool") ?? undefined) as never,
+      limit: Number.parseInt(url.searchParams.get("limit") ?? "20", 10),
+      includeHidden: url.searchParams.get("include_hidden") === "true",
+    });
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.search.path) {
+    const body = JSON.parse(await readBody(req)) as {
+      query: string;
+      mode?: "quick" | "deep";
+      cursor?: string;
+      tool?: string;
+      cwd?: string;
+      timeframe?: string;
+      limit?: number;
+    };
+    await refreshIndex(db);
+    const data = searchSessions(db, {
+      query: body.query,
+      mode: body.mode ?? "quick",
+      cursor: body.cursor,
+      tool: body.tool as never,
+      cwd: body.cwd,
+      timeframe: body.timeframe,
+      limit: body.limit,
+    });
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  const sessionMatch = /^\/sessions\/([^/]+)$/.exec(path);
+  if (method === "GET" && sessionMatch) {
+    const sessionId = decodeURIComponent(sessionMatch[1]!) as SessionId;
+    const data = getSessionPage(db, sessionId, {
+      turn: url.searchParams.get("turn")
+        ? Number.parseInt(url.searchParams.get("turn")!, 10)
+        : undefined,
+      cursor: url.searchParams.get("cursor") ?? undefined,
+      max_chars: Number.parseInt(url.searchParams.get("max_chars") ?? "8000", 10),
+      turn_limit: Number.parseInt(url.searchParams.get("turn_limit") ?? "10", 10),
+      max_tool_chars: Number.parseInt(
+        url.searchParams.get("max_tool_chars") ?? "800",
+        10,
+      ),
+    });
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.getContext.path) {
+    const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+    const resolved = resolveTargetSession(db, body as never);
+    const sessionId = requireSessionId(resolved);
+    const data = buildContext(db, sessionId, body as never);
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.getChanges.path) {
+    const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+    const resolved = resolveTargetSession(db, body as never);
+    const sessionId = requireSessionId(resolved);
+    const data = await getSessionChanges(db, sessionId, {
+      file: body.file as string | undefined,
+      format: (body.format as "summary" | "diff") ?? "summary",
+      max_chars: (body.max_chars as number | undefined) ?? 8000,
+    });
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.fileTimeline.path) {
+    const body = JSON.parse(await readBody(req)) as {
+      file: string;
+      tool?: string;
+      cwd?: string;
+      limit?: number;
+    };
+    const data = getFileTimeline(db, body.file, {
+      tool: body.tool as never,
+      cwd: body.cwd,
+      limit: body.limit,
+    });
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.grep.path) {
+    const body = JSON.parse(await readBody(req)) as {
+      pattern: string;
+      tool?: string;
+      cwd?: string;
+      limit?: number;
+    };
+    await refreshIndex(db);
+    const data = await grepSessions(db, {
+      pattern: body.pattern,
+      tool: body.tool as never,
+      cwd: body.cwd,
+      limit: body.limit,
+    });
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  if (method === "GET" && path === DAEMON_ROUTES.usage.path) {
+    const data = {
+      buckets: db.getUsageStats().map((r) => ({
+        key: r.provider,
+        input_tokens: r.inputTokens,
+        output_tokens: r.outputTokens,
+        cache_read_tokens: r.cacheReadTokens,
+        cache_creation_tokens: r.cacheCreationTokens,
+        estimated_cost_usd: r.totalCost,
+        session_count: r.sessionCount,
+      })),
+    };
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.meta.path) {
+    const body = JSON.parse(await readBody(req)) as {
+      session_id: SessionId;
+      action: string;
+      custom_title?: string;
+    };
+    const data = applyMetaAction(db, body);
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.archive.path) {
+    const body = JSON.parse(await readBody(req)) as {
+      action: string;
+      session_id?: SessionId;
+    };
+    if (body.action === "list") {
+      const rows = db
+        .getRawDb()
+        .prepare("SELECT * FROM archives ORDER BY archived_at DESC LIMIT 200")
+        .all() as Array<{
+        session_id: string;
+        archive_path: string;
+        archived_at: string;
+        file_size: number;
+        sha256: string;
+      }>;
+      sendJson(res, 200, {
+        ok: true,
+        data: {
+          archives: rows.map((r) => ({
+            session_id: r.session_id,
+            archive_path: r.archive_path,
+            archived_at: r.archived_at,
+            file_size: r.file_size,
+            sha256: r.sha256,
+          })),
+        },
+      });
+      return;
+    }
+    if (body.action === "archive" && body.session_id) {
+      const session = db.getSessionById(body.session_id);
+      if (!session) {
+        throw new Error("session not found");
+      }
+      const record = archiveSessionJsonl(
+        body.session_id,
+        session.filePath,
+        nodePath.join(defaultDataDir(), "archives"),
+      );
+      db.recordArchive(record);
+      sendJson(res, 200, {
+        ok: true,
+        data: { archive_path: record.archivePath },
+      });
+      return;
+    }
+    throw new Error("archive requires action archive|list");
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.export.path) {
+    const body = JSON.parse(await readBody(req)) as {
+      session_ids: SessionId[];
+      out_dir?: string;
+    };
+    const files: string[] = [];
+    const outDir = body.out_dir ?? nodePath.join(defaultDataDir(), "exports");
+    fs.mkdirSync(outDir, { recursive: true });
+    for (const id of body.session_ids) {
+      const session = db.getSessionById(id);
+      if (!session) {
+        continue;
+      }
+      const messages = db.getSessionMessages(id).map((m) => m.message);
+      const md = exportSessionMarkdown(session, messages);
+      const dest = nodePath.join(outDir, `${id.replace(":", "_")}.md`);
+      fs.writeFileSync(dest, md, "utf8");
+      files.push(dest);
+    }
+    sendJson(res, 200, { ok: true, data: { files } });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.import.path) {
+    const body = JSON.parse(await readBody(req)) as { path: string };
+    const raw = fs.readFileSync(body.path, "utf8");
+    const imported = importSessionMarkdown(raw);
+    sendJson(res, 200, {
+      ok: true,
+      data: {
+        session_id: imported.sessionId ?? "cursor:imported",
+        imported_path: body.path,
+      },
+    });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.fork.path) {
+    const body = JSON.parse(await readBody(req)) as {
+      session_id: SessionId;
+      from_turn: number;
+    };
+    const session = db.getSessionById(body.session_id);
+    if (!session) {
+      throw new Error("session not found");
+    }
+    const messages = db.getSessionMessages(body.session_id).map((m) => m.message);
+    const forked = forkSessionFromTurn(session, messages, body.from_turn);
+    const dest = nodePath.join(
+      defaultDataDir(),
+      "forks",
+      `${forked.session.sessionId.replace(":", "_")}.jsonl`,
+    );
+    fs.mkdirSync(nodePath.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, `${forked.jsonlLines.join("\n")}\n`, "utf8");
+    sendJson(res, 200, {
+      ok: true,
+      data: { new_session_id: forked.session.sessionId, output_path: dest },
+    });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.convert.path) {
+    sendJson(res, 501, {
+      ok: false,
+      error: {
+        code: "not_implemented",
+        message: "POST /convert: use shub convert for full file rewrite",
+      },
+    });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.apply.path) {
+    sendJson(res, 501, {
+      ok: false,
+      error: {
+        code: "not_implemented",
+        message: "POST /apply: Wave 3 vscode-ext will drive apply with confirmation",
+      },
+    });
+    return;
+  }
+
+  if (method === "POST" && path === DAEMON_ROUTES.reindex.path) {
+    const body = JSON.parse(await readBody(req)) as { full?: boolean };
+    const summary = await runIncrementalScan(db, body.full ? { full: true } : undefined);
+    sendJson(res, 200, {
+      ok: true,
+      data: {
+        indexed_files: summary.indexed,
+        skipped_files: summary.skipped,
+        duration_ms: summary.durationMs,
+      },
+    });
+    return;
+  }
+
+  sendJson(res, 404, {
+    ok: false,
+    error: { code: "not_found", message: `${method} ${path}` },
+  });
+}
+
+function applyMetaAction(
+  db: SessionHubDatabase,
+  body: {
+    session_id: SessionId;
+    action: string;
+    custom_title?: string;
+  },
+): Record<string, unknown> {
+  const id = body.session_id;
+  switch (body.action) {
+    case "pin":
+      db.updateSessionMeta(id, { pinned: true });
+      return { session_id: id, pinned: true };
+    case "unpin":
+      db.updateSessionMeta(id, { pinned: false });
+      return { session_id: id, pinned: false };
+    case "hide":
+      db.updateSessionMeta(id, { hidden: true });
+      return { session_id: id, hidden: true };
+    case "unhide":
+      db.updateSessionMeta(id, { hidden: false });
+      return { session_id: id, hidden: false };
+    case "rename":
+      db.updateSessionMeta(id, { customTitle: body.custom_title ?? null });
+      return { session_id: id, custom_title: body.custom_title ?? null };
+    case "delete":
+      db.deleteSession(id);
+      return { session_id: id, deleted: true };
+    default:
+      throw new Error(`Unknown meta action: ${body.action}`);
+  }
+}

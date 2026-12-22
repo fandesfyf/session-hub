@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { printVersionLine } from "./index.js";
+import { printVersionLine } from "./version.js";
 
 describe("@session-hub/cli", () => {
   it("prints a version line", () => {

@@ -1,0 +1,148 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export type InstallTarget = "cursor" | "claude" | "codex" | "all";
+
+export interface InstallMcpResult {
+  target: string;
+  config_path: string;
+  changed: boolean;
+  preview?: Record<string, unknown> | undefined;
+}
+
+function repoRootFromModule(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  return path.resolve(here, "../../../..");
+}
+
+export function resolveMcpServerEntry(): string {
+  const root = repoRootFromModule();
+  return path.join(root, "packages/mcp-server/dist/index.js");
+}
+
+function mcpServerBlock(): Record<string, unknown> {
+  const entry = resolveMcpServerEntry();
+  return {
+    command: "node",
+    args: [entry],
+    env: {
+      SESSION_HUB_DB_PATH: process.env.SESSION_HUB_DB_PATH ?? "",
+    },
+  };
+}
+
+function cursorMcpPath(): string {
+  return path.join(os.homedir(), ".cursor", "mcp.json");
+}
+
+function claudeMcpPath(): string {
+  return path.join(
+    os.homedir(),
+    ".config",
+    "Claude",
+    "claude_desktop_config.json",
+  );
+}
+
+function codexMcpPath(): string {
+  return path.join(os.homedir(), ".codex", "mcp.json");
+}
+
+function mergeMcpJson(
+  filePath: string,
+  dryRun: boolean,
+): { changed: boolean; preview: Record<string, unknown> } {
+  let data: Record<string, unknown> = {};
+  if (fs.existsSync(filePath)) {
+    data = JSON.parse(fs.readFileSync(filePath, "utf8")) as Record<
+      string,
+      unknown
+    >;
+  }
+  const servers =
+    (data.mcpServers as Record<string, unknown> | undefined) ?? {};
+  const next = {
+    ...data,
+    mcpServers: {
+      ...servers,
+      "session-hub": mcpServerBlock(),
+    },
+  };
+  const changed =
+    JSON.stringify(servers["session-hub"]) !==
+    JSON.stringify(next.mcpServers["session-hub"]);
+  if (changed && !dryRun) {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+  }
+  return { changed, preview: next };
+}
+
+export function installMcp(
+  target: InstallTarget,
+  dryRun: boolean,
+): InstallMcpResult[] {
+  const targets =
+    target === "all"
+      ? (["cursor", "claude", "codex"] as const)
+      : ([target] as const);
+  const out: InstallMcpResult[] = [];
+  for (const t of targets) {
+    const config_path =
+      t === "cursor"
+        ? cursorMcpPath()
+        : t === "claude"
+          ? claudeMcpPath()
+          : codexMcpPath();
+    const { changed, preview } = mergeMcpJson(config_path, dryRun);
+    out.push({
+      target: t,
+      config_path,
+      changed,
+      preview: dryRun ? preview : undefined,
+    });
+  }
+  return out;
+}
+
+function skillSourcePath(): string {
+  return path.join(repoRootFromModule(), "skills/session-hub/SKILL.md");
+}
+
+function skillDestFor(target: Exclude<InstallTarget, "all">): string {
+  const home = os.homedir();
+  switch (target) {
+    case "cursor":
+      return path.join(home, ".cursor", "skills", "session-hub", "SKILL.md");
+    case "claude":
+      return path.join(home, ".claude", "skills", "session-hub", "SKILL.md");
+    case "codex":
+      return path.join(home, ".codex", "skills", "session-hub", "SKILL.md");
+  }
+}
+
+export function installSkill(
+  target: InstallTarget,
+  dryRun: boolean,
+): Array<{ target: string; dest: string; copied: boolean }> {
+  const src = skillSourcePath();
+  if (!fs.existsSync(src)) {
+    throw new Error(`Skill source missing: ${src} (T2-A may still be in progress)`);
+  }
+  const targets =
+    target === "all"
+      ? (["cursor", "claude", "codex"] as const)
+      : ([target] as const);
+  return targets.map((t) => {
+    const dest = skillDestFor(t);
+    let copied = false;
+    if (!dryRun) {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(src, dest);
+      copied = true;
+    }
+    return { target: t, dest, copied };
+  });
+}
