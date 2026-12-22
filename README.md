@@ -15,4 +15,4 @@
 
 ## 许可
 
-Apache-2.0 或 MIT（实现阶段在根目录添加 `LICENSE` 后为准）。
+Apache-2.0（见根目录 [LICENSE](LICENSE)）。
