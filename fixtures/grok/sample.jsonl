@@ -1,0 +1,5 @@
+{"type":"system","content":"You are a demo assistant."}
+{"type":"user","content":[{"type":"text","text":"<system-reminder>\nSkills list injection\n</system-reminder>"}],"synthetic_reason":"system_reminder"}
+{"type":"user","content":[{"type":"text","text":"<user_query>\nExplain encode cwd paths\n</user_query>"}]}
+{"type":"assistant","content":[{"type":"text","text":"Encoded paths use percent-encoding."}],"tool_calls":[{"name":"read","arguments":{"path":"README.md"}}]}
+{bad json
