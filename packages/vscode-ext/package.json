@@ -1,14 +1,16 @@
 {
-  "name": "@session-hub/vscode-ext",
+  "name": "session-hub",
   "displayName": "Session Hub",
   "description": "本地跨 CLI AI 会话历史中心（离线浏览、搜索、File Timeline）",
   "version": "0.0.0",
   "publisher": "session-hub",
   "license": "Apache-2.0",
   "type": "module",
-  "main": "./dist/extension.js",
+  "main": "./dist/extension.cjs",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "bundle": "node esbuild.mjs",
+    "package": "pnpm run bundle && pnpm exec vsce package --no-dependencies --allow-missing-repository",
     "test": "vitest run --root ../.. --config ../../vitest.config.ts packages/vscode-ext/src",
     "lint": "eslint src",
     "typecheck": "tsc -p tsconfig.json --noEmit"
@@ -17,7 +19,9 @@
     "@session-hub/core": "workspace:*"
   },
   "devDependencies": {
-    "@types/vscode": "^1.95.0"
+    "@types/vscode": "^1.95.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.25.0"
   },
   "engines": {
     "vscode": "^1.95.0"

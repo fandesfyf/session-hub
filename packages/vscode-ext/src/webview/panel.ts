@@ -10,6 +10,7 @@ import {
 import * as vscode from "vscode";
 
 import type { DaemonClient } from "../daemon-client.js";
+import { runApplyWithConfirmation } from "./apply-change.js";
 import {
   hostArchiveSession,
   hostExportMarkdown,
@@ -299,19 +300,28 @@ export class SessionHubPanel {
         break;
       }
       case "apply/preview": {
-        await this.daemon.getChanges({
-          session_id: msg.sessionId,
-          file: msg.filePath,
-          format: "diff",
-          max_chars: 50_000,
+        const sessionId = msg.sessionId as SessionId;
+        const result = await runApplyWithConfirmation(this.daemon, {
+          sessionId,
+          turnIndex: msg.turnIndex,
+          filePath: msg.filePath,
+          action: msg.action,
         });
-        this.post({
-          type: "error",
-          message:
-            "POST /apply 尚未在 daemon 实现；Wave 4 将在此展示 diff 预览并二次确认写入。",
-          code: "not_implemented",
-          requestId: msg.requestId,
-        });
+        if (!result.ok) {
+          if (result.message !== "Cancelled by user.") {
+            this.post({
+              type: "error",
+              message: result.message,
+              requestId: msg.requestId,
+            });
+          }
+          break;
+        }
+        if (result.applied) {
+          void vscode.window.showInformationMessage(
+            `${msg.action} completed: ${result.filePath}`,
+          );
+        }
         break;
       }
       case "meta": {
