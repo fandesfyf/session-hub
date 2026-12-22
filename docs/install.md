@@ -105,7 +105,14 @@ claude mcp add session-hub -- node /绝对路径/session-hub/packages/mcp-server
 
 ### 3.3 方式三：Codex CLI
 
-新版 Codex CLI 通常从 `~/.codex/config.toml` 读取 MCP 配置，建议手动添加：
+支持自动幂等合并写入 `~/.codex/config.toml`（保留原有其他配置）：
+
+```bash
+./packages/cli/bin/shub install-mcp --target codex --dry-run
+./packages/cli/bin/shub install-mcp --target codex
+```
+
+写入内容等价于：
 
 ```toml
 [mcp_servers.session-hub]
@@ -113,7 +120,7 @@ command = "node"
 args = ["/绝对路径/session-hub/packages/mcp-server/dist/index.js"]
 ```
 
-> 说明：`shub install-mcp --target codex` 目前会合并写入 `~/.codex/mcp.json`（JSON 格式）。若你的 Codex 版本仅读取 `config.toml`，请以上述 TOML 片段为准。
+如设置了非空 `SESSION_HUB_DB_PATH`，也会同步写入 `[mcp_servers.session-hub.env]`。
 
 ### 3.4 可选：本地 HTTP 模式（Streamable HTTP）
 
@@ -172,9 +179,24 @@ node packages/mcp-server/dist/index.js --http --port 39217
 3. 按 `F5` 启动 Extension Development Host 新窗口；
 4. 在新窗口左侧 Activity Bar 点击 **Session Hub** 图标即可浏览全年会话、搜索、查看 File Timeline 与 Dashboard。
 
-### 5.2 方式二：打包 `.vsix` 安装
+### 5.2 方式二：打包 `.vsix` 安装（推荐日常使用）
 
-> 注意：由于 `packages/vscode-ext` 在 monorepo 中引用了 `@session-hub/core`（`workspace:*`），目前尚未配置独立的打包脚本（如 esbuild 单文件 bundle），直接对子包执行 `vsce package` 可能因 pnpm workspace 软链需要额外处理。后续反馈确认后可补上 `vsce`/bundle 一键打包脚本。
+扩展已配置 `esbuild` 单文件打包（输出零 `better-sqlite3` 的 `dist/extension.cjs`）和 `vsce` 打包脚本：
+
+```bash
+# 先构建核心库、CLI 与离线 Webview
+pnpm build
+
+# 打包生成 packages/vscode-ext/session-hub-0.0.0.vsix（约 130 KB）
+pnpm --filter session-hub run package
+
+# 安装到 VS Code 或 Cursor（Grok Build）
+code --install-extension packages/vscode-ext/session-hub-0.0.0.vsix
+# 或
+cursor --install-extension packages/vscode-ext/session-hub-0.0.0.vsix
+```
+
+安装后在扩展设置中确认 `sessionHub.shubPath`（或确保已将 `shub` 软链到 `~/.local/bin` 并在 `PATH` 中）。
 
 ### 5.3 插件配置项
 
