@@ -24,13 +24,16 @@ export function resolveMcpServerEntry(): string {
 
 function mcpServerBlock(): Record<string, unknown> {
   const entry = resolveMcpServerEntry();
-  return {
+  const block: Record<string, unknown> = {
     command: "node",
     args: [entry],
-    env: {
-      SESSION_HUB_DB_PATH: process.env.SESSION_HUB_DB_PATH ?? "",
-    },
   };
+  if (process.env.SESSION_HUB_DB_PATH) {
+    block.env = {
+      SESSION_HUB_DB_PATH: process.env.SESSION_HUB_DB_PATH,
+    };
+  }
+  return block;
 }
 
 function cursorMcpPath(): string {
