@@ -781,19 +781,32 @@ export class SessionHubDatabase {
     const { sql, bind } = this.buildSearchSessionFilter(params, sinceIso);
     const rows = this.db
       .prepare(
-        `SELECT DISTINCT s.session_id, s.provider, s.title, s.custom_title, s.cwd,
+        `WITH ranked AS (
+           SELECT m.id AS msg_id,
+                  s.session_id,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY s.session_id
+                    ORDER BY m.turn_index DESC, m.seq DESC, m.id DESC
+                  ) AS rn
+           FROM messages_fts
+           JOIN messages m ON m.id = messages_fts.rowid
+           JOIN sessions s ON s.session_id = m.session_id
+           WHERE messages_fts MATCH ?
+             AND (${sql})
+             AND s.hidden = 0
+         )
+         SELECT s.session_id, s.provider, s.title, s.custom_title, s.cwd,
                 s.last_modified, s.models_used,
                 snippet(messages_fts, 0, '', '', '…', 32) AS preview
-         FROM messages_fts
-         JOIN messages m ON m.id = messages_fts.rowid
-         JOIN sessions s ON s.session_id = m.session_id
-         WHERE messages_fts MATCH ?
-           AND (${sql})
-           AND s.hidden = 0
+         FROM ranked r
+         JOIN messages m ON m.id = r.msg_id
+         JOIN messages_fts ON messages_fts.rowid = m.id
+         JOIN sessions s ON s.session_id = r.session_id
+         WHERE r.rn = 1 AND messages_fts MATCH ?
          ORDER BY s.last_modified DESC
          LIMIT ? OFFSET ?`,
       )
-      .all(match, ...bind, limit + 1, offset) as SearchRow[];
+      .all(match, ...bind, match, limit + 1, offset) as SearchRow[];
 
     return this.packageSearchResults(rows, limit, offset);
   }
@@ -809,20 +822,30 @@ export class SessionHubDatabase {
     const { sql, bind } = this.buildSearchSessionFilter(params, sinceIso);
     const rows = this.db
       .prepare(
-        `SELECT DISTINCT s.session_id, s.provider, s.title, s.custom_title, s.cwd,
-                s.last_modified, s.models_used,
-                substr(m.text, 1, 120) AS preview
-         FROM messages m
-         JOIN sessions s ON s.session_id = m.session_id
-         WHERE (
-           m.text LIKE ? ESCAPE '\\' OR
-           s.title LIKE ? ESCAPE '\\' OR
-           COALESCE(s.custom_title, '') LIKE ? ESCAPE '\\' OR
-           COALESCE(s.project_path, '') LIKE ? ESCAPE '\\'
+        `WITH matched AS (
+           SELECT s.session_id, s.provider, s.title, s.custom_title, s.cwd,
+                  s.last_modified, s.models_used,
+                  substr(m.text, 1, 120) AS preview,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY s.session_id
+                    ORDER BY m.turn_index DESC, m.seq DESC, m.id DESC
+                  ) AS rn
+           FROM messages m
+           JOIN sessions s ON s.session_id = m.session_id
+           WHERE (
+             m.text LIKE ? ESCAPE '\\' OR
+             s.title LIKE ? ESCAPE '\\' OR
+             COALESCE(s.custom_title, '') LIKE ? ESCAPE '\\' OR
+             COALESCE(s.project_path, '') LIKE ? ESCAPE '\\'
+           )
+             AND (${sql})
+             AND s.hidden = 0
          )
-           AND (${sql})
-           AND s.hidden = 0
-         ORDER BY s.last_modified DESC
+         SELECT session_id, provider, title, custom_title, cwd,
+                last_modified, models_used, preview
+         FROM matched
+         WHERE rn = 1
+         ORDER BY last_modified DESC
          LIMIT ? OFFSET ?`,
       )
       .all(pat, pat, pat, pat, ...bind, limit + 1, offset) as SearchRow[];
