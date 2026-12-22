@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
+  ApplyChangeRequestSchema,
+  ApplyChangeResponseSchema,
   ArchiveRequestSchema,
   ArchiveResponseSchema,
   ExportRequestSchema,
@@ -509,5 +511,12 @@ export class DaemonClient {
     const req = ReindexRequestSchema.parse(body ?? {});
     const data = await client.requestJson<unknown>("POST", "/reindex", req);
     return ReindexResponseSchema.parse(data);
+  }
+
+  async applyChange(body: Parameters<typeof ApplyChangeRequestSchema.parse>[0]) {
+    const client = await this.api();
+    const req = ApplyChangeRequestSchema.parse(body);
+    const data = await client.requestJson<unknown>("POST", "/apply", req);
+    return ApplyChangeResponseSchema.parse(data);
   }
 }

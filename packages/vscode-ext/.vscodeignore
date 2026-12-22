@@ -1,0 +1,23 @@
+# Sources & tooling
+src/**
+bundle/**
+esbuild.mjs
+tsconfig.json
+tsconfig.tsbuildinfo
+**/*.test.ts
+
+# Compiled tsc output (VSIX uses esbuild bundle only)
+dist/**
+!dist/extension.cjs
+
+# Webview source / tooling
+webview-ui/**
+!webview-ui/dist/**
+
+# Dev deps
+node_modules/**
+pnpm-lock.yaml
+
+# Package artifacts
+**/*.vsix
+**/*.map
