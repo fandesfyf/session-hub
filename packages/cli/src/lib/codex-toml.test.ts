@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+
+import { mergeCodexConfigToml, sessionHubMcpTomlBlock } from "./codex-toml.js";
+
+describe("codex config.toml merge", () => {
+  it("appends session-hub block to empty file", () => {
+    const { text, changed } = mergeCodexConfigToml("", "/entry.js");
+    expect(changed).toBe(true);
+    expect(text).toContain("[mcp_servers.session-hub]");
+    expect(text).toContain('args = ["/entry.js"]');
+  });
+
+  it("replaces existing session-hub section idempotently", () => {
+    const initial = `[other]
+key = 1
+
+[mcp_servers.session-hub]
+command = "old"
+args = ["/old.js"]
+
+[mcp_servers.session-hub.env]
+SESSION_HUB_DB_PATH = "/tmp/a"
+`;
+    const first = mergeCodexConfigToml(initial, "/new.js", "/db/x");
+    const second = mergeCodexConfigToml(first.text, "/new.js", "/db/x");
+    expect(first.changed).toBe(true);
+    expect(second.changed).toBe(false);
+    expect(first.text).toContain('[mcp_servers.session-hub]');
+    expect(first.text).toContain('args = ["/new.js"]');
+    expect(first.text).toContain("SESSION_HUB_DB_PATH = \"/db/x\"");
+    expect(first.text).toContain("[other]");
+    expect(first.text).not.toContain("/old.js");
+  });
+
+  it("preview block omits env when db path unset", () => {
+    const block = sessionHubMcpTomlBlock("/e.js");
+    expect(block).not.toContain(".env]");
+  });
+});

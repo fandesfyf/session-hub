@@ -3,6 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  codexConfigTomlPath,
+  mergeCodexConfigToml,
+  sessionHubMcpTomlBlock,
+} from "./codex-toml.js";
+
 export type InstallTarget = "cursor" | "claude" | "codex" | "all";
 
 export interface InstallMcpResult {
@@ -10,6 +16,7 @@ export interface InstallMcpResult {
   config_path: string;
   changed: boolean;
   preview?: Record<string, unknown> | undefined;
+  preview_toml?: string | undefined;
 }
 
 function repoRootFromModule(): string {
@@ -49,8 +56,29 @@ function claudeMcpPath(): string {
   );
 }
 
-function codexMcpPath(): string {
-  return path.join(os.homedir(), ".codex", "mcp.json");
+function codexMcpConfigPath(): string {
+  return codexConfigTomlPath(os.homedir());
+}
+
+function mergeCodexToml(
+  filePath: string,
+  dryRun: boolean,
+): { changed: boolean; preview_toml: string } {
+  const entry = resolveMcpServerEntry();
+  const dbPath = process.env.SESSION_HUB_DB_PATH;
+  const existing = fs.existsSync(filePath)
+    ? fs.readFileSync(filePath, "utf8")
+    : "";
+  const { text, changed } = mergeCodexConfigToml(
+    existing,
+    entry,
+    dbPath && dbPath.length > 0 ? dbPath : undefined,
+  );
+  if (changed && !dryRun) {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, text, "utf8");
+  }
+  return { changed, preview_toml: text };
 }
 
 function mergeMcpJson(
@@ -93,12 +121,22 @@ export function installMcp(
       : ([target] as const);
   const out: InstallMcpResult[] = [];
   for (const t of targets) {
+    if (t === "codex") {
+      const config_path = codexMcpConfigPath();
+      const { changed, preview_toml } = mergeCodexToml(config_path, dryRun);
+      out.push({
+        target: t,
+        config_path,
+        changed,
+        preview_toml: dryRun ? preview_toml : undefined,
+        preview: dryRun
+          ? { toml: preview_toml, block: sessionHubMcpTomlBlock(resolveMcpServerEntry(), process.env.SESSION_HUB_DB_PATH) }
+          : undefined,
+      });
+      continue;
+    }
     const config_path =
-      t === "cursor"
-        ? cursorMcpPath()
-        : t === "claude"
-          ? claudeMcpPath()
-          : codexMcpPath();
+      t === "cursor" ? cursorMcpPath() : claudeMcpPath();
     const { changed, preview } = mergeMcpJson(config_path, dryRun);
     out.push({
       target: t,

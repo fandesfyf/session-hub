@@ -35,6 +35,8 @@ import {
   resolveTargetSession,
   searchSessions,
 } from "./queries.js";
+import { executeApplyChange } from "./daemon-apply.js";
+import { executeConvert } from "./daemon-convert.js";
 import { requireSessionId } from "./session-resolve.js";
 import { toWireFreshness } from "./wire.js";
 
@@ -463,25 +465,42 @@ async function route(
     return;
   }
 
-  if (method === "POST" && path === DAEMON_ROUTES.convert.path) {
-    sendJson(res, 501, {
-      ok: false,
-      error: {
-        code: "not_implemented",
-        message: "POST /convert: use shub convert for full file rewrite",
-      },
+  if (method === "GET" && path === "/apply/history") {
+    const sessionId = url.searchParams.get("session_id") as SessionId | null;
+    if (!sessionId) {
+      sendJson(res, 400, {
+        ok: false,
+        error: { code: "bad_request", message: "session_id required" },
+      });
+      return;
+    }
+    const limit = Number.parseInt(url.searchParams.get("limit") ?? "50", 10);
+    sendJson(res, 200, {
+      ok: true,
+      data: { records: db.getApplyHistory(sessionId, limit) },
     });
     return;
   }
 
+  if (method === "POST" && path === DAEMON_ROUTES.convert.path) {
+    const body = JSON.parse(await readBody(req)) as Parameters<
+      typeof executeConvert
+    >[1];
+    const data = executeConvert(db, body);
+    sendJson(res, 200, { ok: true, data });
+    return;
+  }
+
   if (method === "POST" && path === DAEMON_ROUTES.apply.path) {
-    sendJson(res, 501, {
-      ok: false,
-      error: {
-        code: "not_implemented",
-        message: "POST /apply: Wave 3 vscode-ext will drive apply with confirmation",
-      },
-    });
+    const body = JSON.parse(await readBody(req)) as Parameters<
+      typeof executeApplyChange
+    >[1];
+    const outcome = await executeApplyChange(db, body);
+    if (!outcome.ok) {
+      sendJson(res, outcome.status, { ok: false, ...outcome.data });
+      return;
+    }
+    sendJson(res, 200, { ok: true, data: outcome.data });
     return;
   }
 
