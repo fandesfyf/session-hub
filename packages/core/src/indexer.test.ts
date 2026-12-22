@@ -1,0 +1,34 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { SessionHubDatabase } from "./db/index.js";
+import { runIncrementalScan } from "./indexer.js";
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+describe("runIncrementalScan", () => {
+  it("indexes fixture trees incrementally", async () => {
+    const db = new SessionHubDatabase({ memory: true });
+    const roots = {
+      cursor: [join(repoRoot, "fixtures/cursor")],
+      codex: [join(repoRoot, "fixtures/codex")],
+      claude: [join(repoRoot, "fixtures/claude")],
+      antigravity: [join(repoRoot, "fixtures/antigravity")],
+    };
+
+    const first = await runIncrementalScan(db, { full: true, roots });
+    expect(first.indexed).toBeGreaterThan(0);
+    expect(first.errors).toBe(0);
+
+    const second = await runIncrementalScan(db, { roots });
+    expect(second.skipped).toBeGreaterThanOrEqual(first.indexed);
+    expect(second.indexed).toBe(0);
+
+    const session = db.getSessionById(
+      "codex:a1111111-1111-4111-8111-111111111111",
+    );
+    expect(session?.provider).toBe("codex");
+
+    db.close();
+  });
+});
