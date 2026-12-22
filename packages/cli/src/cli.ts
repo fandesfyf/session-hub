@@ -128,10 +128,10 @@ Global: --json  --help  --version
 async function cmdReindex(args: string[], json: boolean): Promise<number> {
   const full = hasFlag(args, "--full");
   const db = openDb();
-  const summary =
-    process.env.SESSION_HUB_SKIP_REFRESH === "1"
-      ? { scanned: 0, indexed: 0, skipped: 0, errors: 0, durationMs: 0 }
-      : await runIncrementalScan(db, full ? { full: true } : undefined);
+  const summary = await runIncrementalScan(
+    db,
+    full ? { full: true } : undefined,
+  );
   const payload = {
     indexed_files: summary.indexed,
     skipped_files: summary.skipped,

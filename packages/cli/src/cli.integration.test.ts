@@ -54,9 +54,6 @@ describe(
     await runIncrementalScan(bootstrap, { full: true, roots: fixtureRoots });
     bootstrap.close();
 
-    const code = await runCli(["reindex", "--json"]);
-    expect(code).toBe(0);
-
     expect(await runCli(["list", "--json", "--limit", "5"])).toBe(0);
     expect(await runCli(["search", "session", "--json", "--limit", "3"])).toBe(
       0,

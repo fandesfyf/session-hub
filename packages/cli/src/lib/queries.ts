@@ -25,6 +25,19 @@ const CONTEXT_UNTRUSTED_PREFIX =
   '<session_history untrusted="true">\n';
 const CONTEXT_UNTRUSTED_SUFFIX = "\n</session_history>";
 
+function truncateText(
+  text: string,
+  max: number,
+): { text: string; truncated: boolean } {
+  if (max <= 0) {
+    return { text: "", truncated: text.length > 0 };
+  }
+  if (text.length <= max) {
+    return { text, truncated: false };
+  }
+  return { text: `${text.slice(0, max)}…`, truncated: true };
+}
+
 export function listSessions(
   db: SessionHubDatabase,
   params: {
@@ -326,23 +339,28 @@ export function buildContext(
   for (const ti of selectedTurns.sort((a, b) => a - b)) {
     const block = byTurn.get(ti)!;
     for (const part of block) {
-      const matched = query ? part.text.toLowerCase().includes(query) : false;
-      const entry = {
-        turn_index: ti,
-        role: part.role,
-        text: part.text,
-        matched_query: matched || undefined,
-      };
-      const addLen = part.text.length + 40;
-      if (charsUsed + addLen > maxChars) {
+      const budget = maxChars - charsUsed;
+      if (budget <= 0) {
         truncated = true;
         break;
       }
-      charsUsed += addLen;
+      const matched = query ? part.text.toLowerCase().includes(query) : false;
+      const slice = truncateText(part.text, budget);
+      const entry = {
+        turn_index: ti,
+        role: part.role,
+        text: slice.text,
+        matched_query: matched || undefined,
+      };
+      charsUsed += slice.text.length;
       if (matched && query) {
         qMatched.push(entry);
       } else {
         passages.push(entry);
+      }
+      if (slice.truncated) {
+        truncated = true;
+        break;
       }
     }
     if (truncated) {
