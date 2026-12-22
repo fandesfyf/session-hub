@@ -1,0 +1,25 @@
+{
+  "name": "@session-hub/cli",
+  "version": "0.0.0",
+  "description": "Session-hub CLI (`shub`)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "shub": "./bin.shub"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run --root ../.. --config ../../vitest.config.ts packages/cli/src",
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@session-hub/core": "workspace:*"
+  }
+}

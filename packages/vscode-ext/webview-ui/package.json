@@ -1,0 +1,13 @@
+{
+  "name": "@session-hub/webview-ui",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Offline webview UI (Wave 3 — Vite + React)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node -e \"console.log('webview-ui placeholder (Wave 3)')\"",
+    "test": "node -e \"process.exit(0)\"",
+    "lint": "node -e \"process.exit(0)\"",
+    "typecheck": "node -e \"process.exit(0)\""
+  }
+}
