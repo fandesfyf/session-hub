@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Wave 2: dispatch subcommands; T0 stub prints version and exits 0.
+node --input-type=module -e "
+import { printVersionLine } from './dist/index.js';
+console.log(printVersionLine());
+console.log('session-hub CLI scaffold (Wave 0)');
+" 2>/dev/null || {
+  echo "shub: run 'pnpm build' in @session-hub/cli first" >&2
+  exit 1
+}

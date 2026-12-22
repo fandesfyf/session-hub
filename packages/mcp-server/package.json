@@ -1,0 +1,22 @@
+{
+  "name": "@session-hub/mcp-server",
+  "version": "0.0.0",
+  "description": "Session-hub MCP server (stdio / optional HTTP)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run --root ../.. --config ../../vitest.config.ts packages/mcp-server/src",
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@session-hub/core": "workspace:*"
+  }
+}
