@@ -1,0 +1,4 @@
+{"role":"user","message":{"content":[{"type":"text","text":"<user_query>\nHello broken file\n</user_query>"}]}}
+{not valid json at all
+{"role":"assistant","message":{"content":[{"type":"text","text":"Recovered after bad line."}]}}
+{"type":"turn_ended","status":"success"}
