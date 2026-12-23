@@ -1,14 +1,17 @@
 import type { InboundMessage, OutboundMessage } from "../bridge.js";
 import { nextRequestId } from "../bridge.js";
+import { buildFacetsFromSessions } from "../lib/facets.js";
 import type {
   ProviderId,
   SessionAnchor,
   SessionChangesPayload,
-  SessionDetailPayload,
   SessionId,
+  SessionDetailMeta,
   SetupStatusPayload,
   UsageDashboardPayload,
 } from "../types.js";
+
+const MOCK_WORKSPACE = "/home/user/workspace/session-hub";
 
 const MOCK_TOTAL = 4730;
 
@@ -37,7 +40,15 @@ function buildMockSessions(): SessionAnchor[] {
     for (let i = 0; i < 12; i++) {
       const provider = providers[n % providers.length];
       const id = `${provider}:mock-${n}` as SessionId;
-      const hoursAgo = n * 5 + i * 2;
+      const hoursAgo = n === 0 && i === 0 ? 0.4 : n * 5 + i * 2;
+      const models: Record<ProviderId, string[]> = {
+        cursor: ["composer", "grok-4.7-high"],
+        codex: ["gpt-5.3-codex", "gpt-6.1-sol"],
+        claude: ["claude-sonnet-5-6", "deepseek-v4-pro"],
+        antigravity: ["gemini-4-hydrogen"],
+        grok: ["grok-4.7-high"],
+      };
+      const modelList = models[provider];
       out.push({
         session_id: id,
         provider,
@@ -46,7 +57,7 @@ function buildMockSessions(): SessionAnchor[] {
         last_modified: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
         preview: "本地 mock 会话预览文本…",
         turn_count: 4 + (n % 20),
-        model: provider === "codex" ? "gpt-5.3-codex" : "composer",
+        model: modelList[n % modelList.length],
         estimated_cost_usd: Math.round((0.02 + (n % 10) * 0.03) * 100) / 100,
         pinned: n % 17 === 0,
       });
@@ -59,24 +70,33 @@ function buildMockSessions(): SessionAnchor[] {
 const mockSessions = buildMockSessions();
 const MOCK_SESSION_ID = mockSessions[0].session_id;
 
-const mockDetail: SessionDetailPayload = {
-  session_id: MOCK_SESSION_ID,
-  title: mockSessions[0].title,
-  turns: [
-    {
-      turn_index: 0,
-      user_text: "请参考 CCAssist 样式整理会话列表 UI",
-      assistant_text: "已新增 SessionsView 与紧凑工具栏。",
-      model: "gpt-5.3-codex",
-      input_tokens: 1200,
-      output_tokens: 400,
-      context_window: 128000,
-      context_used_tokens: 8000,
-      timestamp: new Date().toISOString(),
-      tool_summaries: ["Read App.tsx", "Write SessionsView.tsx"],
-    },
-  ],
+const mockMeta: SessionDetailMeta = {
+  cwd: MOCK_WORKSPACE,
+  provider: "codex",
+  startTime: new Date(Date.now() - 124 * 3_600_000).toISOString(),
+  lastModified: new Date().toISOString(),
+  totalTurns: 46,
+  durationMs: 124 * 3_600_000 + 28 * 60_000,
 };
+
+const mockDetailTurns = [
+  {
+    turn_index: 0,
+    user_text: "请按 CCAssist 截图重构会话列表与历史记录页",
+    assistant_text: "已对齐紧凑工具栏、来源下拉与气泡布局。",
+    model: "gpt-5.3-codex",
+    timestamp: new Date(Date.now() - 3_600_000).toISOString(),
+    tool_summaries: ["Read SessionsView.tsx", "Write SessionDetailView.tsx"],
+  },
+  {
+    turn_index: 1,
+    user_text: '```json\n{ "task": "ui-polish" }\n```',
+    assistant_text: "- 用户消息右对齐气泡\n- 助手左对齐 Markdown\n- 工具调用单行折叠",
+    model: "gpt-5.3-codex",
+    timestamp: new Date().toISOString(),
+    tool_summaries: ["pnpm build", "typecheck"],
+  },
+];
 
 const mockChanges: SessionChangesPayload = {
   session_id: MOCK_SESSION_ID,
@@ -196,6 +216,8 @@ export function handleMockMessage(
         sessions: slice,
         possiblyStale: slice.length < MOCK_TOTAL,
         totalCount: MOCK_TOTAL,
+        currentWorkspace: MOCK_WORKSPACE,
+        facets: buildFacetsFromSessions(mockSessions, MOCK_TOTAL),
       });
       break;
     }
@@ -216,16 +238,25 @@ export function handleMockMessage(
       });
       break;
     }
-    case "session/open":
+    case "session/open": {
+      const anchor = mockSessions.find((s) => s.session_id === message.sessionId);
+      const meta: SessionDetailMeta = {
+        ...mockMeta,
+        provider: anchor?.provider ?? mockMeta.provider,
+        cwd: anchor?.cwd ?? mockMeta.cwd,
+        totalTurns: anchor?.turn_count ?? mockMeta.totalTurns,
+      };
       reply({
         type: "session/detail",
         requestId: rid,
         sessionId: message.sessionId,
-        title: mockSessions.find((s) => s.session_id === message.sessionId)?.title ?? mockDetail.title,
-        turnsJson: JSON.stringify(mockDetail.turns),
+        title: anchor?.title ?? mockSessions[0].title,
+        turnsJson: JSON.stringify(mockDetailTurns),
+        metaJson: JSON.stringify(meta),
         truncated: false,
       });
       break;
+    }
     case "changes/load":
       reply({
         type: "changes/detail",

@@ -3,9 +3,12 @@ import { Nav } from "./components/Nav.js";
 import { createBridge, nextRequestId, type InboundMessage } from "./bridge.js";
 import type {
   AppView,
+  FileChangeSummary,
   FileTimelineEntry,
   SessionAnchor,
+  SessionDetailMeta,
   SessionId,
+  SessionListFacets,
   SessionTurn,
   SetupStatusPayload,
   UsageDashboardPayload,
@@ -19,9 +22,22 @@ import { SessionsView } from "./views/SessionsView.js";
 import { SetupView } from "./views/SetupView.js";
 import { TimelineView } from "./views/TimelineView.js";
 import type { SessionChangesPayload } from "./types.js";
+import { isFileChangeDiff } from "./types-guards.js";
+
+function summariesFromChanges(payload: SessionChangesPayload | null): FileChangeSummary[] {
+  if (!payload) return [];
+  return payload.files.map((f) => {
+    if (isFileChangeDiff(f)) {
+      const { diff: _d, truncated: _t, ...rest } = f;
+      return rest;
+    }
+    return f;
+  });
+}
 
 export function App() {
   const [view, setView] = useState<AppView>("sessions");
+  const [sessionsScreen, setSessionsScreen] = useState<"list" | "history">("list");
   const [layoutMode, setLayoutMode] = useState<WebviewLayoutMode>("sidebar");
   const [, setDaemonConnected] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -29,12 +45,16 @@ export function App() {
 
   const [listSessions, setListSessions] = useState<SessionAnchor[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [listFacets, setListFacets] = useState<SessionListFacets | undefined>();
+  const [currentWorkspace, setCurrentWorkspace] = useState<string | undefined>();
 
   const [sessionId, setSessionId] = useState<SessionId | null>(null);
   const [sessionTitle, setSessionTitle] = useState("");
+  const [sessionMeta, setSessionMeta] = useState<SessionDetailMeta | null>(null);
   const [turns, setTurns] = useState<SessionTurn[]>([]);
   const [sessionTruncated, setSessionTruncated] = useState(false);
   const [jumpTurn, setJumpTurn] = useState<number | undefined>();
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchMode, setSearchMode] = useState<"quick" | "deep">("quick");
@@ -64,12 +84,24 @@ export function App() {
       case "sessions/list":
         setListSessions(message.sessions);
         setTotalCount(message.totalCount ?? message.sessions.length);
+        setListFacets(message.facets);
+        if (message.currentWorkspace) setCurrentWorkspace(message.currentWorkspace);
         setRefreshing(false);
         break;
       case "session/detail": {
         setSessionId(message.sessionId);
         setSessionTitle(message.title);
         setSessionTruncated(Boolean(message.truncated));
+        setDetailLoading(false);
+        if (message.metaJson) {
+          try {
+            setSessionMeta(JSON.parse(message.metaJson) as SessionDetailMeta);
+          } catch {
+            setSessionMeta(null);
+          }
+        } else {
+          setSessionMeta(null);
+        }
         try {
           const parsed = JSON.parse(message.turnsJson) as SessionTurn[];
           setTurns(Array.isArray(parsed) ? parsed : []);
@@ -117,6 +149,7 @@ export function App() {
       case "error":
         setToast(message.message);
         setSearchLoading(false);
+        setDetailLoading(false);
         setRefreshing(false);
         setSetupLoading(false);
         setTimelineLoading(false);
@@ -130,10 +163,9 @@ export function App() {
 
   const refreshAll = useCallback(() => {
     setRefreshing(true);
-    const rid = nextRequestId();
     bridge.send({
       type: "sessions/list",
-      requestId: rid,
+      requestId: nextRequestId(),
       limit: listLimitRef.current,
     });
     bridge.send({ type: "usage/fetch", requestId: nextRequestId() });
@@ -167,10 +199,17 @@ export function App() {
   }, [toast]);
 
   const openSession = useCallback(
-    (id: SessionId, turn?: number, targetView: AppView = "session") => {
+    (id: SessionId, turn?: number, targetView: AppView = "session", inplace = false) => {
       setSessionId(id);
       setJumpTurn(turn);
-      setView(targetView);
+      setDetailLoading(true);
+      setChanges(null);
+      if (inplace) {
+        setSessionsScreen("history");
+        setView("sessions");
+      } else {
+        setView(targetView);
+      }
       setSearchLoading(true);
       bridge.send({
         type: "session/open",
@@ -191,11 +230,8 @@ export function App() {
         sessionId: id,
         turn,
       });
-      if (layoutMode === "sidebar") {
-        openSession(id, turn, "session");
-      }
     },
-    [bridge, layoutMode, openSession],
+    [bridge],
   );
 
   const onSearch = useCallback(
@@ -239,10 +275,32 @@ export function App() {
   }, [bridge]);
 
   const totalCost = usage?.totals?.estimated_cost_usd;
+  const changeFiles = summariesFromChanges(changes);
+
+  const sessionsHistory =
+    sessionsScreen === "history" && sessionId
+      ? {
+          sessionId,
+          title: sessionTitle,
+          turns,
+          meta: sessionMeta,
+          truncated: sessionTruncated,
+          pendingTurn: jumpTurn,
+          changeFiles: changes?.session_id === sessionId ? changeFiles : [],
+        }
+      : null;
 
   return (
     <div className={`app-shell mode-${layoutMode}`}>
-      <Nav active={view} onChange={setView} onRefresh={refreshAll} refreshing={refreshing} />
+      <Nav
+        active={view === "sessions" && sessionsScreen === "history" ? "sessions" : view}
+        onChange={(v) => {
+          setView(v);
+          if (v === "sessions") setSessionsScreen("list");
+        }}
+        onRefresh={refreshAll}
+        refreshing={refreshing}
+      />
       <main className="app-main">
         {view === "sessions" ? (
           <SessionsView
@@ -250,12 +308,18 @@ export function App() {
             loadedCount={listSessions.length}
             totalCount={totalCount}
             totalCostUsd={totalCost}
+            facets={listFacets}
+            currentWorkspace={currentWorkspace}
             loading={refreshing}
             send={bridge.send}
-            onOpenSession={(id) => openSession(id, undefined, "session")}
+            history={sessionsHistory}
+            detailLoading={detailLoading}
+            onOpenHistory={(id) => openSession(id, undefined, "sessions", true)}
+            onBackFromHistory={() => setSessionsScreen("list")}
             onOpenPanel={(id) => openPanel(id)}
             onRunSearch={runSearchFromSessions}
             onLoadAll={loadAllSessions}
+            onToast={setToast}
           />
         ) : null}
         {view === "session" ? (
@@ -263,10 +327,13 @@ export function App() {
             sessionId={sessionId}
             title={sessionTitle}
             turns={turns}
+            meta={sessionMeta}
             truncated={sessionTruncated}
             pendingTurn={jumpTurn}
+            loading={detailLoading}
             send={bridge.send}
             onToast={setToast}
+            changeFiles={changes?.session_id === sessionId ? changeFiles : []}
           />
         ) : null}
         {view === "search" ? (

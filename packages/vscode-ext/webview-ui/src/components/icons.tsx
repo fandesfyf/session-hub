@@ -149,6 +149,36 @@ export function IconFilter({ size = 14, className }: IconProps) {
   );
 }
 
+export function IconCopy({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M5 2h7a2 2 0 0 1 2 2v7h-1V4H5V2Zm-2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 1a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H3Z"
+      />
+    </svg>
+  );
+}
+
+export function IconEdit({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M11.5 2.5 13.5 4.5 6 12H4V10l7.5-7.5Zm1-1 1 1L12 5 11 4 12.5 1.5Z"
+      />
+    </svg>
+  );
+}
+
+export function IconScrollDown({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path fill="currentColor" d="M4 6l4 5 4-5H4Z" />
+    </svg>
+  );
+}
+
 export function IconSend({ size = 14, className }: IconProps) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>

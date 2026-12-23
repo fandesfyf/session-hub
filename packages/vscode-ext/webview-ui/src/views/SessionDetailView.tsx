@@ -1,176 +1,379 @@
-import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BridgeSend } from "../app-state.js";
-import { ContextCurve } from "../components/ContextCurve.js";
+import { nextRequestId } from "../bridge.js";
+import {
+  IconCopy,
+  IconEdit,
+  IconOpenPanel,
+  IconPin,
+  IconRefresh,
+  IconScrollDown,
+} from "../components/icons.js";
 import { Markdown } from "../lib/markdown.js";
-import { formatDate, formatTokens } from "../lib/format.js";
-import type { SessionDetailPayload, SessionId, SessionTurn } from "../types.js";
+import {
+  durationFromMeta,
+  formatWallTime,
+  providerDisplayName,
+  shortSessionId,
+} from "../lib/session-meta.js";
+import type { FileChangeSummary, ProviderId, SessionDetailMeta, SessionId, SessionTurn } from "../types.js";
+type SortOrder = "old" | "new";
 
 export function SessionDetailView({
   sessionId,
   title,
   turns,
+  meta,
   truncated,
   pendingTurn,
+  loading,
   send,
   onToast,
+  onBack,
+  onOpenPanel,
+  embedded,
+  changeFiles,
 }: {
   sessionId: SessionId | null;
   title: string;
   turns: SessionTurn[];
+  meta?: SessionDetailMeta | null;
   truncated?: boolean;
   pendingTurn?: number;
+  loading?: boolean;
   send: BridgeSend;
   onToast: (msg: string) => void;
+  onBack?: () => void;
+  onOpenPanel?: () => void;
+  embedded?: boolean;
+  changeFiles?: FileChangeSummary[];
 }) {
-  const [openTurns, setOpenTurns] = useState<Set<number>>(() => new Set());
-  const turnRefs = useRef<Map<number, HTMLElement>>(new Map());
+  const [sortOrder, setSortOrder] = useState<SortOrder>("old");
+  const [msgQuery, setMsgQuery] = useState("");
+  const [fileFilter, setFileFilter] = useState("");
+  const [toolOpen, setToolOpen] = useState<Record<number, boolean>>({});
+  const files = changeFiles ?? [];
+  const [scrollFab, setScrollFab] = useState(false);
+  const chatRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const provider = meta?.provider ?? (sessionId?.split(":")[0] as ProviderId | undefined);
+  const totalTurns = meta?.totalTurns ?? turns.length;
 
   useEffect(() => {
-    if (pendingTurn !== undefined) {
-      setOpenTurns((prev) => new Set(prev).add(pendingTurn));
-      requestAnimationFrame(() => {
-        turnRefs.current.get(pendingTurn)?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+    if (!sessionId) return;
+    send({
+      type: "changes/load",
+      requestId: nextRequestId(),
+      sessionId,
+      format: "summary",
+    });
+  }, [sessionId, send]);
+
+  useEffect(() => {
+    if (pendingTurn !== undefined && chatRef.current) {
+      const el = document.getElementById(`turn-block-${pendingTurn}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   }, [pendingTurn, turns]);
 
-  const payload: SessionDetailPayload | null = useMemo(
-    () => (sessionId ? { session_id: sessionId, title, turns, truncated } : null),
-    [sessionId, title, turns, truncated],
-  );
+  const orderedTurns = useMemo(() => {
+    const list = [...turns];
+    if (sortOrder === "new") list.reverse();
+    return list;
+  }, [turns, sortOrder]);
+
+  const filteredTurns = useMemo(() => {
+    const q = msgQuery.trim().toLowerCase();
+    if (!q) return orderedTurns;
+    return orderedTurns.filter((t) => {
+      const blob = `${t.user_text ?? ""}\n${t.assistant_text ?? ""}`.toLowerCase();
+      return blob.includes(q);
+    });
+  }, [orderedTurns, msgQuery]);
+
+  const fileOptions = useMemo(() => {
+    const paths = new Set<string>();
+    for (const f of files) paths.add(f.file_path);
+    return [...paths].sort();
+  }, [files]);
+
+  const onChatScroll = useCallback(() => {
+    const el = chatRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    setScrollFab(!nearBottom);
+  }, []);
+
+  const scrollToEnd = () => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      onToast("已复制到剪贴板");
+    } catch {
+      onToast("复制失败，请用宿主命令复制");
+    }
+  };
 
   if (!sessionId) {
     return (
       <div className="view-empty">
-        <p>从侧边栏或搜索页打开一个会话。</p>
+        <p>从会话列表打开一条历史记录。</p>
       </div>
     );
   }
 
-  const toggle = (idx: number) => {
-    setOpenTurns((prev) => {
-      const next = new Set(prev);
-      if (next.has(idx)) next.delete(idx);
-      else next.add(idx);
-      return next;
-    });
-  };
+  const startLabel = formatWallTime(meta?.startTime ?? turns[0]?.timestamp);
+  const durationLabel = durationFromMeta(meta ?? null, totalTurns);
 
   return (
-    <div className="session-detail view-page">
-      <div className="session-header">
-        <div>
-          <h1 className="session-title">{title}</h1>
-          <div className="session-meta">
-            <span className="badge">{sessionId}</span>
-            {truncated ? <span className="badge warn">内容已截断</span> : null}
-          </div>
+    <div className={`history-view view-page ${embedded ? "embedded" : ""}`}>
+      <header className="history-header">
+        <div className="history-row1">
+          {onBack ? (
+            <button type="button" className="pill-tab active back-pill" onClick={onBack}>
+              ← 历史记录
+            </button>
+          ) : null}
+          <h1 className="history-title" title={title}>
+            {title}
+          </h1>
+          <span className="history-row-actions">
+            {onOpenPanel ? (
+              <button type="button" className="icon-tab" title="在主面板打开" onClick={onOpenPanel}>
+                <IconOpenPanel size={14} />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="icon-tab"
+              title="重命名"
+              onClick={() => onToast("重命名由宿主 meta/rename 实现")}
+            >
+              <IconEdit size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-tab"
+              title="置顶"
+              onClick={() =>
+                send({
+                  type: "meta",
+                  requestId: nextRequestId(),
+                  sessionId,
+                  action: "pin",
+                })
+              }
+            >
+              <IconPin size={14} />
+            </button>
+          </span>
         </div>
-        <ContextCurve turns={turns} />
-        <SessionActions
-          onCopy={() => {
-            send({ type: "host/resume", sessionId, copyOnly: true });
-            onToast("已请求复制 Resume 命令（由宿主写入剪贴板）");
-          }}
-          onExport={() => {
-            send({ type: "host/export", sessionId });
-            onToast("已请求导出");
-          }}
-          onArchive={() => {
-            send({ type: "host/archive", sessionId });
-            onToast("已请求归档");
-          }}
+
+        <div className="history-row2">
+          <span className="history-time tabular">{startLabel}</span>
+          <span className="history-capsules">
+            <button
+              type="button"
+              className="capsule-btn"
+              onClick={() => {
+                send({ type: "host/export", requestId: nextRequestId(), sessionId });
+                onToast("已请求导出");
+              }}
+            >
+              ⧉ 导出
+            </button>
+            <button
+              type="button"
+              className="capsule-btn"
+              onClick={() => {
+                send({ type: "host/resume", requestId: nextRequestId(), sessionId });
+                onToast("已请求继续会话");
+              }}
+            >
+              ▷ 继续
+            </button>
+            <button
+              type="button"
+              className="capsule-btn"
+              onClick={() => {
+                send({ type: "host/resume", requestId: nextRequestId(), sessionId, copyOnly: true });
+                onToast("已请求复制 Resume 命令");
+              }}
+            >
+              ⎘ 复制
+            </button>
+          </span>
+        </div>
+
+        <div className="history-row3">
+          <span className="history-meta muted tabular">
+            {shortSessionId(sessionId)} · {totalTurns} 条消息 · {durationLabel}
+            {truncated ? " · 已截断" : ""}
+          </span>
+          <span className="sort-capsule">
+            <button
+              type="button"
+              className={sortOrder === "old" ? "on" : ""}
+              onClick={() => setSortOrder("old")}
+            >
+              旧
+            </button>
+            <span className="sep">|</span>
+            <button
+              type="button"
+              className={sortOrder === "new" ? "on" : ""}
+              onClick={() => setSortOrder("new")}
+            >
+              新
+            </button>
+          </span>
+        </div>
+      </header>
+
+      <div className="history-filters">
+        <input
+          className="history-search"
+          value={msgQuery}
+          onChange={(e) => setMsgQuery(e.target.value)}
+          placeholder="搜索消息…"
         />
+        <select
+          className="history-file-select"
+          value={fileFilter}
+          onChange={(e) => setFileFilter(e.target.value)}
+        >
+          <option value="">所有文件</option>
+          {fileOptions.map((f) => (
+            <option key={f} value={f}>
+              {f}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="icon-tab"
+          title="刷新"
+          onClick={() => {
+            send({
+              type: "session/open",
+              requestId: nextRequestId(),
+              sessionId,
+            });
+            send({
+              type: "changes/load",
+              requestId: nextRequestId(),
+              sessionId,
+              format: "summary",
+            });
+          }}
+        >
+          <IconRefresh size={14} />
+        </button>
       </div>
 
-      <div className="turn-list">
-        {turns.map((turn) => (
-          <TurnCard
+      {loading ? <p className="muted history-loading">加载会话…</p> : null}
+
+      <div className="chat-thread" ref={chatRef} onScroll={onChatScroll}>
+        {filteredTurns.map((turn) => (
+          <TurnBlock
             key={turn.turn_index}
             turn={turn}
-            open={openTurns.has(turn.turn_index)}
-            onToggle={() => toggle(turn.turn_index)}
-            ref={(el) => {
-              if (el) turnRefs.current.set(turn.turn_index, el);
-              else turnRefs.current.delete(turn.turn_index);
-            }}
+            provider={provider}
+            toolOpen={toolOpen[turn.turn_index] ?? false}
+            onToggleTools={() =>
+              setToolOpen((o) => ({ ...o, [turn.turn_index]: !o[turn.turn_index] }))
+            }
+            fileFilter={fileFilter}
+            onCopy={copyText}
           />
         ))}
+        <div ref={bottomRef} />
       </div>
-      {payload && turns.length === 0 ? <p className="muted">暂无 Turn 数据</p> : null}
+
+      {scrollFab ? (
+        <button type="button" className="scroll-fab" title="回到底部" onClick={scrollToEnd}>
+          <IconScrollDown size={16} />
+        </button>
+      ) : null}
     </div>
   );
 }
 
-const TurnCard = forwardRef<
-  HTMLElement,
-  { turn: SessionTurn; open: boolean; onToggle: () => void }
->(function TurnCard({ turn, open, onToggle }, ref) {
+function TurnBlock({
+  turn,
+  provider,
+  toolOpen,
+  onToggleTools,
+  fileFilter,
+  onCopy,
+}: {
+  turn: SessionTurn;
+  provider?: ProviderId;
+  toolOpen: boolean;
+  onToggleTools: () => void;
+  fileFilter: string;
+  onCopy: (t: string) => void;
+}) {
+  if (fileFilter) {
+    const hay = `${turn.user_text ?? ""} ${turn.assistant_text ?? ""} ${(turn.tool_summaries ?? []).join(" ")}`;
+    if (!hay.includes(fileFilter) && !hay.includes(fileFilter.split("/").pop() ?? "")) {
+      return null;
+    }
+  }
+
+  const ts = formatWallTime(turn.timestamp);
+  const tools = turn.tool_summaries ?? [];
+
   return (
-    <article className="turn-card" ref={ref} id={`turn-${turn.turn_index}`}>
-      <button type="button" className="turn-header" onClick={onToggle} aria-expanded={open}>
-        <span className="turn-index">Turn {turn.turn_index}</span>
-        <span className="turn-badges">
-          {turn.model ? <span className="badge">{turn.model}</span> : null}
-          {turn.input_tokens !== undefined || turn.output_tokens !== undefined ? (
-            <span className="badge token">
-              in {formatTokens(turn.input_tokens)} / out {formatTokens(turn.output_tokens)}
-            </span>
-          ) : null}
-          {turn.timestamp ? <span className="badge time">{formatDate(turn.timestamp)}</span> : null}
-        </span>
-        <span className="chevron">{open ? "▾" : "▸"}</span>
-      </button>
-      {open ? (
-        <div className="turn-body">
-          {turn.user_text ? (
-            <section className="msg user">
-              <h3>用户</h3>
-              <Markdown source={turn.user_text} />
-            </section>
-          ) : null}
-          {turn.assistant_text ? (
-            <section className="msg assistant">
-              <h3>助手</h3>
-              <Markdown source={turn.assistant_text} />
-            </section>
-          ) : null}
-          {turn.tool_summaries && turn.tool_summaries.length > 0 ? (
-            <details className="tool-fold">
-              <summary>工具调用（{turn.tool_summaries.length}）</summary>
-              <ul>
-                {turn.tool_summaries.map((t, i) => (
-                  <li key={i}>{t}</li>
-                ))}
-              </ul>
-            </details>
-          ) : null}
+    <article className="turn-block" id={`turn-block-${turn.turn_index}`}>
+      {turn.user_text ? (
+        <div className="bubble user-bubble">
+          <div className="bubble-body">
+            <Markdown source={turn.user_text} />
+          </div>
+          <div className="bubble-meta tabular">{ts}</div>
         </div>
       ) : null}
-    </article>
-  );
-});
 
-function SessionActions({
-  onCopy,
-  onExport,
-  onArchive,
-}: {
-  onCopy: () => void;
-  onExport: () => void;
-  onArchive: () => void;
-}) {
-  return (
-    <div className="session-actions">
-      <button type="button" className="btn primary" onClick={onCopy}>
-        复制 Resume
-      </button>
-      <button type="button" className="btn" onClick={onExport}>
-        导出
-      </button>
-      <button type="button" className="btn" onClick={onArchive}>
-        归档
-      </button>
-    </div>
+      {tools.length > 0 ? (
+        <button type="button" className="tool-inline-fold" onClick={onToggleTools}>
+          运行了 {tools.length} 条命令 {toolOpen ? "∨" : ">"}
+        </button>
+      ) : null}
+      {toolOpen && tools.length > 0 ? (
+        <ul className="tool-inline-list">
+          {tools.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
+      ) : null}
+
+      {turn.assistant_text ? (
+        <div className="assistant-block">
+          <div className="assistant-body">
+            <Markdown source={turn.assistant_text} />
+          </div>
+          <div className="assistant-foot">
+            <span className="tabular">
+              {ts}
+              {provider ? ` · ${providerDisplayName(provider)}` : ""}
+            </span>
+            <button
+              type="button"
+              className="copy-msg-btn"
+              title="复制回复"
+              onClick={() => onCopy(turn.assistant_text ?? "")}
+            >
+              <IconCopy size={12} />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+    </article>
   );
 }
