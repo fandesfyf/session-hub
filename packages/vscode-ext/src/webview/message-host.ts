@@ -24,13 +24,51 @@ import type { PanelView } from "./parse-utils.js";
 import { panelOptionsFromView } from "./panel-routing.js";
 import { SessionHubPanel } from "./panel.js";
 import {
+  buildSessionFacets,
   enrichSessions,
+  filterSessionsByModel,
   filterSessionsByQuery,
+  hasActiveListFilters,
+  providerFromSessionId,
+  type EnrichedSessionRow,
 } from "./sessions-enrich.js";
 import { collectSetupStatus, type SetupStatusPayload } from "./setup-status.js";
 
+export type SessionListFacetsPayload = {
+  totalSessions: number;
+  byProvider: Record<string, { count: number; models: Record<string, number> }>;
+};
+
+export type SessionsListHostMessage = {
+  type: "sessions/list";
+  sessions: EnrichedSessionRow[];
+  possiblyStale?: boolean;
+  requestId?: string;
+  currentWorkspace?: string;
+  totalCount?: number;
+  facets?: SessionListFacetsPayload;
+};
+
+export type SessionDetailHostMessage = {
+  type: "session/detail";
+  sessionId: SessionId;
+  title: string;
+  turnsJson: string;
+  truncated?: boolean;
+  requestId?: string;
+  cwd?: string;
+  provider?: string;
+  lastModified?: string;
+  startTime?: string;
+  totalTurns?: number;
+  filesChanged?: string[];
+  metaJson?: string;
+};
+
 export type HostToWebviewMessage =
-  | WebviewToUiMessage
+  | Exclude<WebviewToUiMessage, { type: "sessions/list" } | { type: "session/detail" }>
+  | SessionsListHostMessage
+  | SessionDetailHostMessage
   | {
       type: "changes/detail";
       requestId?: string;
@@ -248,12 +286,55 @@ export class SessionHubMessageHost {
       enriched = enriched.filter((s) => !s.hidden);
     }
     enriched = filterSessionsByQuery(enriched, msg.query);
+    enriched = filterSessionsByModel(enriched, msg.model);
+
+    const filters = {
+      tool: msg.tool,
+      cwd: msg.cwd,
+      query: msg.query,
+      model: msg.model,
+      includeHidden: msg.includeHidden,
+    };
+    let totalCount = enriched.length;
+    if (!hasActiveListFilters(filters)) {
+      try {
+        const index = await this.deps.daemon.indexStatus();
+        totalCount = index.session_count;
+      } catch {
+        totalCount = enriched.length;
+      }
+    }
+
+    const currentWorkspace =
+      vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+
+    const rawFacets = buildSessionFacets(enriched);
+    const byProvider: Record<string, { count: number; models: Record<string, number> }> = {
+      cursor: { count: 0, models: {} },
+      codex: { count: 0, models: {} },
+      claude: { count: 0, models: {} },
+      antigravity: { count: 0, models: {} },
+      grok: { count: 0, models: {} },
+    };
+    for (const f of rawFacets) {
+      const modelsMap: Record<string, number> = {};
+      for (const m of f.models) {
+        modelsMap[m.model] = m.count;
+      }
+      byProvider[f.provider] = { count: f.count, models: modelsMap };
+    }
 
     this.deps.post({
       type: "sessions/list",
       sessions: enriched,
       possiblyStale,
       requestId: msg.requestId,
+      currentWorkspace,
+      totalCount,
+      facets: {
+        totalSessions: totalCount,
+        byProvider,
+      },
     });
   }
 
@@ -306,11 +387,7 @@ export class SessionHubMessageHost {
       }
       case "session/open": {
         const sessionId = msg.sessionId as SessionId;
-        if (this.deps.mode === "sidebar") {
-          this.openMainPanel("detail", sessionId, msg.turn);
-        } else {
-          await this.openSession(sessionId, msg.turn, msg.requestId);
-        }
+        await this.openSession(sessionId, msg.turn, msg.requestId);
         break;
       }
       case "timeline/open": {
@@ -378,13 +455,52 @@ export class SessionHubMessageHost {
       turn_limit: 50,
       max_chars: 200_000,
     });
+
+    const list = await this.deps.daemon.listRecent({ limit: 100, include_hidden: true });
+    const anchor = list.sessions.find((s) => s.session_id === sessionId);
+
+    let filesChanged: string[] = [];
+    try {
+      const changes = await this.deps.daemon.getChanges({
+        session_id: sessionId,
+        format: "summary",
+        max_chars: 500_000,
+      });
+      filesChanged = [
+        ...new Set(changes.files.map((f) => f.file_path)),
+      ].sort();
+    } catch {
+      /* optional for detail header */
+    }
+
+    const maxTurnIndex = detail.turns.reduce(
+      (max, t) => (t.turn_index > max ? t.turn_index : max),
+      -1,
+    );
+    const totalTurns = maxTurnIndex >= 0 ? maxTurnIndex + 1 : detail.turns.length;
+    const lastModified = anchor?.last_modified;
+    const provider = anchor?.provider ?? providerFromSessionId(sessionId);
+
     this.deps.post({
       type: "session/detail",
       requestId,
-      sessionId: detail.session_id,
+      sessionId: detail.session_id as SessionId,
       title: detail.title,
       turnsJson: JSON.stringify(detail.turns),
       truncated: detail.truncated,
+      cwd: anchor?.cwd,
+      provider,
+      lastModified,
+      startTime: lastModified,
+      totalTurns,
+      filesChanged,
+      metaJson: JSON.stringify({
+        cwd: anchor?.cwd,
+        provider,
+        startTime: lastModified,
+        lastModified,
+        totalTurns,
+      }),
     });
   }
 
