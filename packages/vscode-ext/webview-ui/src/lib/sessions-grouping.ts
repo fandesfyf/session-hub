@@ -1,3 +1,4 @@
+import { isCurrentWorkspace } from "./session-meta.js";
 import type { SessionAnchor } from "../types.js";
 
 export function projectKey(session: SessionAnchor): string {
@@ -32,7 +33,20 @@ export function groupByProject(sessions: SessionAnchor[]): ProjectGroup[] {
   for (const g of map.values()) {
     g.sessions.sort((a, b) => Date.parse(b.last_modified) - Date.parse(a.last_modified));
   }
-  return [...map.values()].sort((a, b) => {
+  return sortProjectGroups([...map.values()]);
+}
+
+export function sortProjectGroups(
+  groups: ProjectGroup[],
+  currentWorkspace?: string,
+): ProjectGroup[] {
+  return [...groups].sort((a, b) => {
+    if (currentWorkspace) {
+      const aCur = isCurrentWorkspace(a.path, currentWorkspace);
+      const bCur = isCurrentWorkspace(b.path, currentWorkspace);
+      if (aCur && !bCur) return -1;
+      if (!aCur && bCur) return 1;
+    }
     const ta = a.sessions[0] ? Date.parse(a.sessions[0].last_modified) : 0;
     const tb = b.sessions[0] ? Date.parse(b.sessions[0].last_modified) : 0;
     return tb - ta;

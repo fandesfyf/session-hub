@@ -42,11 +42,32 @@ export interface SessionTurn {
   timestamp?: string;
 }
 
+export interface SessionDetailMeta {
+  cwd?: string;
+  provider?: ProviderId;
+  startTime?: string;
+  lastModified?: string;
+  totalTurns?: number;
+  durationMs?: number;
+}
+
+export interface SessionListFacets {
+  totalSessions: number;
+  byProvider: Record<
+    ProviderId,
+    {
+      count: number;
+      models: Record<string, number>;
+    }
+  >;
+}
+
 export interface SessionDetailPayload {
   session_id: SessionId;
   title: string;
   turns: SessionTurn[];
   truncated?: boolean;
+  meta?: SessionDetailMeta;
 }
 
 export interface FileChangeSummary {

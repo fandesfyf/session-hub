@@ -2,23 +2,40 @@ import { useMemo, useState } from "react";
 import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
 import {
+  SourceModelDropdown,
+  type SourceFilter,
+} from "../components/SourceModelDropdown.js";
+import {
   IconChevron,
   IconFolder,
-  IconHide,
   IconOpenPanel,
   IconPin,
   IconSend,
   IconTerminal,
   IconFilter,
-  ProviderFilterIcon,
   ProviderGlyph,
 } from "../components/icons.js";
 import { formatUsd } from "../lib/format.js";
-import { groupByProject, sumSessionCost, type ProjectGroup } from "../lib/sessions-grouping.js";
+import {
+  groupByProject,
+  projectKey,
+  sortProjectGroups,
+  sumSessionCost,
+  type ProjectGroup,
+} from "../lib/sessions-grouping.js";
+import { isCurrentWorkspace, isRecent } from "../lib/session-meta.js";
 import { timeAgo } from "../lib/time-ago.js";
-import { PRIMARY_PROVIDER_IDS, type ProviderId, type SessionAnchor, type SessionId } from "../types.js";
+import type {
+  FileChangeSummary,
+  SessionAnchor,
+  SessionDetailMeta,
+  SessionId,
+  SessionListFacets,
+  SessionTurn,
+} from "../types.js";
+import { SessionDetailView } from "./SessionDetailView.js";
 
-const DEFAULT_VISIBLE = 18;
+const DEFAULT_VISIBLE = 5;
 const PAGE_MORE = 50;
 
 export function SessionsView({
@@ -26,47 +43,84 @@ export function SessionsView({
   loadedCount,
   totalCount,
   totalCostUsd,
+  facets,
+  currentWorkspace,
   loading,
   send,
-  onOpenSession,
+  history,
+  detailLoading,
+  onOpenHistory,
+  onBackFromHistory,
   onOpenPanel,
   onRunSearch,
   onLoadAll,
+  onToast,
 }: {
   sessions: SessionAnchor[];
   loadedCount: number;
   totalCount: number;
   totalCostUsd?: number;
+  facets?: SessionListFacets;
+  currentWorkspace?: string;
   loading: boolean;
   send: BridgeSend;
-  onOpenSession: (id: SessionId) => void;
+  history: {
+    sessionId: SessionId;
+    title: string;
+    turns: SessionTurn[];
+    meta: SessionDetailMeta | null;
+    truncated?: boolean;
+    pendingTurn?: number;
+    changeFiles?: FileChangeSummary[];
+  } | null;
+  detailLoading: boolean;
+  onOpenHistory: (id: SessionId) => void;
+  onBackFromHistory: () => void;
   onOpenPanel: (id: SessionId) => void;
   onRunSearch: (query: string, mode: "quick" | "deep") => void;
   onLoadAll: () => void;
+  onToast: (msg: string) => void;
 }) {
   const [projectFilter, setProjectFilter] = useState<string>("");
-  const [providerFilter, setProviderFilter] = useState<ProviderId | "all">("all");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>({ kind: "all" });
   const [localQuery, setLocalQuery] = useState("");
   const [searchMode, setSearchMode] = useState<"quick" | "deep">("quick");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [visibleCount, setVisibleCount] = useState<Record<string, number>>({});
 
   const projects = useMemo(() => {
-    const keys = new Map<string, number>();
+    const keys = new Map<string, { count: number; path: string }>();
     for (const s of sessions) {
-      const k = projectLabel(s);
-      keys.set(k, (keys.get(k) ?? 0) + 1);
+      const k = projectKey(s);
+      const prev = keys.get(k);
+      keys.set(k, { count: (prev?.count ?? 0) + 1, path: s.cwd ?? prev?.path ?? "" });
     }
-    return [...keys.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [sessions]);
+    const rows = [...keys.entries()].map(([name, v]) => ({ name, ...v }));
+    rows.sort((a, b) => {
+      if (currentWorkspace) {
+        const aCur = isCurrentWorkspace(a.path, currentWorkspace);
+        const bCur = isCurrentWorkspace(b.path, currentWorkspace);
+        if (aCur && !bCur) return -1;
+        if (!aCur && bCur) return 1;
+      }
+      return a.name.localeCompare(b.name);
+    });
+    return rows;
+  }, [sessions, currentWorkspace]);
 
   const filtered = useMemo(() => {
     let list = sessions;
-    if (providerFilter !== "all") {
-      list = list.filter((s) => s.provider === providerFilter);
+    if (sourceFilter.kind === "provider") {
+      list = list.filter((s) => s.provider === sourceFilter.provider);
+    } else if (sourceFilter.kind === "model") {
+      list = list.filter(
+        (s) =>
+          s.provider === sourceFilter.provider &&
+          (s.model?.trim() || "（未知模型）") === sourceFilter.model,
+      );
     }
     if (projectFilter) {
-      list = list.filter((s) => projectLabel(s) === projectFilter);
+      list = list.filter((s) => projectKey(s) === projectFilter);
     }
     const q = localQuery.trim().toLowerCase();
     if (q) {
@@ -78,49 +132,73 @@ export function SessionsView({
       );
     }
     return list;
-  }, [sessions, providerFilter, projectFilter, localQuery]);
+  }, [sessions, sourceFilter, projectFilter, localQuery]);
 
-  const groups = useMemo(() => groupByProject(filtered), [filtered]);
+  const groups = useMemo(
+    () => sortProjectGroups(groupByProject(filtered), currentWorkspace),
+    [filtered, currentWorkspace],
+  );
 
   const hasMore = totalCount > loadedCount;
 
+  if (history) {
+    return (
+      <SessionDetailView
+        embedded
+        sessionId={history.sessionId}
+        title={history.title}
+        turns={history.turns}
+        meta={history.meta}
+        truncated={history.truncated}
+        pendingTurn={history.pendingTurn}
+        loading={detailLoading}
+        send={send}
+        onBack={onBackFromHistory}
+        onToast={onToast}
+        onOpenPanel={() => onOpenPanel(history.sessionId)}
+        changeFiles={history.changeFiles ?? []}
+      />
+    );
+  }
+
   return (
     <div className="sessions-view view-page">
-      <div className="filter-bar">
-        <select
-          className="select-compact project-select"
-          value={projectFilter}
-          onChange={(e) => setProjectFilter(e.target.value)}
-          aria-label="项目"
-        >
-          <option value="">所有项目 ({sessions.length})</option>
-          {projects.map(([name, count]) => (
-            <option key={name} value={name}>
-              {name} ({count})
-            </option>
-          ))}
-        </select>
-        <span className="provider-filters">
-          <ProviderFilterIcon
-            provider="all"
-            active={providerFilter === "all"}
-            onClick={() => setProviderFilter("all")}
-          />
-          {PRIMARY_PROVIDER_IDS.map((p) => (
-            <ProviderFilterIcon
-              key={p}
-              provider={p}
-              active={providerFilter === p}
-              onClick={() => setProviderFilter((cur) => (cur === p ? "all" : p))}
-            />
-          ))}
-        </span>
+      <div className="filter-bar filter-bar-v2">
+        <label className="project-select-wrap">
+          <span className="globe" aria-hidden>
+            🌐
+          </span>
+          <select
+            className="select-compact project-select"
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            aria-label="项目"
+          >
+            <option value="">所有项目</option>
+            {projects.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name}
+                {currentWorkspace && isCurrentWorkspace(p.path, currentWorkspace) ? " (当前)" : ""}{" "}
+                ({p.count})
+              </option>
+            ))}
+          </select>
+          <span className="select-caret" aria-hidden>
+            v
+          </span>
+        </label>
+        <SourceModelDropdown
+          sessions={sessions}
+          totalCount={totalCount}
+          facetsFromHost={facets}
+          filter={sourceFilter}
+          onChange={setSourceFilter}
+        />
       </div>
 
       <div className="stats-row">
         <span>
-          已加载{" "}
-          <strong className="tabular">{loadedCount.toLocaleString()}</strong>
+          已加载 <strong className="tabular">{loadedCount.toLocaleString()}</strong>
           {" / "}
           <span className="tabular">{totalCount.toLocaleString()}</span> 个会话
         </span>
@@ -141,7 +219,7 @@ export function SessionsView({
           e.preventDefault();
           const q = localQuery.trim();
           if (!q) return;
-          if (q.length >= 2) onRunSearch(q, searchMode);
+          onRunSearch(q, searchMode);
         }}
       >
         <input
@@ -172,13 +250,14 @@ export function SessionsView({
             <ProjectGroupBlock
               key={g.key + g.path}
               group={g}
+              currentWorkspace={currentWorkspace}
               collapsed={collapsed[g.key] ?? false}
               visible={visibleCount[g.key] ?? DEFAULT_VISIBLE}
               onToggleCollapse={() =>
                 setCollapsed((c) => ({ ...c, [g.key]: !(c[g.key] ?? false) }))
               }
               onShowMore={(n) => setVisibleCount((v) => ({ ...v, [g.key]: n }))}
-              onOpen={onOpenSession}
+              onOpen={onOpenHistory}
               onOpenPanel={onOpenPanel}
               send={send}
             />
@@ -189,15 +268,9 @@ export function SessionsView({
   );
 }
 
-function projectLabel(s: SessionAnchor): string {
-  const cwd = s.cwd?.trim();
-  if (!cwd) return "（无项目路径）";
-  const parts = cwd.replace(/\\/g, "/").split("/").filter(Boolean);
-  return parts[parts.length - 1] ?? cwd;
-}
-
 function ProjectGroupBlock({
   group,
+  currentWorkspace,
   collapsed,
   visible,
   onToggleCollapse,
@@ -207,6 +280,7 @@ function ProjectGroupBlock({
   send,
 }: {
   group: ProjectGroup;
+  currentWorkspace?: string;
   collapsed: boolean;
   visible: number;
   onToggleCollapse: () => void;
@@ -218,13 +292,17 @@ function ProjectGroupBlock({
   const total = group.sessions.length;
   const shown = group.sessions.slice(0, visible);
   const cost = sumSessionCost(group.sessions);
+  const isCurrent = isCurrentWorkspace(group.path, currentWorkspace);
 
   return (
     <section className="project-group">
       <button type="button" className="group-header" onClick={onToggleCollapse}>
         <IconChevron open={!collapsed} />
         <IconFolder />
-        <span className="group-name">{group.key}</span>
+        <span className="group-name-row">
+          <span className="group-name">{group.key}</span>
+          {isCurrent ? <span className="badge-current">当前的</span> : null}
+        </span>
         <span className="group-meta tabular">
           <span>{total}</span>
           {cost > 0 ? <span>{formatUsd(cost)}</span> : null}
@@ -243,27 +321,33 @@ function ProjectGroupBlock({
               />
             ))}
           </ul>
-          {total > visible ? (
+          {total > DEFAULT_VISIBLE ? (
             <div className="group-footer">
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => onShowMore(visible + PAGE_MORE)}
-              >
-                再显示 {PAGE_MORE} 个
-              </button>
-              <span className="dot-sep">·</span>
-              <button type="button" className="link-btn" onClick={() => onShowMore(total)}>
-                显示全部 ({total})
-              </button>
-              <span className="dot-sep">·</span>
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => onShowMore(DEFAULT_VISIBLE)}
-              >
-                收起
-              </button>
+              {total > visible ? (
+                <>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => onShowMore(visible + PAGE_MORE)}
+                  >
+                    再显示 {PAGE_MORE} 个
+                  </button>
+                  <span className="dot-sep">·</span>
+                  <button type="button" className="link-btn" onClick={() => onShowMore(total)}>
+                    显示全部 ({total})
+                  </button>
+                  <span className="dot-sep">·</span>
+                </>
+              ) : null}
+              {visible > DEFAULT_VISIBLE ? (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => onShowMore(DEFAULT_VISIBLE)}
+                >
+                  收起
+                </button>
+              ) : null}
             </div>
           ) : null}
         </>
@@ -284,6 +368,8 @@ function SessionRow({
   send: BridgeSend;
 }) {
   const [hover, setHover] = useState(false);
+  const recent = isRecent(session.last_modified);
+
   return (
     <li
       className="session-row"
@@ -295,49 +381,44 @@ function SessionRow({
           <ProviderGlyph provider={session.provider} size={13} />
         </span>
         <span className="session-title-ellipsis">{session.title}</span>
-        <span className="session-time tabular">{timeAgo(session.last_modified)}</span>
+        <span className="session-time-wrap tabular">
+          <span className="session-time">{timeAgo(session.last_modified)}</span>
+          {recent ? <span className="recent-dot" title="最近更新" /> : null}
+        </span>
       </button>
       {hover ? (
         <div className="row-actions">
+          <button type="button" title="在主面板打开" onClick={onOpenPanel}>
+            <IconOpenPanel size={13} />
+          </button>
           <button
             type="button"
-            title="终端 Resume"
-            onClick={() =>
-              send({ type: "host/resume", requestId: nextRequestId(), sessionId: session.session_id })
-            }
+            title="Resume"
+            onClick={(e) => {
+              e.stopPropagation();
+              send({
+                type: "host/resume",
+                requestId: nextRequestId(),
+                sessionId: session.session_id,
+              });
+            }}
           >
             <IconTerminal size={13} />
           </button>
           <button
             type="button"
             title="置顶"
-            onClick={() =>
+            onClick={(e) => {
+              e.stopPropagation();
               send({
                 type: "meta",
                 requestId: nextRequestId(),
                 sessionId: session.session_id,
                 action: session.pinned ? "unpin" : "pin",
-              })
-            }
+              });
+            }}
           >
             <IconPin size={13} />
-          </button>
-          <button
-            type="button"
-            title="隐藏"
-            onClick={() =>
-              send({
-                type: "meta",
-                requestId: nextRequestId(),
-                sessionId: session.session_id,
-                action: "hide",
-              })
-            }
-          >
-            <IconHide size={13} />
-          </button>
-          <button type="button" title="在主面板打开" onClick={onOpenPanel}>
-            <IconOpenPanel size={13} />
           </button>
         </div>
       ) : null}

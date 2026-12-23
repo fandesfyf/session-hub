@@ -25,6 +25,8 @@ export type WebviewToUiMessage =
       possiblyStale: boolean;
       /** Total sessions in index when known (T3-A optional). */
       totalCount?: number;
+      currentWorkspace?: string;
+      facets?: import("./types.js").SessionListFacets;
     }
   | {
       type: "search/results";
@@ -42,6 +44,7 @@ export type WebviewToUiMessage =
       title: string;
       turnsJson: string;
       truncated?: boolean;
+      metaJson?: string;
     }
   | {
       type: "timeline/file";
@@ -65,6 +68,7 @@ export type UiFromWebviewMessage =
       requestId?: string;
       cwd?: string;
       tool?: ProviderId;
+      model?: string;
       limit?: number;
     }
   | {
