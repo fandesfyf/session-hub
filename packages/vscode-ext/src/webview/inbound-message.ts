@@ -52,6 +52,7 @@ export type UiExtensionMessage =
       limit?: number;
       includeHidden?: boolean;
       query?: string;
+      model?: string;
     };
 
 export type ParsedInbound =
@@ -81,6 +82,7 @@ function parseSessionId(o: Record<string, unknown>, key: string): SessionId | un
 function hasExtendedSessionsList(o: Record<string, unknown>): boolean {
   return (
     "includeHidden" in o ||
+    (typeof o.model === "string" && o.model.length > 0) ||
     (typeof o.query === "string" && o.query.length > 0) ||
     (typeof o.limit === "number" && o.limit > 100)
   );
@@ -98,6 +100,7 @@ function parseExtendedSessionsList(
     limit: typeof o.limit === "number" ? o.limit : undefined,
     includeHidden: o.includeHidden === true,
     query: typeof o.query === "string" ? o.query : undefined,
+    model: typeof o.model === "string" ? o.model : undefined,
   };
 }
 
