@@ -13,6 +13,9 @@ import {
   restoreArchive,
   runIncrementalScan,
   verifyArchive,
+  isProcessAlive,
+  probeDaemonHealth,
+  readDaemonEndpoint,
   type NormalizedMessage,
   type ProviderId,
   type SessionId,
@@ -622,6 +625,30 @@ async function cmdServe(args: string[], json: boolean): Promise<number> {
   const token = takeFlag(args, "--token");
   const watch = hasFlag(args, "--watch");
   const parentPid = takeOptionalNumber(args, "--parent-pid");
+  const ignoreRegistry = hasFlag(args, "--ignore-registry");
+
+  if (!ignoreRegistry && port === undefined) {
+    const ep = readDaemonEndpoint();
+    if (ep && isProcessAlive(ep.pid) && (await probeDaemonHealth(ep))) {
+      const info = {
+        host: ep.host,
+        port: ep.port,
+        token: ep.token,
+        pid: ep.pid,
+        reused: true as const,
+      };
+      if (json) {
+        emit(info, true);
+      } else {
+        process.stdout.write(`${JSON.stringify(info)}\n`);
+        process.stderr.write(
+          `shub: reusing daemon at http://${ep.host}:${ep.port} (pid ${ep.pid})\n`,
+        );
+      }
+      return 0;
+    }
+  }
+
   const db = openDb();
   const daemon = await startDaemon({
     db,
