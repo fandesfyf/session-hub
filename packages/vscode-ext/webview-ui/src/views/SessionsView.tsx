@@ -7,6 +7,7 @@ import {
 } from "../components/SourceModelDropdown.js";
 import {
   IconChevron,
+  IconCopy,
   IconFolder,
   IconOpenPanel,
   IconPin,
@@ -15,6 +16,7 @@ import {
   IconFilter,
   ProviderGlyph,
 } from "../components/icons.js";
+import { HighlightText } from "../lib/highlight.js";
 import { formatUsd } from "../lib/format.js";
 import {
   groupByProject,
@@ -128,7 +130,9 @@ export function SessionsView({
         (s) =>
           s.title.toLowerCase().includes(q) ||
           (s.preview?.toLowerCase().includes(q) ?? false) ||
-          (s.cwd?.toLowerCase().includes(q) ?? false),
+          (s.cwd?.toLowerCase().includes(q) ?? false) ||
+          s.provider.toLowerCase().includes(q) ||
+          (s.model?.toLowerCase().includes(q) ?? false),
       );
     }
     return list;
@@ -219,7 +223,7 @@ export function SessionsView({
           e.preventDefault();
           const q = localQuery.trim();
           if (!q) return;
-          onRunSearch(q, searchMode);
+          onRunSearch(q, "quick");
         }}
       >
         <input
@@ -237,10 +241,15 @@ export function SessionsView({
           <IconFilter size={13} />
           <span className="mode-tag">{searchMode}</span>
         </button>
-        <button type="submit" className="session-search-icon" title="搜索">
+        <button type="submit" className="session-search-icon" title="全文搜索（回车）">
           <IconSend size={13} />
         </button>
       </form>
+      {localQuery.trim() ? (
+        <p className="muted search-enter-hint">
+          ↵ 按回车在全部消息正文中搜索 &quot;{localQuery.trim()}&quot;
+        </p>
+      ) : null}
 
       <div className="session-groups">
         {groups.length === 0 ? (
@@ -260,6 +269,8 @@ export function SessionsView({
               onOpen={onOpenHistory}
               onOpenPanel={onOpenPanel}
               send={send}
+              onToast={onToast}
+              highlightQuery={localQuery.trim()}
             />
           ))
         )}
@@ -278,6 +289,8 @@ function ProjectGroupBlock({
   onOpen,
   onOpenPanel,
   send,
+  onToast,
+  highlightQuery,
 }: {
   group: ProjectGroup;
   currentWorkspace?: string;
@@ -288,6 +301,8 @@ function ProjectGroupBlock({
   onOpen: (id: SessionId) => void;
   onOpenPanel: (id: SessionId) => void;
   send: BridgeSend;
+  onToast: (msg: string) => void;
+  highlightQuery?: string;
 }) {
   const total = group.sessions.length;
   const shown = group.sessions.slice(0, visible);
@@ -315,9 +330,11 @@ function ProjectGroupBlock({
               <SessionRow
                 key={s.session_id}
                 session={s}
+                highlightQuery={highlightQuery}
                 onOpen={() => onOpen(s.session_id)}
                 onOpenPanel={() => onOpenPanel(s.session_id)}
                 send={send}
+                onToast={onToast}
               />
             ))}
           </ul>
@@ -358,14 +375,18 @@ function ProjectGroupBlock({
 
 function SessionRow({
   session,
+  highlightQuery,
   onOpen,
   onOpenPanel,
   send,
+  onToast,
 }: {
   session: SessionAnchor;
+  highlightQuery?: string;
   onOpen: () => void;
   onOpenPanel: () => void;
   send: BridgeSend;
+  onToast: (msg: string) => void;
 }) {
   const [hover, setHover] = useState(false);
   const recent = isRecent(session.last_modified);
@@ -380,7 +401,13 @@ function SessionRow({
         <span className="pv-badge">
           <ProviderGlyph provider={session.provider} size={13} />
         </span>
-        <span className="session-title-ellipsis">{session.title}</span>
+        <span className="session-title-ellipsis">
+          {highlightQuery ? (
+            <HighlightText text={session.title} query={highlightQuery} />
+          ) : (
+            session.title
+          )}
+        </span>
         <span className="session-time-wrap tabular">
           <span className="session-time">{timeAgo(session.last_modified)}</span>
           {recent ? <span className="recent-dot" title="最近更新" /> : null}
@@ -393,6 +420,22 @@ function SessionRow({
           </button>
           <button
             type="button"
+            title="复制会话 ID"
+            onClick={(e) => {
+              e.stopPropagation();
+              send({
+                type: "host/copy-text",
+                requestId: nextRequestId(),
+                text: session.session_id,
+                label: "会话 ID",
+              });
+              onToast("已请求复制会话 ID");
+            }}
+          >
+            <IconCopy size={13} />
+          </button>
+          <button
+            type="button"
             title="Resume"
             onClick={(e) => {
               e.stopPropagation();
@@ -400,7 +443,9 @@ function SessionRow({
                 type: "host/resume",
                 requestId: nextRequestId(),
                 sessionId: session.session_id,
+                cwd: session.cwd,
               });
+              onToast("已请求继续会话");
             }}
           >
             <IconTerminal size={13} />

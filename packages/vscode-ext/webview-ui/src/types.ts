@@ -116,8 +116,11 @@ export interface UsageDashboardPayload {
     total_tokens: number;
     estimated_cost_usd: number;
   };
-  /** day -> activity count for heatmap */
+  /** day -> active session count */
   activity_by_day?: Record<string, number>;
+  tokens_by_day?: Record<string, number>;
+  providers_without_local_tokens?: ProviderId[];
+  timeframe?: "7d" | "30d" | "all";
   by_provider?: Partial<
     Record<ProviderId, { tokens: number; cost_usd: number; session_count: number }>
   >;

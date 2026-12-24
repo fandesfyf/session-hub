@@ -199,7 +199,12 @@ export function SessionDetailView({
               type="button"
               className="capsule-btn"
               onClick={() => {
-                send({ type: "host/resume", requestId: nextRequestId(), sessionId });
+                send({
+                  type: "host/resume",
+                  requestId: nextRequestId(),
+                  sessionId,
+                  cwd: meta?.cwd,
+                });
                 onToast("已请求继续会话");
               }}
             >
@@ -209,7 +214,13 @@ export function SessionDetailView({
               type="button"
               className="capsule-btn"
               onClick={() => {
-                send({ type: "host/resume", requestId: nextRequestId(), sessionId, copyOnly: true });
+                send({
+                  type: "host/resume",
+                  requestId: nextRequestId(),
+                  sessionId,
+                  copyOnly: true,
+                  cwd: meta?.cwd,
+                });
                 onToast("已请求复制 Resume 命令");
               }}
             >

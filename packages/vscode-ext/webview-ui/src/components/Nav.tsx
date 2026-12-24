@@ -6,10 +6,9 @@ import {
   IconSearch,
   IconSessions,
   IconSetup,
-  IconTimeline,
 } from "./icons.js";
 
-const ICON_VIEWS: AppView[] = ["search", "diff", "timeline", "dashboard", "setup"];
+const ICON_VIEWS: AppView[] = ["search", "diff", "dashboard", "setup"];
 
 const TOOLTIPS: Record<AppView, string> = {
   sessions: "会话列表",
@@ -27,8 +26,6 @@ function IconForView({ view }: { view: AppView }) {
       return <IconSearch size={15} />;
     case "diff":
       return <IconDiff size={15} />;
-    case "timeline":
-      return <IconTimeline size={15} />;
     case "dashboard":
       return <IconChart size={15} />;
     case "setup":
@@ -50,6 +47,7 @@ export function Nav({
   refreshing?: boolean;
 }) {
   const sessionsActive = active === "sessions" || active === "session";
+  const searchActive = active === "search" || active === "timeline";
 
   return (
     <header className="toolbar">
@@ -70,9 +68,13 @@ export function Nav({
               type="button"
               role="tab"
               title={TOOLTIPS[id]}
-              aria-selected={active === id}
-              className={active === id ? "icon-tab active" : "icon-tab"}
-              onClick={() => onChange(id)}
+              aria-selected={id === "search" ? searchActive : active === id}
+              className={
+                (id === "search" ? searchActive : active === id)
+                  ? "icon-tab active"
+                  : "icon-tab"
+              }
+              onClick={() => onChange(id === "search" ? "search" : id)}
             >
               <IconForView view={id} />
             </button>

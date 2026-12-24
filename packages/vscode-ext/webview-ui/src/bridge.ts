@@ -27,6 +27,9 @@ export type WebviewToUiMessage =
       totalCount?: number;
       currentWorkspace?: string;
       facets?: import("./types.js").SessionListFacets;
+      append?: boolean;
+      hasMore?: boolean;
+      nextOffset?: number;
     }
   | {
       type: "search/results";
@@ -62,12 +65,13 @@ export type WebviewToUiMessage =
   | {
       type: "ui/navigate";
       requestId?: string;
-      view: "detail" | "search" | "diff" | "dashboard" | "setup";
+      view: "detail" | "search" | "timeline" | "diff" | "dashboard" | "setup";
       sessionId?: SessionId;
       turn?: number;
     }
   | { type: "host/refresh"; requestId?: string }
-  | { type: "error"; requestId?: string; message: string; code?: string };
+  | { type: "error"; requestId?: string; message: string; code?: string }
+  | { type: "ui/toast"; requestId?: string; message: string };
 
 export type UiFromWebviewMessage =
   | { type: "init"; requestId?: string }
@@ -113,7 +117,11 @@ export type UiFromWebviewMessage =
 
 /** Extension messages proposed for T3-A (webview-ui sends; host handles). */
 export type UiExtensionMessage =
-  | { type: "usage/fetch"; requestId?: string }
+  | {
+      type: "usage/fetch";
+      requestId?: string;
+      timeframe?: "7d" | "30d" | "all";
+    }
   | {
       type: "changes/load";
       requestId?: string;
@@ -121,7 +129,19 @@ export type UiExtensionMessage =
       format: "summary" | "diff";
       file?: string;
     }
-  | { type: "host/resume"; requestId?: string; sessionId: SessionId; copyOnly?: boolean }
+  | {
+      type: "host/resume";
+      requestId?: string;
+      sessionId: SessionId;
+      copyOnly?: boolean;
+      cwd?: string;
+    }
+  | {
+      type: "host/copy-text";
+      requestId?: string;
+      text: string;
+      label?: string;
+    }
   | { type: "host/export"; requestId?: string; sessionId: SessionId }
   | { type: "host/archive"; requestId?: string; sessionId: SessionId }
   | {

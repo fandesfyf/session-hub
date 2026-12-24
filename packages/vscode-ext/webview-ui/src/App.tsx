@@ -20,7 +20,6 @@ import { DiffReviewView } from "./views/DiffReviewView.js";
 import { DashboardView } from "./views/DashboardView.js";
 import { SessionsView } from "./views/SessionsView.js";
 import { SetupView } from "./views/SetupView.js";
-import { TimelineView } from "./views/TimelineView.js";
 import type { SessionChangesPayload } from "./types.js";
 import { isFileChangeDiff } from "./types-guards.js";
 
@@ -71,9 +70,13 @@ export function App() {
   const [timelineFile, setTimelineFile] = useState("");
   const [timelineEntries, setTimelineEntries] = useState<FileTimelineEntry[]>([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
+  const [searchPageMode, setSearchPageMode] = useState<"fulltext" | "file">("fulltext");
+  const [usageTimeframe, setUsageTimeframe] = useState<"7d" | "30d" | "all">("all");
 
   const searchAppendRef = useRef(false);
-  const listLimitRef = useRef(50);
+  const activeSearchRequestIdRef = useRef<string | undefined>(undefined);
+  const listLimitRef = useRef(1000);
+  const listNextOffsetRef = useRef(0);
   const refreshAllRef = useRef<() => void>(() => undefined);
   const bridgeRef = useRef<ReturnType<typeof createBridge> | null>(null);
 
@@ -84,10 +87,15 @@ export function App() {
         if (message.mode) setLayoutMode(message.mode);
         break;
       case "sessions/list":
-        setListSessions(message.sessions);
+        setListSessions((prev) =>
+          message.append ? [...prev, ...message.sessions] : message.sessions,
+        );
         setTotalCount(message.totalCount ?? message.sessions.length);
         setListFacets(message.facets);
         if (message.currentWorkspace) setCurrentWorkspace(message.currentWorkspace);
+        if (typeof message.nextOffset === "number") {
+          listNextOffsetRef.current = message.nextOffset;
+        }
         setRefreshing(false);
         break;
       case "session/detail": {
@@ -114,6 +122,13 @@ export function App() {
         break;
       }
       case "search/results":
+        if (
+          message.requestId &&
+          activeSearchRequestIdRef.current &&
+          message.requestId !== activeSearchRequestIdRef.current
+        ) {
+          break;
+        }
         setSearchQuery(message.query);
         setSearchMode(message.mode);
         setSearchHint(message.hint);
@@ -148,16 +163,24 @@ export function App() {
         setTimelineEntries(message.sessions);
         setTimelineLoading(false);
         break;
+      case "ui/toast":
+        setToast(message.message);
+        setSetupLoading(false);
+        break;
       case "ui/navigate": {
         const viewMap: Record<string, AppView> = {
           detail: "session",
           search: "search",
+          timeline: "search",
           diff: "diff",
           dashboard: "dashboard",
           setup: "setup",
         };
         const nextView = viewMap[message.view] ?? "sessions";
         setView(nextView);
+        if (message.view === "timeline") {
+          setSearchPageMode("file");
+        }
         if (message.sessionId) {
           setSessionId(message.sessionId);
           setJumpTurn(message.turn);
@@ -241,7 +264,6 @@ export function App() {
       } else {
         setView(targetView);
       }
-      setSearchLoading(true);
       bridge.send({
         type: "session/open",
         requestId: nextRequestId(),
@@ -271,37 +293,37 @@ export function App() {
       mode: "quick" | "deep";
       cursor?: string;
       append?: boolean;
+      requestId?: string;
     }) => {
       setSearchLoading(true);
       searchAppendRef.current = Boolean(params.append);
       if (!params.append) setSearchResults([]);
       setSearchQuery(params.query);
       setSearchMode(params.mode);
+      if (params.requestId) {
+        activeSearchRequestIdRef.current = params.requestId;
+      }
     },
     [],
   );
 
   const runSearchFromSessions = useCallback(
     (query: string, mode: "quick" | "deep") => {
+      setSearchPageMode("fulltext");
       setView("search");
       onSearch({ query, mode });
-      bridge.send({
-        type: "search",
-        requestId: nextRequestId(),
-        query,
-        mode,
-      });
     },
-    [bridge, onSearch],
+    [onSearch],
   );
 
   const loadAllSessions = useCallback(() => {
-    listLimitRef.current = 100;
+    listLimitRef.current = 10_000;
+    listNextOffsetRef.current = 0;
     setRefreshing(true);
     bridge.send({
       type: "sessions/list",
       requestId: nextRequestId(),
-      limit: 100,
+      limit: 10_000,
     });
   }, [bridge]);
 
@@ -378,6 +400,11 @@ export function App() {
             loading={searchLoading}
             onOpenSession={(id) => openSession(id)}
             onSearch={onSearch}
+            initialPageMode={searchPageMode}
+            timelineEntries={timelineEntries}
+            timelineFileQuery={timelineFile}
+            timelineLoading={timelineLoading}
+            onTimelineQueryStart={() => setTimelineLoading(true)}
           />
         ) : null}
         {view === "diff" ? (
@@ -388,23 +415,27 @@ export function App() {
             onSelectSession={(id) => openSession(id)}
           />
         ) : null}
-        {view === "timeline" ? (
-          <TimelineView
-            entries={timelineEntries}
-            fileQuery={timelineFile}
-            loading={timelineLoading}
-            send={bridge.send}
-            onOpenSession={(id) => openSession(id)}
-            onQueryStart={() => setTimelineLoading(true)}
-          />
-        ) : null}
         {view === "dashboard" ? (
           <DashboardView
             data={usage}
+            timeframe={usageTimeframe}
+            onTimeframeChange={(tf) => {
+              setUsageTimeframe(tf);
+              setRefreshing(true);
+              bridge.send({
+                type: "usage/fetch",
+                requestId: nextRequestId(),
+                timeframe: tf,
+              });
+            }}
             send={bridge.send}
             onRefresh={() => {
               setRefreshing(true);
-              bridge.send({ type: "usage/fetch", requestId: nextRequestId() });
+              bridge.send({
+                type: "usage/fetch",
+                requestId: nextRequestId(),
+                timeframe: usageTimeframe,
+              });
             }}
           />
         ) : null}

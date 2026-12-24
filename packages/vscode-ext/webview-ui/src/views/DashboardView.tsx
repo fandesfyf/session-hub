@@ -9,11 +9,16 @@ export function DashboardView({
   data,
   send,
   onRefresh,
+  timeframe = "all",
+  onTimeframeChange,
 }: {
   data: UsageDashboardPayload | null;
   send: BridgeSend;
   onRefresh: () => void;
+  timeframe?: "7d" | "30d" | "all";
+  onTimeframeChange?: (tf: "7d" | "30d" | "all") => void;
 }) {
+  const noLocalTokens = new Set(data?.providers_without_local_tokens ?? ["cursor", "grok"]);
   const totals = useMemo(() => {
     if (!data) return null;
     if (data.totals) return data.totals;
@@ -70,7 +75,7 @@ export function DashboardView({
     return PRIMARY_PROVIDER_IDS.map((p) => ({
       provider: p,
       ...(data.by_provider![p] ?? { tokens: 0, cost_usd: 0, session_count: 0 }),
-    })).filter((x) => x.tokens > 0 || x.session_count > 0);
+    })).filter((x) => x.session_count > 0);
   }, [data]);
 
   const maxProv =
@@ -79,10 +84,32 @@ export function DashboardView({
   return (
     <div className="dashboard-view view-page">
       <div className="dashboard-toolbar">
+        <div className="segmented">
+          {(
+            [
+              ["7d", "7 天"],
+              ["30d", "30 天"],
+              ["all", "全部"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={timeframe === id ? "seg active" : "seg"}
+              onClick={() => onTimeframeChange?.(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <button type="button" className="btn" onClick={onRefresh}>
           刷新
         </button>
-        <button type="button" className="btn" onClick={() => send({ type: "usage/fetch" })}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => send({ type: "usage/fetch", timeframe })}
+        >
           拉取用量
         </button>
       </div>
@@ -112,6 +139,10 @@ export function DashboardView({
               <div className="bar-chart">
                 {byProvider.map((row) => {
                   const pct = Math.max(4, (row.tokens / maxProv) * 100);
+                  const tokenLabel =
+                    row.tokens === 0 && noLocalTokens.has(row.provider)
+                      ? `无 token 记录 · ${row.session_count.toLocaleString()} 会话`
+                      : formatTokens(row.tokens);
                   return (
                     <div key={row.provider} className="bar-row">
                       <span className="bar-label provider-label">
@@ -119,9 +150,12 @@ export function DashboardView({
                         {row.provider}
                       </span>
                       <span className="bar-track">
-                        <span className="bar-fill" style={{ width: `${pct}%` }} />
+                        <span
+                          className="bar-fill"
+                          style={{ width: `${row.tokens > 0 ? pct : 4}%` }}
+                        />
                       </span>
-                      <span className="bar-value tabular">{formatTokens(row.tokens)}</span>
+                      <span className="bar-value tabular">{tokenLabel}</span>
                     </div>
                   );
                 })}

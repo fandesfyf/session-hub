@@ -1,10 +1,19 @@
 import { useState } from "react";
 import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
+import { ProviderGlyph } from "../components/icons.js";
 import { HighlightText } from "../lib/highlight.js";
 import { formatDate } from "../lib/format.js";
-import type { ProviderId, SessionAnchor, SessionId } from "../types.js";
+import { timeAgo } from "../lib/time-ago.js";
+import type {
+  FileTimelineEntry,
+  ProviderId,
+  SessionAnchor,
+  SessionId,
+} from "../types.js";
 import { PRIMARY_PROVIDER_IDS } from "../types.js";
+
+type SearchPageMode = "fulltext" | "file";
 
 export function SearchView({
   send,
@@ -16,6 +25,11 @@ export function SearchView({
   loading,
   onOpenSession,
   onSearch,
+  initialPageMode = "fulltext",
+  timelineEntries = [],
+  timelineFileQuery = "",
+  timelineLoading = false,
+  onTimelineQueryStart,
 }: {
   send: BridgeSend;
   results: SessionAnchor[];
@@ -32,17 +46,26 @@ export function SearchView({
     tool?: ProviderId;
     cwd?: string;
     append?: boolean;
+    requestId?: string;
   }) => void;
+  initialPageMode?: SearchPageMode;
+  timelineEntries?: FileTimelineEntry[];
+  timelineFileQuery?: string;
+  timelineLoading?: boolean;
+  onTimelineQueryStart?: () => void;
 }) {
+  const [pageMode, setPageMode] = useState<SearchPageMode>(initialPageMode);
   const [input, setInput] = useState(query);
   const [searchMode, setSearchMode] = useState<"quick" | "deep">(mode);
   const [tool, setTool] = useState<ProviderId | "">("");
   const [cwd, setCwd] = useState("");
   const [timeframe, setTimeframe] = useState("");
+  const [file, setFile] = useState(timelineFileQuery || "");
 
   const runSearch = (cursor?: string, append = false) => {
     const q = input.trim();
     if (!q) return;
+    const requestId = nextRequestId();
     onSearch({
       query: q,
       mode: searchMode,
@@ -50,10 +73,11 @@ export function SearchView({
       tool: tool || undefined,
       cwd: cwd.trim() || undefined,
       append,
+      requestId,
     });
     send({
       type: "search",
-      requestId: nextRequestId(),
+      requestId,
       query: q,
       mode: searchMode,
       cursor,
@@ -62,118 +86,180 @@ export function SearchView({
     });
   };
 
-  const filtered = timeframe
-    ? filterByTimeframe(results, timeframe)
-    : results;
+  const filtered = timeframe ? filterByTimeframe(results, timeframe) : results;
 
   return (
     <div className="search-view view-page">
-      <form
-        className="search-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          runSearch();
-        }}
-      >
-        <input
-          className="input search-input"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="搜索会话标题、预览、正文…"
-        />
-        <button type="submit" className="btn primary" disabled={loading}>
-          {loading ? "搜索中…" : "搜索"}
-        </button>
-      </form>
-
-      <div className="search-filters">
-        <div className="segmented">
-          <button
-            type="button"
-            className={searchMode === "quick" ? "seg active" : "seg"}
-            onClick={() => setSearchMode("quick")}
-          >
-            Quick
-          </button>
-          <button
-            type="button"
-            className={searchMode === "deep" ? "seg active" : "seg"}
-            onClick={() => setSearchMode("deep")}
-          >
-            Deep
-          </button>
-        </div>
-        <select
-          className="input select"
-          value={tool}
-          onChange={(e) => setTool(e.target.value as ProviderId | "")}
-          aria-label="Provider"
-        >
-          <option value="">全部 Provider</option>
-          {PRIMARY_PROVIDER_IDS.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-        <input
-          className="input"
-          value={cwd}
-          onChange={(e) => setCwd(e.target.value)}
-          placeholder="cwd 筛选"
-        />
-        <select
-          className="input select"
-          value={timeframe}
-          onChange={(e) => setTimeframe(e.target.value)}
-          aria-label="时间范围"
-          title="客户端筛选 last_modified；宿主可扩展 search 请求 timeframe"
-        >
-          <option value="">不限时间</option>
-          <option value="24h">24 小时内</option>
-          <option value="7d">7 天内</option>
-          <option value="30d">30 天内</option>
-        </select>
-      </div>
-
-      {hint ? <p className="hint-banner">{hint}</p> : null}
-
-      <ul className="search-results">
-        {filtered.map((s) => (
-          <li key={s.session_id}>
-            <button
-              type="button"
-              className="result-row"
-              onClick={() => onOpenSession(s.session_id)}
-            >
-              <div className="result-title">
-                <HighlightText text={s.title} query={input} />
-              </div>
-              <div className="result-meta">
-                <span className="badge">{s.provider}</span>
-                {s.model ? <span className="badge">{s.model}</span> : null}
-                <span className="muted">{formatDate(s.last_modified)}</span>
-              </div>
-              {s.preview ? (
-                <div className="result-preview">
-                  <HighlightText text={s.preview} query={input} />
-                </div>
-              ) : null}
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      {nextCursor ? (
+      <div className="segmented search-mode-tabs">
         <button
           type="button"
-          className="btn load-more"
-          disabled={loading}
-          onClick={() => runSearch(nextCursor, true)}
+          className={pageMode === "fulltext" ? "seg active" : "seg"}
+          onClick={() => setPageMode("fulltext")}
         >
-          加载更多
+          全文搜索
         </button>
-      ) : null}
+        <button
+          type="button"
+          className={pageMode === "file" ? "seg active" : "seg"}
+          onClick={() => setPageMode("file")}
+        >
+          按文件查会话
+        </button>
+      </div>
+
+      {pageMode === "file" ? (
+        <>
+          <p className="view-lead muted">
+            查看改过某个文件的所有会话（跟随编辑器文件由宿主填入路径）。
+          </p>
+          <form
+            className="timeline-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = file.trim();
+              if (f.length < 3) return;
+              onTimelineQueryStart?.();
+              send({ type: "timeline/open", requestId: nextRequestId(), file: f });
+            }}
+          >
+            <input
+              className="input"
+              value={file}
+              onChange={(e) => setFile(e.target.value)}
+              placeholder="文件路径，如 src/App.tsx"
+            />
+            <button type="submit" className="btn btn-sm primary" disabled={timelineLoading}>
+              查询
+            </button>
+          </form>
+          {timelineLoading ? <p className="muted">加载中…</p> : null}
+          <ul className="timeline-list">
+            {timelineEntries.map((e) => (
+              <li key={e.session_id + e.last_modified}>
+                <button
+                  type="button"
+                  className="timeline-row"
+                  onClick={() => onOpenSession(e.session_id)}
+                >
+                  <ProviderGlyph provider={e.provider} size={12} />
+                  <span className="timeline-title">{e.title}</span>
+                  <span className="tabular muted">{e.change_count} 次</span>
+                  <span className="tabular muted">{timeAgo(e.last_modified)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <form
+            className="search-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              runSearch();
+            }}
+          >
+            <input
+              className="input search-input"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="搜索会话标题、预览、正文…"
+            />
+            <button type="submit" className="btn primary" disabled={loading}>
+              {loading ? "搜索中…" : "搜索"}
+            </button>
+          </form>
+
+          <div className="search-filters">
+            <div className="segmented">
+              <button
+                type="button"
+                className={searchMode === "quick" ? "seg active" : "seg"}
+                onClick={() => setSearchMode("quick")}
+              >
+                Quick
+              </button>
+              <button
+                type="button"
+                className={searchMode === "deep" ? "seg active" : "seg"}
+                onClick={() => setSearchMode("deep")}
+              >
+                Deep
+              </button>
+            </div>
+            <select
+              className="input select"
+              value={tool}
+              onChange={(e) => setTool(e.target.value as ProviderId | "")}
+              aria-label="Provider"
+            >
+              <option value="">全部 Provider</option>
+              {PRIMARY_PROVIDER_IDS.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <input
+              className="input"
+              value={cwd}
+              onChange={(e) => setCwd(e.target.value)}
+              placeholder="cwd 筛选"
+            />
+            <select
+              className="input select"
+              value={timeframe}
+              onChange={(e) => setTimeframe(e.target.value)}
+              aria-label="时间范围"
+              title="客户端筛选 last_modified"
+            >
+              <option value="">不限时间</option>
+              <option value="24h">24 小时内</option>
+              <option value="7d">7 天内</option>
+              <option value="30d">30 天内</option>
+            </select>
+          </div>
+
+          {hint ? <p className="hint-banner">{hint}</p> : null}
+
+          <ul className="search-results">
+            {filtered.map((s) => (
+              <li key={s.session_id}>
+                <button
+                  type="button"
+                  className="result-row"
+                  onClick={() => onOpenSession(s.session_id)}
+                >
+                  <div className="result-title">
+                    <HighlightText text={s.title} query={input} />
+                  </div>
+                  <div className="result-meta">
+                    <span className="badge">{s.provider}</span>
+                    {s.model ? <span className="badge">{s.model}</span> : null}
+                    <span className="muted">{formatDate(s.last_modified)}</span>
+                  </div>
+                  {s.preview ? (
+                    <div className="result-preview">
+                      <HighlightText text={s.preview} query={input} />
+                    </div>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {nextCursor ? (
+            <button
+              type="button"
+              className="btn load-more"
+              disabled={loading}
+              onClick={() => runSearch(nextCursor, true)}
+            >
+              加载更多
+            </button>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -191,7 +277,7 @@ function filterByTimeframe(sessions: SessionAnchor[], tf: string): SessionAnchor
 function timeframeToMs(tf: string): number | null {
   const m = tf.match(/^(\d+)([hd])$/);
   if (!m) return null;
-  const n = parseInt(m[1], 10);
+  const n = parseInt(m[1]!, 10);
   if (m[2] === "h") return n * 3_600_000;
   return n * 86_400_000;
 }
