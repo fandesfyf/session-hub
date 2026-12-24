@@ -24,6 +24,9 @@ export interface SessionAnchor {
   /** Optional; from host index pricing estimate */
   estimated_cost_usd?: number;
   pinned?: boolean;
+  message_count?: number;
+  files_changed?: number;
+  file_size?: number;
 }
 
 export interface SessionTurn {

@@ -21,6 +21,7 @@ import { SessionDetailView } from "./views/SessionDetailView.js";
 import { SearchView } from "./views/SearchView.js";
 import { DiffReviewView } from "./views/DiffReviewView.js";
 import { DashboardView } from "./views/DashboardView.js";
+import { useSessionListPrefs } from "./lib/use-session-list-prefs.js";
 import { SessionsView } from "./views/SessionsView.js";
 import { SetupView } from "./views/SetupView.js";
 import { AgentsView } from "./views/AgentsView.js";
@@ -45,6 +46,7 @@ export function App() {
   const [, setDaemonConnected] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [sessionListPrefs, setSessionListPrefs] = useSessionListPrefs();
 
   const [listSessions, setListSessions] = useState<SessionAnchor[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -478,6 +480,8 @@ export function App() {
         }}
         onRefresh={refreshAll}
         refreshing={refreshing}
+        sessionListPrefs={sessionListPrefs}
+        onSessionListPrefsChange={setSessionListPrefs}
       />
       {indexStatus ? (
         <IndexStatusBanner
@@ -499,7 +503,12 @@ export function App() {
             send={bridge.send}
             history={sessionsHistory}
             detailLoading={detailLoading}
-            onOpenHistory={(id) => openSession(id, undefined, "sessions", true)}
+            sessionListPrefs={sessionListPrefs}
+            onOpenHistory={(id) =>
+              sessionListPrefs.openChatInEditor
+                ? openPanel(id)
+                : openSession(id, undefined, "sessions", true)
+            }
             onBackFromHistory={() => setSessionsScreen("list")}
             onOpenPanel={(id) => openPanel(id)}
             onRunSearch={runSearchFromSessions}

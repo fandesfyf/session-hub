@@ -19,6 +19,7 @@ import {
 } from "../components/icons.js";
 import { HighlightText } from "../lib/highlight.js";
 import { formatUsd } from "../lib/format.js";
+import type { SessionListPrefs } from "../lib/session-list-prefs.js";
 import {
   groupByProject,
   projectKey,
@@ -63,6 +64,7 @@ export function SessionsView({
   onLoadAll,
   onToast,
   onViewDiff,
+  sessionListPrefs,
 }: {
   sessions: SessionAnchor[];
   loadedCount: number;
@@ -103,7 +105,10 @@ export function SessionsView({
   onLoadAll: () => void;
   onToast: (msg: string) => void;
   onViewDiff?: (sessionId: SessionId, filePath?: string) => void;
+  sessionListPrefs?: SessionListPrefs;
 }) {
+  const sortKey = sessionListPrefs?.sortKey ?? "date-desc";
+  const compactRows = sessionListPrefs?.compactRows ?? false;
   const [projectFilter, setProjectFilter] = useState<string>("");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>({ kind: "all" });
   const [localQuery, setLocalQuery] = useState("");
@@ -225,8 +230,8 @@ export function SessionsView({
   ]);
 
   const groups = useMemo(
-    () => sortProjectGroups(groupByProject(filtered), currentWorkspace),
-    [filtered, currentWorkspace],
+    () => sortProjectGroups(groupByProject(filtered, sortKey), currentWorkspace),
+    [filtered, currentWorkspace, sortKey],
   );
 
   const hasMore = totalCount > loadedCount;
@@ -359,7 +364,7 @@ export function SessionsView({
         </p>
       ) : null}
 
-      <div className="session-groups">
+      <div className={`session-groups ${compactRows ? "compact-rows" : ""}`}>
         {groups.length === 0 ? (
           filePreviewPending ? (
             <p className="muted empty-hint">正在查找改过「{fileStem}」的会话…</p>
@@ -387,6 +392,7 @@ export function SessionsView({
               send={send}
               onToast={onToast}
               highlightQuery={localQuery.trim()}
+              compactRows={compactRows}
             />
           ))
         )}
@@ -407,6 +413,7 @@ function ProjectGroupBlock({
   send,
   onToast,
   highlightQuery,
+  compactRows,
 }: {
   group: ProjectGroup;
   currentWorkspace?: string;
@@ -419,6 +426,7 @@ function ProjectGroupBlock({
   send: BridgeSend;
   onToast: (msg: string) => void;
   highlightQuery?: string;
+  compactRows?: boolean;
 }) {
   const total = group.sessions.length;
   const shown = group.sessions.slice(0, visible);
@@ -441,11 +449,12 @@ function ProjectGroupBlock({
       </button>
       {!collapsed ? (
         <>
-          <ul className="session-rows">
+          <ul className={`session-rows ${compactRows ? "compact-rows" : ""}`}>
             {shown.map((s) => (
               <SessionRow
                 key={s.session_id}
                 session={s}
+                compactRows={compactRows}
                 highlightQuery={highlightQuery}
                 onOpen={() => onOpen(s.session_id)}
                 onOpenPanel={() => onOpenPanel(s.session_id)}
@@ -491,6 +500,7 @@ function ProjectGroupBlock({
 
 function SessionRow({
   session,
+  compactRows,
   highlightQuery,
   onOpen,
   onOpenPanel,
@@ -498,6 +508,7 @@ function SessionRow({
   onToast,
 }: {
   session: SessionAnchor;
+  compactRows?: boolean;
   highlightQuery?: string;
   onOpen: () => void;
   onOpenPanel: () => void;
@@ -584,7 +595,7 @@ function SessionRow({
 
   return (
     <li
-      className="session-row"
+      className={`session-row ${compactRows ? "compact" : ""}`}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onContextMenu={(e) => {

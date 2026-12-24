@@ -171,6 +171,17 @@ export function IconFilter({ size = 14, className }: IconProps) {
   );
 }
 
+export function IconSliders({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M2 4h3.1a2 2 0 0 0 3.8 0H14v1H8.9a2 2 0 0 0-3.8 0H2V4Zm6 4h5v1H9.1a2 2 0 0 0-3.8 0H2V8h3.3a2 2 0 0 0 3.7 0ZM5 12a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm7-4h1v5h-1V8Z"
+      />
+    </svg>
+  );
+}
+
 export function IconCopy({ size = 14, className }: IconProps) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>

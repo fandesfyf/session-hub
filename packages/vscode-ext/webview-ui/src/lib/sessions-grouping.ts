@@ -1,5 +1,10 @@
-import { isCurrentWorkspace } from "./session-meta.js";
 import type { SessionAnchor } from "../types.js";
+import { isCurrentWorkspace } from "./session-meta.js";
+import {
+  DEFAULT_SESSION_LIST_SORT,
+  sortSessionAnchors,
+  type SessionListSortKey,
+} from "./session-list-sort.js";
 
 export function projectKey(session: SessionAnchor): string {
   const cwd = session.cwd?.trim();
@@ -18,7 +23,10 @@ export interface ProjectGroup {
   sessions: SessionAnchor[];
 }
 
-export function groupByProject(sessions: SessionAnchor[]): ProjectGroup[] {
+export function groupByProject(
+  sessions: SessionAnchor[],
+  sortKey: SessionListSortKey = DEFAULT_SESSION_LIST_SORT,
+): ProjectGroup[] {
   const map = new Map<string, ProjectGroup>();
   for (const s of sessions) {
     const key = projectKey(s);
@@ -31,7 +39,7 @@ export function groupByProject(sessions: SessionAnchor[]): ProjectGroup[] {
     g.sessions.push(s);
   }
   for (const g of map.values()) {
-    g.sessions.sort((a, b) => Date.parse(b.last_modified) - Date.parse(a.last_modified));
+    g.sessions = sortSessionAnchors(g.sessions, sortKey);
   }
   return sortProjectGroups([...map.values()]);
 }
