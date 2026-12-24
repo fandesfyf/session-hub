@@ -1,7 +1,7 @@
 import { PRIMARY_PROVIDER_IDS, type ProviderId, type SessionAnchor, type SessionListFacets } from "../types.js";
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
-  cursor: "Grok Build",
+  cursor: "Cursor",
   codex: "Codex CLI",
   claude: "Claude Code",
   antigravity: "Antigravity",
