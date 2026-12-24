@@ -5,6 +5,13 @@ import path from "node:path";
 import { debugLog } from "./logger.js";
 
 import {
+  clearDaemonEndpointIfPid,
+  isProcessAlive,
+  probeDaemonHealth,
+  readDaemonEndpoint,
+  releaseDaemonSpawnLock,
+  tryAcquireDaemonSpawnLock,
+  writeDaemonEndpoint,
   ApplyChangeRequestSchema,
   ApplyChangeResponseSchema,
   ArchiveRequestSchema,
@@ -261,6 +268,7 @@ export class DaemonClient {
   private readonly maxLoadRatio: () => number;
 
   private child: ChildProcess | undefined;
+  private adoptedDaemon = false;
   private ready: DaemonReadyInfo | undefined;
   private http: DaemonHttpClient | undefined;
   private startPromise: Promise<void> | undefined;
@@ -348,9 +356,15 @@ export class DaemonClient {
     this.http = undefined;
     this.ready = undefined;
     const proc = this.child;
+    const adopted = this.adoptedDaemon;
     this.child = undefined;
+    this.adoptedDaemon = false;
     this.startPromise = undefined;
     if (!proc) {
+      if (!adopted) {
+        this.http = undefined;
+        this.ready = undefined;
+      }
       this.stopping = false;
       return;
     }
@@ -365,6 +379,7 @@ export class DaemonClient {
     }
     if (proc.pid && !proc.killed) {
       debugLog(`daemon stop pid=${proc.pid}`);
+      clearDaemonEndpointIfPid(proc.pid);
       proc.kill("SIGTERM");
       await new Promise<void>((resolve) => {
         const t = setTimeout(() => {
@@ -385,7 +400,53 @@ export class DaemonClient {
     this.stopping = false;
   }
 
+  private async tryAdoptExistingDaemon(): Promise<boolean> {
+    const ep = readDaemonEndpoint();
+    if (!ep || !isProcessAlive(ep.pid)) {
+      return false;
+    }
+    const ok = await probeDaemonHealth(ep, this.fetchImpl);
+    if (!ok) {
+      return false;
+    }
+    const host = ep.host === "localhost" ? "127.0.0.1" : ep.host;
+    this.ready = { host, port: ep.port, token: ep.token, pid: ep.pid };
+    this.http = new DaemonHttpClient({
+      baseUrl: `http://${host}:${ep.port}`,
+      token: ep.token,
+      fetchImpl: this.fetchImpl,
+    });
+    this.adoptedDaemon = true;
+    this.child = undefined;
+    debugLog(`daemon adopt port=${ep.port} pid=${ep.pid}`);
+    await this.health();
+    this.onReady?.(this.ready);
+    return true;
+  }
+
   private async start(): Promise<void> {
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      if (await this.tryAdoptExistingDaemon()) {
+        return;
+      }
+      const lockFd = tryAcquireDaemonSpawnLock();
+      if (lockFd !== undefined) {
+        try {
+          if (await this.tryAdoptExistingDaemon()) {
+            return;
+          }
+          await this.spawnDaemonChild();
+          return;
+        } finally {
+          releaseDaemonSpawnLock(lockFd);
+        }
+      }
+      await new Promise<void>((r) => setTimeout(r, 200));
+    }
+    await this.spawnDaemonChild();
+  }
+
+  private async spawnDaemonChild(): Promise<void> {
     const shub = this.resolveShub();
     const isNodeEntry = shub.endsWith(".js");
     const serveArgs = this.backgroundIndex() ? ["serve", "--watch"] : ["serve"];
@@ -401,6 +462,7 @@ export class DaemonClient {
       : this.spawnProcess(shub, serveArgs, spawnOpts);
 
     this.child = proc;
+    this.adoptedDaemon = false;
     debugLog(
       `daemon spawn pid=${proc.pid ?? "?"} args=${isNodeEntry ? `${process.execPath} ${shub}` : shub} ${serveArgs.join(" ")}`,
     );
@@ -479,6 +541,12 @@ export class DaemonClient {
       baseUrl: `http://${info.host}:${info.port}`,
       token: info.token,
       fetchImpl: this.fetchImpl,
+    });
+    writeDaemonEndpoint({
+      host: info.host,
+      port: info.port,
+      token: info.token,
+      pid: info.pid,
     });
     debugLog(
       `daemon ready port=${info.port} pid=${info.pid} ${Date.now() - spawnStarted}ms`,

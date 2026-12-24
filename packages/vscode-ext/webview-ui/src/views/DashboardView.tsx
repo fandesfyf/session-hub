@@ -218,18 +218,26 @@ export function DashboardView({
           </section>
 
           <section className="quota-section">
-            <h2>Codex 额度</h2>
+            <h2>套餐与额度</h2>
             <div className="quota-cards">
+              {(data.quota_snapshots ?? [])
+                .filter((q) => q.provider === "cursor")
+                .map((q) => (
+                  <CursorPlanCard key={q.recorded_at} snapshot={q} />
+                ))}
               {(data.quota_snapshots ?? [])
                 .filter((q) => q.provider === "codex")
                 .map((q) => (
                   <QuotaCard key={q.recorded_at} snapshot={q} />
                 ))}
-              {(data.quota_snapshots ?? []).filter((q) => q.provider === "codex").length ===
-              0 ? (
-                <p className="muted">无 Codex rate_limits 快照</p>
+              {(data.quota_snapshots ?? []).length === 0 ? (
+                <p className="muted">本机暂无套餐/额度快照</p>
               ) : null}
             </div>
+            <p className="muted quota-hint">
+              Cursor 剩余账单额度默认不在本地库；此处仅展示本机可读套餐类型。精确用量需用户另行授权远程
+              API。
+            </p>
           </section>
         </>
       )}
@@ -242,6 +250,38 @@ function StatCard({ label, value }: { label: string; value: string }) {
     <div className="stat-card">
       <div className="stat-label">{label}</div>
       <div className="stat-value">{value}</div>
+    </div>
+  );
+}
+
+function CursorPlanCard({
+  snapshot,
+}: {
+  snapshot: NonNullable<UsageDashboardPayload["quota_snapshots"]>[number];
+}) {
+  let membership = "—";
+  let note = "";
+  try {
+    const raw = JSON.parse(snapshot.raw_json) as {
+      membershipType?: string;
+      subscriptionStatus?: string;
+      note?: string;
+    };
+    membership = raw.membershipType ?? "—";
+    if (raw.subscriptionStatus) {
+      membership += ` (${raw.subscriptionStatus})`;
+    }
+    note = raw.note ?? "";
+  } catch {
+    membership = snapshot.raw_json.slice(0, 80);
+  }
+  return (
+    <div className="quota-card">
+      <span className="quota-provider">
+        <ProviderGlyph provider="cursor" size={14} /> Cursor 套餐
+      </span>
+      <div className="quota-value">{membership}</div>
+      {note ? <p className="muted quota-note">{note}</p> : null}
     </div>
   );
 }
