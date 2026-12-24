@@ -74,7 +74,6 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
 
   register("session-hub.openDashboard", () => {
     openPanel({ page: "dashboard" });
-    statusBar.openDashboard();
   });
 
   register("session-hub.openSession", async (...args: unknown[]) => {

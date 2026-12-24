@@ -6,10 +6,7 @@ export class SessionHubStatusBar {
   private readonly item: vscode.StatusBarItem;
   private pollTimer: ReturnType<typeof setInterval> | undefined;
 
-  constructor(
-    private readonly daemon: DaemonClient,
-    private readonly onOpenDashboard: () => void,
-  ) {
+  constructor(private readonly daemon: DaemonClient) {
     this.item = vscode.window.createStatusBarItem(
       vscode.StatusBarAlignment.Right,
       100,
@@ -61,7 +58,4 @@ export class SessionHubStatusBar {
     }
   }
 
-  openDashboard(): void {
-    this.onOpenDashboard();
-  }
 }

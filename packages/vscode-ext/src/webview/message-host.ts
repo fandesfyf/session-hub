@@ -33,6 +33,7 @@ import {
   type EnrichedSessionRow,
 } from "./sessions-enrich.js";
 import { collectSetupStatus, type SetupStatusPayload } from "./setup-status.js";
+import { buildUsageDashboardPayload } from "./dashboard-payload.js";
 
 export type SessionListFacetsPayload = {
   totalSessions: number;
@@ -506,11 +507,11 @@ export class SessionHubMessageHost {
 
   private async sendDashboard(requestId?: string): Promise<void> {
     const usage = await this.deps.daemon.usage({ group_by: "day" });
-    const index = await this.deps.daemon.indexStatus();
+    const payload = buildUsageDashboardPayload(usage);
     this.deps.post({
       type: "usage/dashboard",
       requestId,
-      payloadJson: JSON.stringify({ usage, index }),
+      payloadJson: JSON.stringify(payload),
     });
   }
 }
