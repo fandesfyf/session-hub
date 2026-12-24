@@ -51,6 +51,19 @@ describe("parseInboundWebviewMessage", () => {
     }
   });
 
+  it("parses panel/open with session view alias", () => {
+    const r = parseInboundWebviewMessage({
+      type: "panel/open",
+      view: "session",
+      sessionId: "codex:abc",
+    });
+    expect(r.kind).toBe("extension");
+    if (r.kind === "extension" && r.message.type === "panel/open") {
+      expect(r.message.view).toBe("detail");
+      expect(r.message.sessionId).toBe("codex:abc");
+    }
+  });
+
   it("parses extended sessions/list", () => {
     const r = parseInboundWebviewMessage({
       type: "sessions/list",

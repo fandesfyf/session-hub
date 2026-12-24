@@ -49,7 +49,7 @@ export function DiffReviewView({
     return (
       <div className="view-empty">
         <p>请先打开会话，或输入 session id：</p>
-        <SessionIdPicker onPick={onSelectSession} />
+        <SessionIdPicker initial={sessionId} onPick={onSelectSession} />
       </div>
     );
   }
@@ -102,8 +102,14 @@ export function DiffReviewView({
   );
 }
 
-function SessionIdPicker({ onPick }: { onPick: (id: SessionId) => void }) {
-  const [value, setValue] = useState("codex:mock-session-001");
+function SessionIdPicker({
+  initial,
+  onPick,
+}: {
+  initial?: SessionId | null;
+  onPick: (id: SessionId) => void;
+}) {
+  const [value, setValue] = useState(initial ?? "");
   return (
     <span className="form-row">
       <input className="input" value={value} onChange={(e) => setValue(e.target.value)} />

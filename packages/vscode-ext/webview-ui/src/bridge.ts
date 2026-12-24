@@ -59,6 +59,14 @@ export type WebviewToUiMessage =
       }>;
     }
   | { type: "usage/dashboard"; requestId?: string; payloadJson: string }
+  | {
+      type: "ui/navigate";
+      requestId?: string;
+      view: "detail" | "search" | "diff" | "dashboard" | "setup";
+      sessionId?: SessionId;
+      turn?: number;
+    }
+  | { type: "host/refresh"; requestId?: string }
   | { type: "error"; requestId?: string; message: string; code?: string };
 
 export type UiFromWebviewMessage =

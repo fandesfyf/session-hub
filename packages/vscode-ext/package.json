@@ -194,16 +194,6 @@
           "group": "navigation"
         },
         {
-          "command": "session-hub.filterProvider",
-          "when": "view == sessionHub.sessions",
-          "group": "navigation"
-        },
-        {
-          "command": "session-hub.filterKeyword",
-          "when": "view == sessionHub.sessions",
-          "group": "navigation"
-        },
-        {
           "command": "session-hub.refreshIndex",
           "when": "view == sessionHub.sessions",
           "group": "navigation"
