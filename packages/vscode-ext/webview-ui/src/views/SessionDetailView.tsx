@@ -154,16 +154,12 @@ export function SessionDetailView({
               disabled={!sessionId}
               onClick={() => {
                 if (!sessionId) return;
-                const next = window.prompt("会话标题", title);
-                if (next === null || next.trim() === title.trim()) return;
                 send({
-                  type: "meta",
+                  type: "host/rename",
                   requestId: nextRequestId(),
                   sessionId,
-                  action: "rename",
-                  customTitle: next.trim() || undefined,
+                  title,
                 });
-                onToast("已提交重命名");
               }}
             >
               <IconEdit size={14} />

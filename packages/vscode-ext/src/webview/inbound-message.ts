@@ -25,6 +25,12 @@ export type UiExtensionMessage =
     }
   | { type: "host/export"; requestId?: string; sessionId: SessionId }
   | { type: "host/archive"; requestId?: string; sessionId: SessionId }
+  | {
+      type: "host/rename";
+      requestId?: string;
+      sessionId: SessionId;
+      title: string;
+    }
   | { type: "setup/status"; requestId?: string }
   | {
       type: "setup/install-mcp";
@@ -209,6 +215,17 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
         return {
           kind: "extension",
           message: { type: "host/archive", requestId, sessionId },
+        };
+      }
+      case "host/rename": {
+        const sessionId = parseSessionId(o, "sessionId");
+        const title = typeof o.title === "string" ? o.title : undefined;
+        if (!sessionId || title === undefined) {
+          break;
+        }
+        return {
+          kind: "extension",
+          message: { type: "host/rename", requestId, sessionId, title },
         };
       }
       default:

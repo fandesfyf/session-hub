@@ -3,7 +3,7 @@
  * Message shapes follow `packages/core/src/contracts/webview.ts`.
  *
  * T3-A 联调扩展（宿主应转发到 daemon / VS Code 命令，尚未写入 core zod）：
- * - Webview → Host: `usage/fetch`, `changes/load`, `host/resume`, `host/export`, `host/archive`
+ * - Webview → Host: `usage/fetch`, `changes/load`, `host/resume`, `host/export`, `host/archive`, `host/rename`
  * - Host → Webview: `changes/detail`（payloadJson = GetSessionChangesOutput）
  */
 
@@ -124,6 +124,12 @@ export type UiExtensionMessage =
   | { type: "host/resume"; requestId?: string; sessionId: SessionId; copyOnly?: boolean }
   | { type: "host/export"; requestId?: string; sessionId: SessionId }
   | { type: "host/archive"; requestId?: string; sessionId: SessionId }
+  | {
+      type: "host/rename";
+      requestId?: string;
+      sessionId: SessionId;
+      title: string;
+    }
   | { type: "setup/status"; requestId?: string }
   | {
       type: "setup/install-mcp";
