@@ -55,6 +55,62 @@ describe("DaemonHttpClient", () => {
     expect(data.status).toBe("ok");
   });
 
+  it("times out when fetch does not complete", async () => {
+    const fetchImpl = vi.fn((_url: string, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          reject(new DOMException("Aborted", "AbortError"));
+          return;
+        }
+        signal?.addEventListener(
+          "abort",
+          () => reject(new DOMException("Aborted", "AbortError")),
+          { once: true },
+        );
+      });
+    });
+    const client = new DaemonHttpClient({
+      baseUrl: "http://127.0.0.1:9",
+      token: "tok",
+      fetchImpl,
+    });
+    await expect(
+      client.requestJson("GET", "/health", undefined, undefined, {
+        timeoutMs: 30,
+      }),
+    ).rejects.toMatchObject({ code: "timeout" });
+  });
+
+  it("aborts when external AbortSignal fires", async () => {
+    const fetchImpl = vi.fn((_url: string, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          reject(new DOMException("Aborted", "AbortError"));
+          return;
+        }
+        signal?.addEventListener(
+          "abort",
+          () => reject(new DOMException("Aborted", "AbortError")),
+          { once: true },
+        );
+      });
+    });
+    const client = new DaemonHttpClient({
+      baseUrl: "http://127.0.0.1:9",
+      token: "tok",
+      fetchImpl,
+    });
+    const ac = new AbortController();
+    const pending = client.requestJson("GET", "/health", undefined, undefined, {
+      timeoutMs: 60_000,
+      signal: ac.signal,
+    });
+    ac.abort();
+    await expect(pending).rejects.toMatchObject({ code: "timeout" });
+  });
+
   it("throws DaemonError on ok:false", async () => {
     const fetchImpl = vi.fn(async () =>
       Response.json({
