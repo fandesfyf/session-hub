@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NormalizedSession, SessionId } from "../types.js";
 import { SCHEMA_VERSION, SessionHubDatabase, escapeFts5Match } from "./index.js";
@@ -287,6 +291,27 @@ describe("SessionHubDatabase", () => {
     });
     const hist = db.getApplyHistory("codex:apply");
     expect(hist[0]?.action).toBe("apply");
+  });
+
+  it("hydrates Codex used_pct from raw_json when the column is NULL", () => {
+    db.recordQuotaSnapshot({
+      provider: "codex",
+      recordedAt: "2026-01-01T00:00:00Z",
+      rawJson: JSON.stringify({ primary: { used_percent: 18.5 } }),
+    });
+    expect(db.getLatestQuota("codex")?.usedPct).toBe(18.5);
+  });
+
+  it("creates the parent directory when opening a new db path", () => {
+    const dir = path.join(
+      os.tmpdir(),
+      `session-hub-db-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    );
+    const dbPath = path.join(dir, "nested", "sessions.db");
+    const fresh = new SessionHubDatabase({ dbPath });
+    fresh.close();
+    expect(fs.existsSync(dbPath)).toBe(true);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it("indexes file timeline and usage stats", () => {

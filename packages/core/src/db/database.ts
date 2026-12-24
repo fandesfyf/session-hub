@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import Database from "better-sqlite3";
 import type {
   ApplyAction,
@@ -17,6 +20,10 @@ import { escapeFts5Match, likePatternContains } from "./fts.js";
 import { normalizeFileMtimeMs } from "./mtime.js";
 import { resolveDbPath } from "./paths.js";
 import { migrate } from "./schema.js";
+import {
+  quotaResetsAtFromRawJson,
+  quotaUsedPctFromRawJson,
+} from "../services/quota-from-raw.js";
 
 export interface IndexedMessage {
   turnIndex: number;
@@ -118,8 +125,11 @@ export class SessionHubDatabase {
   private indexStatusCache: { at: number; data: IndexStatusCounts } | undefined;
 
   constructor(options: SessionHubDatabaseOptions = {}) {
-    const path = options.memory ? ":memory:" : resolveDbPath(options.dbPath);
-    this.db = new Database(path);
+    const dbPath = options.memory ? ":memory:" : resolveDbPath(options.dbPath);
+    if (!options.memory) {
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    }
+    this.db = new Database(dbPath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("synchronous = NORMAL");
     this.db.pragma("foreign_keys = ON");
@@ -745,13 +755,27 @@ export class SessionHubDatabase {
     if (!row) {
       return undefined;
     }
+    let usedPct = row.used_pct ?? undefined;
+    let resetsAt = row.resets_at ?? undefined;
+    if (usedPct == null && row.raw_json) {
+      const fromRaw = quotaUsedPctFromRawJson(row.raw_json);
+      if (fromRaw !== undefined) {
+        usedPct = fromRaw;
+      }
+    }
+    if (!resetsAt && row.raw_json) {
+      const fromRaw = quotaResetsAtFromRawJson(row.raw_json, row.recorded_at);
+      if (fromRaw) {
+        resetsAt = fromRaw;
+      }
+    }
     return {
       id: row.id,
       provider: row.provider as ProviderId,
       recordedAt: row.recorded_at,
       windowLabel: row.window_label ?? undefined,
-      usedPct: row.used_pct ?? undefined,
-      resetsAt: row.resets_at ?? undefined,
+      usedPct,
+      resetsAt: resetsAt ?? undefined,
       rawJson: row.raw_json,
     };
   }
