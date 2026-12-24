@@ -7,6 +7,7 @@ import {
 import * as vscode from "vscode";
 
 import type { DaemonClient } from "../daemon-client.js";
+import { debugLog } from "../logger.js";
 import { runShubCli } from "../lib/shub-cli.js";
 import type { SessionMetaStore } from "../session-meta-store.js";
 import { runApplyWithConfirmation } from "./apply-change.js";
@@ -289,34 +290,70 @@ export class SessionHubMessageHost {
       case "usage/fetch":
         await this.sendDashboard(msg.requestId, msg.timeframe);
         break;
-      case "host/copy-text":
-        await hostCopyText(msg.text, msg.label);
-        this.deps.post({
-          type: "ui/toast",
-          requestId: msg.requestId,
-          message: msg.label ? `${msg.label} 已复制` : "已复制到剪贴板",
-        });
-        break;
-      case "changes/load": {
-        const data = await this.deps.daemon.getChanges({
-          session_id: msg.sessionId,
-          file: msg.file,
-          format: msg.format,
-          max_chars: 500_000,
-        });
-        this.deps.post({
-          type: "changes/detail",
-          requestId: msg.requestId,
-          sessionId: msg.sessionId,
-          payloadJson: JSON.stringify(data),
-        });
+      case "host/copy-text": {
+        const t0 = Date.now();
+        try {
+          await hostCopyText(msg.text, msg.label);
+          debugLog(
+            `host/copy-text ok ${Date.now() - t0}ms len=${msg.text.length}`,
+          );
+          this.deps.post({
+            type: "ui/toast",
+            requestId: msg.requestId,
+            message: msg.label ? `${msg.label} 已复制` : "已复制到剪贴板",
+          });
+        } catch (e) {
+          debugLog(
+            `host/copy-text err ${Date.now() - t0}ms ${e instanceof Error ? e.message : String(e)}`,
+          );
+          throw e;
+        }
         break;
       }
-      case "host/resume":
-        await hostResumeSession(msg.sessionId, msg.copyOnly === true, {
-          cwd: msg.cwd,
-        });
+      case "changes/load": {
+        const t0 = Date.now();
+        try {
+          const data = await this.deps.daemon.getChanges({
+            session_id: msg.sessionId,
+            file: msg.file,
+            format: msg.format,
+            max_chars: 500_000,
+          });
+          const payloadJson = JSON.stringify(data);
+          debugLog(
+            `changes/load ok id=${msg.sessionId} ${Date.now() - t0}ms files=${data.files.length} json=${payloadJson.length}`,
+          );
+          this.deps.post({
+            type: "changes/detail",
+            requestId: msg.requestId,
+            sessionId: msg.sessionId,
+            payloadJson,
+          });
+        } catch (e) {
+          debugLog(
+            `changes/load err id=${msg.sessionId} ${Date.now() - t0}ms ${e instanceof Error ? e.message : String(e)}`,
+          );
+          throw e;
+        }
         break;
+      }
+      case "host/resume": {
+        const t0 = Date.now();
+        try {
+          await hostResumeSession(msg.sessionId, msg.copyOnly === true, {
+            cwd: msg.cwd,
+          });
+          debugLog(
+            `host/resume ok id=${msg.sessionId} copyOnly=${msg.copyOnly === true} ${Date.now() - t0}ms`,
+          );
+        } catch (e) {
+          debugLog(
+            `host/resume err id=${msg.sessionId} ${Date.now() - t0}ms ${e instanceof Error ? e.message : String(e)}`,
+          );
+          throw e;
+        }
+        break;
+      }
       case "host/export":
         await hostExportMarkdown(this.deps.daemon, msg.sessionId);
         break;
@@ -539,6 +576,7 @@ export class SessionHubMessageHost {
       }
       case "session/open": {
         const sessionId = msg.sessionId as SessionId;
+        debugLog(`session/open queued id=${sessionId} req=${msg.requestId ?? ""}`);
         // ponytail: don't block the webview message queue on slow GET /sessions (copy, changes/load must stay responsive).
         void this.openSession(sessionId, msg.turn, msg.requestId);
         break;
@@ -609,19 +647,27 @@ export class SessionHubMessageHost {
     turn?: number,
     requestId?: string,
   ): Promise<void> {
+    const t0 = Date.now();
+    debugLog(`session/open start id=${sessionId} req=${requestId ?? ""}`);
     try {
-      const [detail, list] = await Promise.all([
-        this.deps.daemon.getSession(
-          sessionId,
-          {
-            turn,
-            turn_limit: 50,
-            max_chars: 200_000,
-          },
-          { timeoutMs: 45_000 },
-        ),
-        this.deps.daemon.listRecent({ limit: 100, include_hidden: true }),
-      ]);
+      const tGet0 = Date.now();
+      const detailPromise = this.deps.daemon.getSession(
+        sessionId,
+        {
+          turn,
+          turn_limit: 50,
+          max_chars: 200_000,
+        },
+        { timeoutMs: 45_000 },
+      );
+      const tList0 = Date.now();
+      const listPromise = this.deps.daemon.listRecent({
+        limit: 100,
+        include_hidden: true,
+      });
+      const [detail, list] = await Promise.all([detailPromise, listPromise]);
+      const getMs = Date.now() - tGet0;
+      const listMs = Date.now() - tList0;
 
       const anchor = list.sessions.find((s) => s.session_id === sessionId);
 
@@ -633,12 +679,13 @@ export class SessionHubMessageHost {
       const lastModified = anchor?.last_modified;
       const provider = anchor?.provider ?? providerFromSessionId(sessionId);
 
+      const turnsJson = JSON.stringify(detail.turns);
       this.deps.post({
         type: "session/detail",
         requestId,
         sessionId: detail.session_id as SessionId,
         title: detail.title,
-        turnsJson: JSON.stringify(detail.turns),
+        turnsJson,
         truncated: detail.truncated,
         cwd: anchor?.cwd,
         provider,
@@ -653,8 +700,14 @@ export class SessionHubMessageHost {
           totalTurns,
         }),
       });
+      debugLog(
+        `session/open ok id=${sessionId} get=${getMs}ms list=${listMs}ms total=${Date.now() - t0}ms turns=${detail.turns.length} json=${turnsJson.length}`,
+      );
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
+      debugLog(
+        `session/open err id=${sessionId} ${Date.now() - t0}ms ${message}`,
+      );
       this.deps.post({
         type: "error",
         message: `加载会话失败：${message}`,

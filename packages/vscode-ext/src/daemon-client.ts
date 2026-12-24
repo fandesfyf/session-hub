@@ -1,6 +1,8 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+
+import { debugLog } from "./logger.js";
 
 import {
   ApplyChangeRequestSchema,
@@ -340,20 +342,29 @@ export class DaemonClient {
 
   private async stopInternal(): Promise<void> {
     this.stopping = true;
+    if (this.startPromise) {
+      await this.startPromise.catch(() => {});
+    }
     this.http = undefined;
     this.ready = undefined;
-    this.startPromise = undefined;
     const proc = this.child;
     this.child = undefined;
+    this.startPromise = undefined;
     if (!proc) {
       this.stopping = false;
       return;
+    }
+    try {
+      proc.stdin?.end();
+    } catch {
+      /* ignore */
     }
     if (proc.exitCode !== null || proc.signalCode !== null) {
       this.stopping = false;
       return;
     }
     if (proc.pid && !proc.killed) {
+      debugLog(`daemon stop pid=${proc.pid}`);
       proc.kill("SIGTERM");
       await new Promise<void>((resolve) => {
         const t = setTimeout(() => {
@@ -361,9 +372,12 @@ export class DaemonClient {
             proc.kill("SIGKILL");
           }
           resolve();
-        }, 5000);
-        proc.once("exit", () => {
+        }, 2_000);
+        proc.once("exit", (code, signal) => {
           clearTimeout(t);
+          debugLog(
+            `daemon exit pid=${proc.pid} code=${String(code)} signal=${String(signal)}`,
+          );
           resolve();
         });
       });
@@ -375,64 +389,89 @@ export class DaemonClient {
     const shub = this.resolveShub();
     const isNodeEntry = shub.endsWith(".js");
     const serveArgs = this.backgroundIndex() ? ["serve", "--watch"] : ["serve"];
+    serveArgs.push("--parent-pid", String(process.pid));
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       SESSION_HUB_MAX_LOAD_RATIO: String(this.maxLoadRatio()),
     };
-    const proc = isNodeEntry
-      ? this.spawnProcess(process.execPath, [shub, ...serveArgs], {
-          stdio: ["ignore", "pipe", "pipe"],
-          env,
-        })
-      : this.spawnProcess(shub, serveArgs, {
-          stdio: ["ignore", "pipe", "pipe"],
-          env,
-        });
+    const spawnOpts: SpawnOptions = { stdio: ["pipe", "pipe", "pipe"], env };
+    const spawnStarted = Date.now();
+    const proc: ChildProcess = isNodeEntry
+      ? this.spawnProcess(process.execPath, [shub, ...serveArgs], spawnOpts)
+      : this.spawnProcess(shub, serveArgs, spawnOpts);
 
     this.child = proc;
-    proc.on("exit", () => {
+    debugLog(
+      `daemon spawn pid=${proc.pid ?? "?"} args=${isNodeEntry ? `${process.execPath} ${shub}` : shub} ${serveArgs.join(" ")}`,
+    );
+    proc.on("exit", (code, signal) => {
+      debugLog(
+        `daemon child exit pid=${proc.pid ?? "?"} code=${String(code)} signal=${String(signal)}`,
+      );
       if (this.child === proc) {
         this.child = undefined;
         this.http = undefined;
         this.ready = undefined;
-        this.startPromise = undefined;
+        if (!this.stopping) {
+          this.startPromise = undefined;
+        }
       }
     });
-    const readyLine = await new Promise<string>((resolve, reject) => {
-      let settled = false;
-      const onData = (chunk: Buffer) => {
-        const line = chunk.toString("utf8").split("\n")[0] ?? "";
-        if (line.trim()) {
-          settled = true;
-          proc.stdout?.off("data", onData);
-          resolve(line);
-        }
-      };
-      proc.stdout?.on("data", onData);
-      proc.stderr?.on("data", (c) => {
-        const msg = c.toString("utf8");
-        if (msg.includes("Error") && !settled) {
-          settled = true;
-          reject(new Error(msg.trim()));
-        }
-      });
-      proc.on("error", reject);
-      proc.on("exit", (code, signal) => {
-        if (!settled) {
-          reject(
-            new Error(
-              `shub serve exited early (code=${String(code)} signal=${String(signal)})`,
-            ),
-          );
-        }
-      });
-      setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          reject(new Error("Timed out waiting for daemon ready line"));
-        }
-      }, 60_000);
+    proc.stderr?.on("data", (c) => {
+      for (const line of c
+        .toString("utf8")
+        .split("\n")
+        .map((s: string) => s.trim())
+        .filter(Boolean)) {
+        debugLog(`[daemon] ${line}`);
+      }
     });
+    let readyLine: string;
+    try {
+      readyLine = await new Promise<string>((resolve, reject) => {
+        let settled = false;
+        const fail = (err: Error) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          reject(err);
+        };
+        const onData = (chunk: Buffer) => {
+          const line = chunk.toString("utf8").split("\n")[0] ?? "";
+          if (line.trim()) {
+            settled = true;
+            proc.stdout?.off("data", onData);
+            resolve(line);
+          }
+        };
+        proc.stdout?.on("data", onData);
+        const onStderrReady = (c: Buffer) => {
+          const msg = c.toString("utf8");
+          if (msg.includes("Error")) {
+            proc.stderr?.off("data", onStderrReady);
+            fail(new Error(msg.trim()));
+          }
+        };
+        proc.stderr?.on("data", onStderrReady);
+        proc.on("error", fail);
+        proc.on("exit", (code, signal) => {
+          if (!settled) {
+            fail(
+              new Error(
+                `shub serve exited early (code=${String(code)} signal=${String(signal)})`,
+              ),
+            );
+          }
+        });
+        setTimeout(() => {
+          fail(new Error("Timed out waiting for daemon ready line"));
+        }, 60_000);
+      });
+    } catch (e) {
+      this.killSpawnedChild(proc);
+      throw e;
+    }
 
     const info = parseDaemonReadyLine(readyLine);
     this.ready = info;
@@ -441,8 +480,30 @@ export class DaemonClient {
       token: info.token,
       fetchImpl: this.fetchImpl,
     });
+    debugLog(
+      `daemon ready port=${info.port} pid=${info.pid} ${Date.now() - spawnStarted}ms`,
+    );
     this.onReady?.(info);
     await this.health();
+  }
+
+  private killSpawnedChild(proc: ChildProcess): void {
+    try {
+      proc.stdin?.end();
+    } catch {
+      /* ignore */
+    }
+    if (!proc.killed && proc.exitCode === null) {
+      proc.kill("SIGTERM");
+      setTimeout(() => {
+        if (!proc.killed && proc.exitCode === null) {
+          proc.kill("SIGKILL");
+        }
+      }, 2_000).unref?.();
+    }
+    if (this.child === proc) {
+      this.child = undefined;
+    }
   }
 
   private async api(): Promise<DaemonHttpClient> {

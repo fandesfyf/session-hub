@@ -68,6 +68,57 @@ describe("DaemonClient lifecycle", () => {
     await client.stop();
   });
 
+  it("passes --parent-pid and uses piped stdio when spawning", async () => {
+    const spawn = vi.fn(() =>
+      fakeChild(
+        '{"host":"127.0.0.1","port":9,"token":"12345678","pid":1}',
+      ) as never,
+    );
+    const fetchImpl = vi.fn(async () =>
+      Response.json({
+        ok: true,
+        data: { status: "ok", version: "0", pid: 1, uptime_seconds: 0 },
+      }),
+    );
+    const client = new DaemonClient({
+      resolveShub: () => "/pkg/cli/dist/index.js",
+      spawnProcess: spawn,
+      fetchImpl,
+    });
+    await client.ensureStarted();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    const args = spawn.mock.calls[0]![1] as string[];
+    expect(args).toContain("--parent-pid");
+    expect(args[args.indexOf("--parent-pid") + 1]).toBe(String(process.pid));
+    expect(spawn.mock.calls[0]![2]).toMatchObject({
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    await client.stop();
+  });
+
+  it("single-flight ensureStarted spawns only one child", async () => {
+    let spawns = 0;
+    const fetchImpl = vi.fn(async () =>
+      Response.json({
+        ok: true,
+        data: { status: "ok", version: "0", pid: 1, uptime_seconds: 0 },
+      }),
+    );
+    const client = new DaemonClient({
+      resolveShub: () => "/bin/shub",
+      spawnProcess: vi.fn(() => {
+        spawns += 1;
+        return fakeChild(
+          '{"host":"127.0.0.1","port":9,"token":"12345678","pid":1}',
+        ) as never;
+      }),
+      fetchImpl,
+    });
+    await Promise.all([client.ensureStarted(), client.ensureStarted()]);
+    expect(spawns).toBe(1);
+    await client.stop();
+  });
+
   it("stop returns immediately when child already exited", async () => {
     const proc = fakeChild(
       '{"host":"127.0.0.1","port":9,"token":"12345678","pid":1}',
