@@ -5,7 +5,7 @@ import { SessionHubDatabase } from "@session-hub/core";
 
 import { BackgroundIndexer } from "./bg-indexer.js";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 describe("BackgroundIndexer", () => {
   it("pauses on high load and resumes incrementally when idle", async () => {

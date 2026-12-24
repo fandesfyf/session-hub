@@ -403,7 +403,7 @@ async function route(
       badRequest(parsedUsage.error.message);
     }
     const { from, to, cwd, group_by: groupBy } = parsedUsage.data;
-    const providerBuckets = db.getUsageStats().map((r) => ({
+    const providerBuckets = db.getUsageStats(from).map((r) => ({
       key: r.provider,
       input_tokens: r.inputTokens,
       output_tokens: r.outputTokens,
@@ -412,7 +412,7 @@ async function route(
       estimated_cost_usd: r.totalCost,
       session_count: r.sessionCount,
     }));
-    const modelBuckets = db.getModelUsageStats().map((r) => ({
+    const modelBuckets = db.getModelUsageStats(from).map((r) => ({
       key: r.model,
       input_tokens: r.inputTokens,
       output_tokens: r.outputTokens,

@@ -116,7 +116,7 @@ function mergeCodexToml(
   return { changed, preview_toml: text };
 }
 
-function mergeMcpJson(
+export function mergeMcpJson(
   filePath: string,
   dryRun: boolean,
 ): { changed: boolean; preview: Record<string, unknown> } {

@@ -1,6 +1,9 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { installMcp, installSkill, parseInstallTarget } from "./install.js";
+import { installMcp, installSkill, mergeMcpJson, parseInstallTarget } from "./install.js";
 
 describe("parseInstallTarget", () => {
   it("accepts valid targets", () => {
@@ -21,10 +24,18 @@ describe("installSkill", () => {
 });
 
 describe("installMcp", () => {
-  it("is idempotent on repeated dry-run", () => {
-    installMcp("cursor", true);
-    const second = installMcp("cursor", true);
-    expect(second[0]?.changed).toBe(false);
+  it("mergeMcpJson is idempotent after a real write in an isolated dir", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shub-mcp-"));
+    try {
+      const file = path.join(dir, "mcp.json");
+      expect(mergeMcpJson(file, true).changed).toBe(true);
+      expect(fs.existsSync(file)).toBe(false);
+      expect(mergeMcpJson(file, false).changed).toBe(true);
+      expect(fs.existsSync(file)).toBe(true);
+      expect(mergeMcpJson(file, false).changed).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
   it("dry-run preview for cursor does not throw", () => {
     const results = installMcp("cursor", true);
