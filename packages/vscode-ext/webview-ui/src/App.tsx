@@ -74,6 +74,8 @@ export function App() {
 
   const searchAppendRef = useRef(false);
   const listLimitRef = useRef(50);
+  const refreshAllRef = useRef<() => void>(() => undefined);
+  const bridgeRef = useRef<ReturnType<typeof createBridge> | null>(null);
 
   const handleMessage = useCallback((message: InboundMessage) => {
     switch (message.type) {
@@ -146,6 +148,32 @@ export function App() {
         setTimelineEntries(message.sessions);
         setTimelineLoading(false);
         break;
+      case "ui/navigate": {
+        const viewMap: Record<string, AppView> = {
+          detail: "session",
+          search: "search",
+          diff: "diff",
+          dashboard: "dashboard",
+          setup: "setup",
+        };
+        const nextView = viewMap[message.view] ?? "sessions";
+        setView(nextView);
+        if (message.sessionId) {
+          setSessionId(message.sessionId);
+          setJumpTurn(message.turn);
+          setDetailLoading(true);
+          bridgeRef.current?.send({
+            type: "session/open",
+            requestId: nextRequestId(),
+            sessionId: message.sessionId,
+            turn: message.turn,
+          });
+        }
+        break;
+      }
+      case "host/refresh":
+        refreshAllRef.current();
+        break;
       case "error":
         setToast(message.message);
         setSearchLoading(false);
@@ -160,6 +188,7 @@ export function App() {
   }, []);
 
   const bridge = useMemo(() => createBridge({ onMessage: handleMessage }), [handleMessage]);
+  bridgeRef.current = bridge;
 
   const refreshAll = useCallback(() => {
     setRefreshing(true);
@@ -174,6 +203,8 @@ export function App() {
       bridge.send({ type: "setup/status", requestId: nextRequestId() });
     }
   }, [bridge, view, setupStatus]);
+
+  refreshAllRef.current = refreshAll;
 
   useEffect(() => {
     bridge.send({ type: "init", requestId: nextRequestId() });

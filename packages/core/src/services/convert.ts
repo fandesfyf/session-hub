@@ -282,6 +282,39 @@ export function convertCodexToClaude(
 interface CodexJsonlRow {
   type?: string;
   payload?: Record<string, unknown>;
+  timestamp?: string;
+}
+
+function codexContentToText(payload: Record<string, unknown>): string {
+  if (typeof payload.text === "string") {
+    return payload.text;
+  }
+  const content = payload.content;
+  if (!Array.isArray(content)) {
+    return "";
+  }
+  const parts: string[] = [];
+  for (const item of content) {
+    if (
+      item &&
+      typeof item === "object" &&
+      "text" in item &&
+      typeof (item as { text?: unknown }).text === "string"
+    ) {
+      parts.push((item as { text: string }).text);
+    }
+  }
+  return parts.join("\n").trim();
+}
+
+function codexMessageRole(payload: Record<string, unknown>): "user" | "assistant" | null {
+  if (payload.role === "user") {
+    return "user";
+  }
+  if (payload.role === "assistant") {
+    return "assistant";
+  }
+  return null;
 }
 
 export function codexJsonlToMessages(lines: string[]): NormalizedMessage[] {
@@ -304,28 +337,38 @@ export function codexJsonlToMessages(lines: string[]): NormalizedMessage[] {
       continue;
     }
     if (row.type === "response_item" && row.payload) {
-      const kind = row.payload.kind;
-      if (kind === "message" || row.payload.text) {
-        const role =
-          row.payload.role === "user" ? "user" : "assistant";
-        const text =
-          typeof row.payload.text === "string" ? row.payload.text : "";
-        if (text) {
-          messages.push({
-            seq: seq++,
-            role,
-            text,
-            model:
-              typeof row.payload.model === "string"
-                ? row.payload.model
-                : lastModel,
-            timestamp:
-              typeof row.payload.timestamp === "string"
-                ? row.payload.timestamp
-                : undefined,
-          });
-        }
+      const payload = row.payload;
+      const kind = payload.kind;
+      const itemType = payload.type;
+      const isMessage =
+        kind === "message" ||
+        itemType === "message" ||
+        typeof payload.text === "string" ||
+        Array.isArray(payload.content);
+      if (!isMessage) {
+        continue;
       }
+      const role = codexMessageRole(payload);
+      if (!role) {
+        continue;
+      }
+      const text = codexContentToText(payload);
+      if (!text) {
+        continue;
+      }
+      messages.push({
+        seq: seq++,
+        role,
+        text,
+        model:
+          typeof payload.model === "string" ? payload.model : lastModel,
+        timestamp:
+          typeof payload.timestamp === "string"
+            ? payload.timestamp
+            : typeof row.timestamp === "string"
+              ? row.timestamp
+              : undefined,
+      });
     }
   }
   return messages;

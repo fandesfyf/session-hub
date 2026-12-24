@@ -151,7 +151,16 @@ export function SessionDetailView({
               type="button"
               className="icon-tab"
               title="重命名"
-              onClick={() => onToast("重命名由宿主 meta/rename 实现")}
+              disabled={!sessionId}
+              onClick={() => {
+                if (!sessionId) return;
+                send({
+                  type: "host/rename",
+                  requestId: nextRequestId(),
+                  sessionId,
+                  title,
+                });
+              }}
             >
               <IconEdit size={14} />
             </button>

@@ -7,6 +7,7 @@ import {
   getProviderAdapter,
   type ProviderAdapter,
 } from "./providers/index.js";
+import { normalizeFileMtimeMs } from "./db/mtime.js";
 import { normalizeFilePath } from "./services/paths.js";
 import type { FileChangeRecord, NormalizedTurn, ProviderId } from "./types.js";
 
@@ -120,7 +121,7 @@ export async function runIncrementalScan(
       try {
         const st = await stat(filePath);
         fileSize = st.size;
-        mtimeMs = st.mtimeMs;
+        mtimeMs = normalizeFileMtimeMs(st.mtimeMs);
         if (mtimeMs > diskLatestMtimeMs) {
           diskLatestMtimeMs = mtimeMs;
         }
@@ -138,8 +139,17 @@ export async function runIncrementalScan(
         continue;
       }
 
+      if (db.isFilePathTombstoned(filePath)) {
+        skipped += 1;
+        continue;
+      }
+
       try {
         const result = await adapter.parseFile(filePath);
+        if (db.isSessionDeleted(result.session.sessionId)) {
+          skipped += 1;
+          continue;
+        }
         const cwd =
           result.session.cwd ??
           result.session.canonicalProjectPath ??

@@ -67,7 +67,10 @@ export async function runDoctor(db: SessionHubDatabase): Promise<DoctorReport> {
   ).c;
   const sourceMissing = (
     raw
-      .prepare("SELECT COUNT(*) AS c FROM sessions WHERE source_missing = 1")
+      .prepare(
+        `SELECT COUNT(*) AS c FROM sessions
+         WHERE source_missing = 1 AND parser_version != 'import'`,
+      )
       .get() as { c: number }
   ).c;
 

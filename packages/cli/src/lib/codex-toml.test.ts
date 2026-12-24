@@ -32,6 +32,23 @@ SESSION_HUB_DB_PATH = "/tmp/a"
     expect(first.text).not.toContain("/old.js");
   });
 
+  it("preserves top-level keys and comments before first section", () => {
+    const initial = `model = "gpt-5"
+approval_policy = "on-request"
+# global note
+
+[other]
+x = 1
+`;
+    const { text, changed } = mergeCodexConfigToml(initial, "/e.js");
+    expect(changed).toBe(true);
+    expect(text).toContain('model = "gpt-5"');
+    expect(text).toContain("approval_policy");
+    expect(text).toContain("# global note");
+    expect(text).toContain("[other]");
+    expect(text).toContain("[mcp_servers.session-hub]");
+  });
+
   it("preview block omits env when db path unset", () => {
     const block = sessionHubMcpTomlBlock("/e.js");
     expect(block).not.toContain(".env]");
