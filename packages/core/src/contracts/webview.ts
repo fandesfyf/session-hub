@@ -108,6 +108,7 @@ export const UiOpenSessionRequestSchema = BaseMessageSchema.extend({
 export const UiFileTimelineRequestSchema = BaseMessageSchema.extend({
   type: z.literal("timeline/open"),
   file: z.string().min(3),
+  limit: z.number().int().positive().max(5_000).optional(),
 });
 
 export const UiApplyChangeRequestSchema = BaseMessageSchema.extend({

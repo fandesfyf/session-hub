@@ -179,7 +179,7 @@ export const FileTimelineRequestSchema = z.object({
   file: z.string().min(3),
   tool: ProviderIdSchema.optional(),
   cwd: z.string().optional(),
-  limit: z.number().int().positive().max(50).default(10),
+  limit: z.number().int().positive().max(5_000).default(200),
 });
 
 export const FileTimelineResponseSchema = z.object({
