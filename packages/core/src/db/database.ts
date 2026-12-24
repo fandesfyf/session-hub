@@ -809,7 +809,13 @@ export class SessionHubDatabase {
     }));
   }
 
-  getUsageStats(): UsageStatsRow[] {
+  getUsageStats(from?: string): UsageStatsRow[] {
+    const clauses = ["hidden = 0"];
+    const bind: unknown[] = [];
+    if (from) {
+      clauses.push("last_modified >= ?");
+      bind.push(from);
+    }
     const rows = this.db
       .prepare(
         `SELECT provider,
@@ -819,10 +825,10 @@ export class SessionHubDatabase {
                 COALESCE(SUM(cache_read_tokens), 0) as cache_read_tokens,
                 COALESCE(SUM(cache_creation_tokens), 0) as cache_creation_tokens,
                 COALESCE(SUM(total_cost), 0) as total_cost
-         FROM sessions WHERE hidden = 0
+         FROM sessions WHERE ${clauses.join(" AND ")}
          GROUP BY provider`,
       )
-      .all() as UsageRow[];
+      .all(...bind) as UsageRow[];
     return rows.map((r) => ({
       provider: r.provider as ProviderId,
       sessionCount: r.session_count,
@@ -834,7 +840,13 @@ export class SessionHubDatabase {
     }));
   }
 
-  getModelUsageStats(): ModelUsageStatsRow[] {
+  getModelUsageStats(from?: string): ModelUsageStatsRow[] {
+    const clauses = ["hidden = 0"];
+    const bind: unknown[] = [];
+    if (from) {
+      clauses.push("last_modified >= ?");
+      bind.push(from);
+    }
     const rows = this.db
       .prepare(
         `SELECT
@@ -850,11 +862,11 @@ export class SessionHubDatabase {
           COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
           COALESCE(SUM(total_cost), 0) AS total_cost
         FROM sessions
-        WHERE hidden = 0
+        WHERE ${clauses.join(" AND ")}
         GROUP BY model
         ORDER BY input_tokens + output_tokens DESC`,
       )
-      .all() as Array<UsageRow & { model: string }>;
+      .all(...bind) as Array<UsageRow & { model: string }>;
     return rows.map((r) => ({
       model: r.model,
       sessionCount: r.session_count,

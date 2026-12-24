@@ -313,6 +313,34 @@ describe("SessionHubDatabase", () => {
     );
   });
 
+  it("filters usage stats by from timestamp", () => {
+    db.upsertSessionBundle(
+      makeSession({
+        sessionId: "codex:old",
+        lastModified: "2020-01-01T00:00:00.000Z",
+        inputTokens: 100,
+      }),
+      [{ turnIndex: 0, message: { seq: 0, role: "user", text: "old" } }],
+      [],
+    );
+    db.upsertSessionBundle(
+      makeSession({
+        sessionId: "codex:new",
+        lastModified: "2026-06-01T00:00:00.000Z",
+        inputTokens: 5,
+      }),
+      [{ turnIndex: 0, message: { seq: 0, role: "user", text: "new" } }],
+      [],
+    );
+    const all = db.getUsageStats();
+    const codexAll = all.find((r) => r.provider === "codex");
+    expect(codexAll?.inputTokens).toBe(105);
+
+    const recent = db.getUsageStats("2026-01-01T00:00:00.000Z");
+    const codexRecent = recent.find((r) => r.provider === "codex");
+    expect(codexRecent?.inputTokens).toBe(5);
+  });
+
   it("reports index freshness from session file mtimes", () => {
     const mtime = 1_700_000_123_000;
     db.upsertSessionBundle(

@@ -4,7 +4,7 @@ export function shellQuote(value: string): string {
   if (/^[A-Za-z0-9_./:@%+=,-]+$/.test(value)) {
     return value;
   }
-  return `'${value.replace(/'/g, `'\"'\"'`)}'`;
+  return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 export function buildCursorResumeCommand(rawId: string, cwd?: string): string {
