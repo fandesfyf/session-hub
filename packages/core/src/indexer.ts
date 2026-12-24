@@ -253,7 +253,10 @@ export async function runIncrementalScan(
       } catch (err) {
         errors += 1;
         const reason = err instanceof Error ? err.message : String(err);
-        db.recordSkip(filePath, mtimeMs, reason, adapter.parserVersion);
+        // Never permanently skip files due to transient SQLite lock/busy contention.
+        if (!/database (?:table )?is locked|SQLITE_BUSY/i.test(reason)) {
+          db.recordSkip(filePath, mtimeMs, reason, adapter.parserVersion);
+        }
       }
 
       options?.onProgress?.({
