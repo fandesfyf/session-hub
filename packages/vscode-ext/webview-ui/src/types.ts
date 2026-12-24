@@ -60,6 +60,7 @@ export interface SessionListFacets {
       models: Record<string, number>;
     }
   >;
+  byProject?: Array<{ key: string; path: string; count: number }>;
 }
 
 export interface SessionDetailPayload {

@@ -77,6 +77,12 @@ export function App() {
   const searchAppendRef = useRef(false);
   const activeSearchRequestIdRef = useRef<string | undefined>(undefined);
   const searchStartMsRef = useRef<number | undefined>(undefined);
+  const sidebarFilePreviewRequestIdRef = useRef<string | undefined>(undefined);
+  const [sidebarFilePreview, setSidebarFilePreview] = useState<{
+    file: string;
+    entries: FileTimelineEntry[];
+    loading: boolean;
+  } | null>(null);
   const listLimitRef = useRef(1000);
   const listNextOffsetRef = useRef(0);
   const refreshAllRef = useRef<() => void>(() => undefined);
@@ -164,6 +170,17 @@ export function App() {
         setSetupLoading(false);
         break;
       case "timeline/file":
+        if (
+          message.requestId &&
+          message.requestId === sidebarFilePreviewRequestIdRef.current
+        ) {
+          setSidebarFilePreview({
+            file: message.fileQuery,
+            entries: message.sessions,
+            loading: false,
+          });
+          break;
+        }
         setTimelineFile(message.fileQuery);
         setTimelineEntries(message.sessions);
         setTimelineLoading(false);
@@ -330,6 +347,35 @@ export function App() {
     [onSearch, bridge],
   );
 
+  const clearSidebarFilePreview = useCallback(() => {
+    sidebarFilePreviewRequestIdRef.current = undefined;
+    setSidebarFilePreview(null);
+  }, []);
+
+  const previewFileInSidebar = useCallback(
+    (file: string) => {
+      const requestId = nextRequestId();
+      sidebarFilePreviewRequestIdRef.current = requestId;
+      setSidebarFilePreview({ file, entries: [], loading: true });
+      bridge.send({ type: "timeline/open", requestId, file });
+    },
+    [bridge],
+  );
+
+  const runFileSearchFromSessions = useCallback(
+    (file: string) => {
+      clearSidebarFilePreview();
+      setSearchPageMode("file");
+      setView("search");
+      setTimelineFile(file);
+      setTimelineEntries([]);
+      setTimelineLoading(true);
+      const requestId = nextRequestId();
+      bridge.send({ type: "timeline/open", requestId, file });
+    },
+    [bridge, clearSidebarFilePreview],
+  );
+
   const loadAllSessions = useCallback(() => {
     listLimitRef.current = 10_000;
     listNextOffsetRef.current = 0;
@@ -385,6 +431,10 @@ export function App() {
             onBackFromHistory={() => setSessionsScreen("list")}
             onOpenPanel={(id) => openPanel(id)}
             onRunSearch={runSearchFromSessions}
+            onRunFileSearch={runFileSearchFromSessions}
+            onPreviewFile={previewFileInSidebar}
+            onClearFilePreview={clearSidebarFilePreview}
+            sidebarFilePreview={sidebarFilePreview}
             onLoadAll={loadAllSessions}
             onToast={setToast}
           />

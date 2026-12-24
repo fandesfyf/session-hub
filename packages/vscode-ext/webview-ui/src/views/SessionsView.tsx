@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
 import {
@@ -55,6 +55,10 @@ export function SessionsView({
   onBackFromHistory,
   onOpenPanel,
   onRunSearch,
+  onRunFileSearch,
+  onPreviewFile,
+  onClearFilePreview,
+  sidebarFilePreview,
   onLoadAll,
   onToast,
 }: {
@@ -80,6 +84,20 @@ export function SessionsView({
   onBackFromHistory: () => void;
   onOpenPanel: (id: SessionId) => void;
   onRunSearch: (query: string, mode: "quick" | "deep") => void;
+  onRunFileSearch: (file: string) => void;
+  onPreviewFile: (file: string) => void;
+  onClearFilePreview: () => void;
+  sidebarFilePreview: {
+    file: string;
+    entries: Array<{
+      session_id: SessionId;
+      title: string;
+      provider: SessionAnchor["provider"];
+      change_count: number;
+      last_modified: string;
+    }>;
+    loading: boolean;
+  } | null;
   onLoadAll: () => void;
   onToast: (msg: string) => void;
 }) {
@@ -91,6 +109,23 @@ export function SessionsView({
   const [visibleCount, setVisibleCount] = useState<Record<string, number>>({});
 
   const projects = useMemo(() => {
+    if (facets?.byProject && facets.byProject.length > 0) {
+      const rows = facets.byProject.map((p) => ({
+        name: p.key,
+        count: p.count,
+        path: p.path,
+      }));
+      rows.sort((a, b) => {
+        if (currentWorkspace) {
+          const aCur = isCurrentWorkspace(a.path, currentWorkspace);
+          const bCur = isCurrentWorkspace(b.path, currentWorkspace);
+          if (aCur && !bCur) return -1;
+          if (!aCur && bCur) return 1;
+        }
+        return a.name.localeCompare(b.name);
+      });
+      return rows;
+    }
     const keys = new Map<string, { count: number; path: string }>();
     for (const s of sessions) {
       const k = projectKey(s);
@@ -108,10 +143,48 @@ export function SessionsView({
       return a.name.localeCompare(b.name);
     });
     return rows;
-  }, [sessions, currentWorkspace]);
+  }, [sessions, currentWorkspace, facets?.byProject]);
+
+  const rawLocalQuery = localQuery.trim();
+  const isAtFileQuery = rawLocalQuery.startsWith("@");
+  const fileStem = isAtFileQuery ? rawLocalQuery.slice(1).trim() : "";
+
+  useEffect(() => {
+    if (!isAtFileQuery || fileStem.length < 3) {
+      onClearFilePreview();
+      return;
+    }
+    const t = window.setTimeout(() => onPreviewFile(fileStem), 120);
+    return () => window.clearTimeout(t);
+  }, [isAtFileQuery, fileStem, onPreviewFile, onClearFilePreview]);
 
   const filtered = useMemo(() => {
-    let list = sessions;
+    let list: SessionAnchor[] = sessions;
+    if (isAtFileQuery && fileStem.length >= 3) {
+      if (
+        sidebarFilePreview?.file === fileStem &&
+        !sidebarFilePreview.loading
+      ) {
+        const loadedById = new Map(sessions.map((s) => [s.session_id, s]));
+        list = sidebarFilePreview.entries.map((e) => {
+          const loaded = loadedById.get(e.session_id);
+          if (loaded) {
+            return loaded;
+          }
+          return {
+            session_id: e.session_id,
+            title: e.title,
+            provider: e.provider,
+            last_modified: e.last_modified,
+            preview: `改过此文件 · ${e.change_count} 次`,
+          };
+        });
+      } else if (sidebarFilePreview?.loading && sidebarFilePreview.file === fileStem) {
+        list = [];
+      } else {
+        list = [];
+      }
+    }
     if (sourceFilter.kind === "provider") {
       list = list.filter((s) => s.provider === sourceFilter.provider);
     } else if (sourceFilter.kind === "model") {
@@ -124,20 +197,29 @@ export function SessionsView({
     if (projectFilter) {
       list = list.filter((s) => projectKey(s) === projectFilter);
     }
-    const raw = localQuery.trim();
-    const q = (raw.startsWith("@") ? raw.slice(1).trim() : raw).toLowerCase();
-    if (q) {
-      list = list.filter(
-        (s) =>
-          s.title.toLowerCase().includes(q) ||
-          (s.preview?.toLowerCase().includes(q) ?? false) ||
-          (s.cwd?.toLowerCase().includes(q) ?? false) ||
-          s.provider.toLowerCase().includes(q) ||
-          (s.model?.toLowerCase().includes(q) ?? false),
-      );
+    if (!isAtFileQuery) {
+      const q = rawLocalQuery.toLowerCase();
+      if (q) {
+        list = list.filter(
+          (s) =>
+            s.title.toLowerCase().includes(q) ||
+            (s.preview?.toLowerCase().includes(q) ?? false) ||
+            (s.cwd?.toLowerCase().includes(q) ?? false) ||
+            s.provider.toLowerCase().includes(q) ||
+            (s.model?.toLowerCase().includes(q) ?? false),
+        );
+      }
     }
     return list;
-  }, [sessions, sourceFilter, projectFilter, localQuery]);
+  }, [
+    sessions,
+    sourceFilter,
+    projectFilter,
+    rawLocalQuery,
+    isAtFileQuery,
+    fileStem,
+    sidebarFilePreview,
+  ]);
 
   const groups = useMemo(
     () => sortProjectGroups(groupByProject(filtered), currentWorkspace),
@@ -224,6 +306,12 @@ export function SessionsView({
           e.preventDefault();
           const q = localQuery.trim();
           if (!q) return;
+          if (q.startsWith("@")) {
+            const file = q.slice(1).trim();
+            if (file.length < 3) return;
+            onRunFileSearch(file);
+            return;
+          }
           onRunSearch(q, searchMode);
         }}
       >
@@ -246,16 +334,22 @@ export function SessionsView({
           <IconSend size={13} />
         </button>
       </form>
-      {localQuery.trim() ? (
+      {isAtFileQuery && fileStem ? (
         <p className="muted search-enter-hint">
-          ↵ 按回车在全部消息正文中搜索 &quot;{localQuery.trim()}&quot;
+          {sidebarFilePreview?.loading && sidebarFilePreview.file === fileStem
+            ? `正在查找改过「${fileStem}」的会话…`
+            : `↵ 按回车在「按文件查会话」中查看「${fileStem}」`}
+        </p>
+      ) : rawLocalQuery ? (
+        <p className="muted search-enter-hint">
+          ↵ 按回车在全部消息正文中搜索 &quot;{rawLocalQuery}&quot;
         </p>
       ) : null}
 
       <div className="session-groups">
         {groups.length === 0 ? (
           <p className="muted empty-hint">
-            {sessions.length > 0
+            {sessions.length > 0 || (isAtFileQuery && fileStem.length >= 3)
               ? "无匹配会话，请调整筛选条件。"
               : "暂无会话。请确认 daemon 已连接并点击刷新。"}
           </p>

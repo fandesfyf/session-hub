@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
 import { ProviderGlyph } from "../components/icons.js";
@@ -63,6 +63,16 @@ export function SearchView({
   const [cwd, setCwd] = useState("");
   const [timeframe, setTimeframe] = useState("");
   const [file, setFile] = useState(timelineFileQuery || "");
+
+  useEffect(() => {
+    setPageMode(initialPageMode);
+  }, [initialPageMode]);
+
+  useEffect(() => {
+    if (timelineFileQuery) {
+      setFile(timelineFileQuery);
+    }
+  }, [timelineFileQuery]);
 
   const runSearch = (cursor?: string, append = false) => {
     const q = input.trim();
