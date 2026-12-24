@@ -22,29 +22,47 @@ export function IndexStatusBanner({
   const scanning = status.state === "scanning";
   const progress =
     status.total > 0 ? Math.min(100, Math.round((status.scanned / status.total) * 100)) : 0;
-  const label = scanning
-    ? `正在索引… ${status.scanned.toLocaleString()} / ${status.total.toLocaleString()}`
-    : `索引已暂停（负载较高）· ${status.scanned.toLocaleString()} / ${status.total.toLocaleString()}`;
+  const countText =
+    status.total > 0
+      ? `${status.scanned.toLocaleString()}/${status.total.toLocaleString()}`
+      : status.scanned.toLocaleString();
+  const title = scanning
+    ? `正在索引… ${countText}${status.total > 0 ? ` (${progress}%)` : ""}`
+    : `索引已暂停（负载较高）· ${countText}`;
+
+  const radius = 5.5;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - progress / 100);
 
   return (
     <div
       className={`index-status-banner ${scanning ? "scanning" : "paused"}`}
       role="status"
       aria-live="polite"
+      title={title}
     >
-      <div className="index-status-row">
-        {scanning ? <span className="index-status-spinner" aria-hidden /> : null}
-        <span className="index-status-text">{label}</span>
-        {!scanning ? (
-          <button type="button" className="index-status-dismiss" onClick={onDismiss} title="收起">
-            ×
-          </button>
-        ) : null}
-      </div>
-      {scanning && status.total > 0 ? (
-        <div className="index-status-track" aria-hidden>
-          <div className="index-status-fill" style={{ width: `${progress}%` }} />
-        </div>
+      <svg
+        className={`index-status-ring${scanning && status.total <= 0 ? " spin" : ""}`}
+        width="14"
+        height="14"
+        viewBox="0 0 14 14"
+        aria-hidden
+      >
+        <circle className="index-status-ring-track" cx="7" cy="7" r={radius} />
+        <circle
+          className="index-status-ring-fill"
+          cx="7"
+          cy="7"
+          r={radius}
+          strokeDasharray={circumference}
+          strokeDashoffset={status.total > 0 ? dashOffset : circumference * 0.72}
+        />
+      </svg>
+      <span className="index-status-text">{countText}</span>
+      {!scanning ? (
+        <button type="button" className="index-status-dismiss" onClick={onDismiss} title="收起">
+          ×
+        </button>
       ) : null}
     </div>
   );

@@ -161,62 +161,54 @@
 }
 
 .index-status-banner {
-  margin: 0 6px 4px;
-  padding: 5px 8px;
-  border-radius: var(--sh-radius);
+  position: fixed;
+  right: 8px;
+  bottom: 8px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
   border: 1px solid var(--sh-border);
-  background: color-mix(in srgb, var(--sh-accent) 6%, var(--sh-bg));
-  font-size: 11px;
-  min-width: 0;
-}
-
-.mode-sidebar .index-status-banner {
-  margin: 0 4px 4px;
-  padding: 4px 6px;
+  background: color-mix(in srgb, var(--sh-bg) 92%, var(--sh-accent) 8%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  font-size: 10.5px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  max-width: calc(100vw - 16px);
 }
 
 .index-status-banner.paused {
-  background: color-mix(in srgb, var(--sh-warn) 10%, var(--sh-bg));
-}
-
-.index-status-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+  background: color-mix(in srgb, var(--sh-bg) 88%, var(--sh-warn) 12%);
 }
 
 .index-status-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--sh-fg);
   white-space: nowrap;
 }
 
-.index-status-spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid color-mix(in srgb, var(--sh-muted) 40%, transparent);
-  border-top-color: var(--sh-accent);
-  border-radius: 50%;
+.index-status-ring {
   flex-shrink: 0;
-  animation: sh-spin 0.8s linear infinite;
+  transform: rotate(-90deg);
 }
 
-.index-status-track {
-  height: 3px;
-  margin-top: 4px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--sh-muted) 25%, transparent);
-  overflow: hidden;
+.index-status-ring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--sh-muted) 35%, transparent);
+  stroke-width: 1.8;
 }
 
-.index-status-fill {
-  height: 100%;
-  background: var(--sh-accent);
-  border-radius: 2px;
-  transition: width 0.3s ease;
+.index-status-ring-fill {
+  fill: none;
+  stroke: var(--sh-accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.3s ease;
+}
+
+.index-status-banner.paused .index-status-ring-fill {
+  stroke: var(--sh-warn);
 }
 
 .index-status-dismiss {
@@ -224,8 +216,8 @@
   background: transparent;
   color: var(--sh-muted);
   cursor: pointer;
-  padding: 0 4px;
-  font-size: 14px;
+  padding: 0 2px;
+  font-size: 12px;
   line-height: 1;
   flex-shrink: 0;
 }
