@@ -149,8 +149,10 @@ export async function startDaemon(
       return;
     }
 
+    const url = new URL(req.url ?? "/", `http://${host}`);
+    const reqStart = Date.now();
+    const method = req.method ?? "GET";
     try {
-      const url = new URL(req.url ?? "/", `http://${host}`);
       await route(
         options.db,
         req,
@@ -176,6 +178,11 @@ export async function startDaemon(
           message: e instanceof Error ? e.message : String(e),
         },
       });
+    } finally {
+      const ms = Date.now() - reqStart;
+      if (process.env.SESSION_HUB_DEBUG === "1" || ms > 500) {
+        process.stderr.write(`[daemon] ${method} ${url.pathname} ${ms}ms\n`);
+      }
     }
   });
 

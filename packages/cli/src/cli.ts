@@ -621,6 +621,7 @@ async function cmdServe(args: string[], json: boolean): Promise<number> {
   const port = takeOptionalNumber(args, "--port");
   const token = takeFlag(args, "--token");
   const watch = hasFlag(args, "--watch");
+  const parentPid = takeOptionalNumber(args, "--parent-pid");
   const db = openDb();
   const daemon = await startDaemon({
     db,
@@ -633,13 +634,40 @@ async function cmdServe(args: string[], json: boolean): Promise<number> {
     },
   });
 
+  let shuttingDown = false;
   const shutdown = async () => {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    if (parentWatch) {
+      clearInterval(parentWatch);
+      parentWatch = undefined;
+    }
     await daemon.close();
     db.close();
     process.exit(0);
   };
   process.on("SIGINT", () => void shutdown());
   process.on("SIGTERM", () => void shutdown());
+
+  let parentWatch: ReturnType<typeof setInterval> | undefined;
+  if (parentPid != null && parentPid > 0) {
+    parentWatch = setInterval(() => {
+      try {
+        process.kill(parentPid, 0);
+      } catch {
+        void shutdown();
+      }
+    }, 5_000);
+    parentWatch.unref?.();
+  }
+
+  if (process.stdin.isTTY === false) {
+    process.stdin.resume();
+    process.stdin.on("end", () => void shutdown());
+    process.stdin.on("close", () => void shutdown());
+  }
 
   if (json) {
     emit(
