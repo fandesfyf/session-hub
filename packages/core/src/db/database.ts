@@ -14,6 +14,7 @@ import type {
   SessionIdResolution,
 } from "../types.js";
 import { escapeFts5Match, likePatternContains } from "./fts.js";
+import { normalizeFileMtimeMs } from "./mtime.js";
 import { resolveDbPath } from "./paths.js";
 import { migrate } from "./schema.js";
 
@@ -160,6 +161,7 @@ export class SessionHubDatabase {
     fileSize: number,
     parserVersion: string,
   ): boolean {
+    mtimeMs = normalizeFileMtimeMs(mtimeMs);
     if (this.shouldSkipKnownBad(filePath, mtimeMs, parserVersion)) {
       return false;
     }
@@ -174,7 +176,7 @@ export class SessionHubDatabase {
       return true;
     }
     return (
-      row.file_mtime_ms !== mtimeMs ||
+      normalizeFileMtimeMs(row.file_mtime_ms) !== mtimeMs ||
       row.file_size !== fileSize ||
       row.parser_version !== parserVersion
     );
@@ -263,7 +265,7 @@ export class SessionHubDatabase {
           lastModified: session.lastModified,
           filePath: session.filePath,
           fileSize: session.fileSize,
-          fileMtimeMs: session.fileMtimeMs,
+          fileMtimeMs: normalizeFileMtimeMs(session.fileMtimeMs),
           parserVersion: session.parserVersion,
           gitBranches: session.gitBranches ? JSON.stringify(session.gitBranches) : null,
           modelsUsed: session.modelsUsed ? JSON.stringify(session.modelsUsed) : null,
@@ -336,7 +338,8 @@ export class SessionHubDatabase {
       );
       this.db.prepare(
         `UPDATE sessions SET source_missing = 1
-         WHERE file_path NOT IN (SELECT value FROM json_each(?))`,
+         WHERE file_path NOT IN (SELECT value FROM json_each(?))
+           AND parser_version != 'import'`,
       ).run(JSON.stringify(paths));
     });
     tx();
@@ -736,9 +739,10 @@ export class SessionHubDatabase {
 
   getIndexFreshness(diskLatestMtimeMs?: number): IndexFreshness {
     const diskFromMeta = this.getMeta("disk_latest_mtime_ms");
-    const disk =
+    const disk = normalizeFileMtimeMs(
       diskLatestMtimeMs ??
-      (diskFromMeta !== undefined ? Number.parseInt(diskFromMeta, 10) : 0);
+        (diskFromMeta !== undefined ? Number.parseInt(diskFromMeta, 10) : 0),
+    );
     const indexedMs = this.getIndexedLatestFileMtimeMs();
     const lastScanAt = this.getMeta("last_scan_at");
     return {
@@ -750,7 +754,7 @@ export class SessionHubDatabase {
   }
 
   setDiskLatestMtimeMs(ms: number): void {
-    this.setMeta("disk_latest_mtime_ms", String(ms));
+    this.setMeta("disk_latest_mtime_ms", String(normalizeFileMtimeMs(ms)));
   }
 
   exportMetadataSnapshot(): MetadataSnapshotV1 {
@@ -942,7 +946,7 @@ export class SessionHubDatabase {
     if (row?.ms === null || row?.ms === undefined) {
       return null;
     }
-    return row.ms;
+    return normalizeFileMtimeMs(row.ms);
   }
 
   private getSessionRowById(sessionId: SessionId): SessionRow | undefined {
@@ -992,7 +996,7 @@ export class SessionHubDatabase {
       filePath: row.file_path,
       sourceFilePath: row.source_file_path ?? undefined,
       fileSize: row.file_size,
-      fileMtimeMs: row.file_mtime_ms,
+      fileMtimeMs: normalizeFileMtimeMs(row.file_mtime_ms),
       parserVersion: row.parser_version,
       sourceMissing: row.source_missing === 1,
       gitBranches: parseJsonArray(row.git_branches),

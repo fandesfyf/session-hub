@@ -1,4 +1,5 @@
 export { defaultDataDir, resolveDataDir, resolveDbPath } from "./paths.js";
+export { normalizeFileMtimeMs } from "./mtime.js";
 export { SCHEMA_VERSION, migrate } from "./schema.js";
 export { escapeFts5Match, likePatternContains } from "./fts.js";
 export {
