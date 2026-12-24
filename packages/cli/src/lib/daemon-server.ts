@@ -18,7 +18,8 @@ import nodePath from "node:path";
 
 import {
   archiveSessionJsonl,
-  defaultDataDir,
+  resolveDataDir,
+  resolveSessionJsonlArchivePath,
   exportSessionMarkdown,
   forkSessionFromTurn,
   importSessionMarkdown,
@@ -390,8 +391,8 @@ async function route(
       }
       const record = archiveSessionJsonl(
         body.session_id,
-        session.filePath,
-        nodePath.join(defaultDataDir(), "archives"),
+        resolveSessionJsonlArchivePath(session),
+        nodePath.join(resolveDataDir(), "archives"),
       );
       db.recordArchive(record);
       sendJson(res, 200, {
@@ -409,7 +410,7 @@ async function route(
       out_dir?: string;
     };
     const files: string[] = [];
-    const outDir = body.out_dir ?? nodePath.join(defaultDataDir(), "exports");
+    const outDir = body.out_dir ?? nodePath.join(resolveDataDir(), "exports");
     fs.mkdirSync(outDir, { recursive: true });
     for (const id of body.session_ids) {
       const session = db.getSessionById(id);
@@ -452,7 +453,7 @@ async function route(
     const messages = db.getSessionMessages(body.session_id).map((m) => m.message);
     const forked = forkSessionFromTurn(session, messages, body.from_turn);
     const dest = nodePath.join(
-      defaultDataDir(),
+      resolveDataDir(),
       "forks",
       `${forked.session.sessionId.replace(":", "_")}.jsonl`,
     );

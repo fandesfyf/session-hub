@@ -5,7 +5,8 @@ import {
   archiveSessionJsonl,
   convertClaudeJsonlLinesToCodexLines,
   convertCodexJsonlLinesToClaudeLines,
-  defaultDataDir,
+  resolveDataDir,
+  resolveSessionJsonlArchivePath,
   exportSessionMarkdown,
   forkSessionFromTurn,
   importSessionMarkdown,
@@ -374,7 +375,7 @@ async function cmdMeta(args: string[], json: boolean): Promise<number> {
     payload.deleted = true;
   }
   if (hasFlag(args, "--export-backup")) {
-    const out = path.join(defaultDataDir(), "metadata.json");
+    const out = path.join(resolveDataDir(), "metadata.json");
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, `${JSON.stringify(db.exportMetadataSnapshot(), null, 2)}\n`);
     payload.metadata_export_path = out;
@@ -400,7 +401,7 @@ async function cmdExport(args: string[], json: boolean): Promise<number> {
   const markdown = exportSessionMarkdown(session, messages);
   const dest =
     outFile ??
-    path.join(defaultDataDir(), "exports", `${sessionId.replace(":", "_")}.md`);
+    path.join(resolveDataDir(), "exports", `${sessionId.replace(":", "_")}.md`);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, markdown, "utf8");
   emit({ files: [dest], session_id: sessionId }, json);
@@ -438,6 +439,10 @@ async function cmdImport(args: string[], json: boolean): Promise<number> {
     cwd: imported.cwd,
     lastModified: imported.lastModified ?? now,
     filePath: mdPath,
+    sourceFilePath:
+      imported.sourceFilePath && imported.sourceFilePath.toLowerCase().endsWith(".jsonl")
+        ? imported.sourceFilePath
+        : undefined,
     fileSize: Buffer.byteLength(raw),
     fileMtimeMs: Date.now(),
     parserVersion: "import",
@@ -495,8 +500,9 @@ async function cmdArchive(args: string[], json: boolean): Promise<number> {
   if (!session) {
     fail("session not found");
   }
-  const archivesDir = path.join(defaultDataDir(), "archives");
-  const record = archiveSessionJsonl(sessionId, session.filePath, archivesDir);
+  const archivesDir = path.join(resolveDataDir(), "archives");
+  const jsonlPath = resolveSessionJsonlArchivePath(session);
+  const record = archiveSessionJsonl(sessionId, jsonlPath, archivesDir);
   db.recordArchive(record);
   if (verify) {
     const v = verifyArchive(record);
@@ -531,7 +537,7 @@ async function cmdFork(args: string[], json: boolean): Promise<number> {
   const dest =
     outFile ??
     path.join(
-      defaultDataDir(),
+      resolveDataDir(),
       "forks",
       `${forked.session.sessionId.replace(":", "_")}.jsonl`,
     );
@@ -577,7 +583,7 @@ async function cmdConvert(args: string[], json: boolean): Promise<number> {
   const dest =
     outFile ??
     path.join(
-      defaultDataDir(),
+      resolveDataDir(),
       "converted",
       `${sessionId.replace(":", "_")}-to-${to}.jsonl`,
     );
