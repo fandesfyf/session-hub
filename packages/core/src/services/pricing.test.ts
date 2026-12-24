@@ -41,6 +41,22 @@ describe("pricing", () => {
     expect(cost.pricingVersion).toBe(PRICING_TABLE_VERSION);
   });
 
+  it("calculates estimated cost for Cursor composer-2.5 models", () => {
+    const cost = calculateCost("composer-2.5", {
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+    });
+    expect(cost.totalUsd).toBe(3);
+    expect(cost.inputUsd).toBe(0.5);
+    expect(cost.outputUsd).toBe(2.5);
+
+    const fastCost = calculateCost("composer-2.5-fast", {
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+    });
+    expect(fastCost.totalUsd).toBe(0.5);
+  });
+
   it("merges custom pricing file overrides", () => {
     const customPath = path.join(os.tmpdir(), `pricing-${Date.now()}.json`);
     tmpFiles.push(customPath);

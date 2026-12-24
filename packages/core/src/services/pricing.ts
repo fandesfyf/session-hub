@@ -88,6 +88,17 @@ const BUILTIN_MODELS: Record<string, ModelPricingRates> = {
     inputPerMillion: 0.3,
     outputPerMillion: 0.5,
   },
+  // Offline estimated rates for Cursor Composer models; override via ~/.local/share/session-hub/pricing.json.
+  "composer-2.5": {
+    inputPerMillion: 0.5,
+    outputPerMillion: 2.5,
+    cacheReadPerMillion: 0.2,
+  },
+  "composer-2": {
+    inputPerMillion: 0.5,
+    outputPerMillion: 2.5,
+    cacheReadPerMillion: 0.2,
+  },
 };
 
 export function getBuiltinPricingTable(): PricingTable {
