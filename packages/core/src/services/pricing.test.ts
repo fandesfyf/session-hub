@@ -41,6 +41,14 @@ describe("pricing", () => {
     expect(cost.pricingVersion).toBe(PRICING_TABLE_VERSION);
   });
 
+  it("calculates offline estimate for Cursor gemini-4-hydrogen", () => {
+    const cost = calculateCost("gemini-4-hydrogen", {
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+    });
+    expect(cost.totalUsd).toBe(1.25);
+  });
+
   it("calculates estimated cost for Cursor composer-2.5 models", () => {
     const cost = calculateCost("composer-2.5", {
       inputTokens: 1_000_000,

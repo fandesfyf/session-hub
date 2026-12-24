@@ -114,6 +114,22 @@ const BUILTIN_MODELS: Record<string, ModelPricingRates> = {
     outputPerMillion: 2.5,
     cacheReadPerMillion: 0.2,
   },
+  // Cursor Gemini-family slugs (offline estimate; override via pricing.json).
+  "gemini-4-hydrogen": {
+    inputPerMillion: 1.25,
+    outputPerMillion: 10,
+    cacheReadPerMillion: 0.31,
+  },
+  "gemini-helium": {
+    inputPerMillion: 1.25,
+    outputPerMillion: 10,
+    cacheReadPerMillion: 0.31,
+  },
+  "gemini-4-argon": {
+    inputPerMillion: 1.25,
+    outputPerMillion: 10,
+    cacheReadPerMillion: 0.31,
+  },
 };
 
 export function getBuiltinPricingTable(): PricingTable {
