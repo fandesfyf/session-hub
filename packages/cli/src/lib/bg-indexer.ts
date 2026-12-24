@@ -84,6 +84,7 @@ export class BackgroundIndexer {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private abortController: AbortController | undefined;
   private inFlight: Promise<void> | undefined;
+  private pendingWatchRescan = false;
   private stopped = false;
   private manualActive = false;
   private watchCleanup: (() => void) | undefined;
@@ -239,6 +240,10 @@ export class BackgroundIndexer {
       } finally {
         this.abortController = undefined;
         this.inFlight = undefined;
+        if (this.pendingWatchRescan && !this.stopped && !this.manualActive) {
+          this.pendingWatchRescan = false;
+          this.schedule(500);
+        }
       }
     })();
 
@@ -282,7 +287,11 @@ export class BackgroundIndexer {
   }
 
   private onWatchEvent(): void {
-    if (this.stopped || this.manualActive || this.inFlight) {
+    if (this.stopped || this.manualActive) {
+      return;
+    }
+    if (this.inFlight) {
+      this.pendingWatchRescan = true;
       return;
     }
     if (this.watchDebounceTimer) {
