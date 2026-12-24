@@ -202,42 +202,107 @@ export function navIconFor(view: AppView, props?: IconProps) {
   return <C {...props} />;
 }
 
-/** Minimal geometric marks per provider (clean-room). */
+const CLAUDE_RAYS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+
+/** Brand-inspired silhouettes (inline SVG, no CDN). */
 export function ProviderGlyph({ provider, size = 14 }: { provider: ProviderId; size?: number }) {
   const s = size;
   switch (provider) {
     case "cursor":
       return (
         <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
-          <polygon fill="var(--pv-cursor)" points="2,14 2,2 14,8" />
+          <path
+            fill="var(--pv-cursor)"
+            d="M8 1.25 14.25 4.75v6.5L8 14.75 1.75 11.25V4.75L8 1.25Z"
+          />
+          <path fill="color-mix(in srgb, var(--pv-cursor) 72%, #000)" d="M8 4.5 14.25 4.75v3L11 7 8 5.75 8 4.5Z" />
+          <path
+            fill="var(--sh-bg)"
+            fillOpacity="0.92"
+            d="M8 5.75 11 7v3.25L8 12.25 5 10.25V7L8 5.75Z"
+          />
+          <path fill="var(--pv-cursor)" d="M1.75 4.75 8 5.75V12.25L1.75 11.25V4.75Z" opacity="0.88" />
         </svg>
       );
     case "codex":
       return (
         <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
-          <rect x="2" y="2" width="12" height="12" rx="2" fill="var(--pv-codex)" />
-          <rect x="5" y="5" width="6" height="6" fill="var(--sh-bg)" opacity="0.35" />
+          <g fill="var(--pv-codex)" transform="translate(8 8)">
+            <path d="M0-4.2c2.3 0 3.8 1.35 3.8 3.1 0 1.1-.55 2-1.45 2.55.95.45 1.55 1.35 1.55 2.45 0 2.2-2.05 3.6-4.9 3.6-.85 0-1.55-.15-2.2-.4v-1.35c.6.3 1.3.45 2.05.45 1.65 0 2.65-.75 2.65-1.85 0-1.05-.85-1.65-2.35-1.65h-1.05V5.35h1c1.35 0 2.15-.6 2.15-1.55 0-.9-.8-1.5-2.05-1.5-.7 0-1.35.15-1.9.45V1.4c.7-.35 1.5-.55 2.35-.55Z" />
+            <path d="M0-4.2c2.3 0 3.8 1.35 3.8 3.1 0 1.1-.55 2-1.45 2.55.95.45 1.55 1.35 1.55 2.45 0 2.2-2.05 3.6-4.9 3.6-.85 0-1.55-.15-2.2-.4v-1.35c.6.3 1.3.45 2.05.45 1.65 0 2.65-.75 2.65-1.85 0-1.05-.85-1.65-2.35-1.65h-1.05V5.35h1c1.35 0 2.15-.6 2.15-1.55 0-.9-.8-1.5-2.05-1.5-.7 0-1.35.15-1.9.45V1.4c.7-.35 1.5-.55 2.35-.55Z" transform="rotate(60)" />
+            <path d="M0-4.2c2.3 0 3.8 1.35 3.8 3.1 0 1.1-.55 2-1.45 2.55.95.45 1.55 1.35 1.55 2.45 0 2.2-2.05 3.6-4.9 3.6-.85 0-1.55-.15-2.2-.4v-1.35c.6.3 1.3.45 2.05.45 1.65 0 2.65-.75 2.65-1.85 0-1.05-.85-1.65-2.35-1.65h-1.05V5.35h1c1.35 0 2.15-.6 2.15-1.55 0-.9-.8-1.5-2.05-1.5-.7 0-1.35.15-1.9.45V1.4c.7-.35 1.5-.55 2.35-.55Z" transform="rotate(120)" />
+            <path d="M0-4.2c2.3 0 3.8 1.35 3.8 3.1 0 1.1-.55 2-1.45 2.55.95.45 1.55 1.35 1.55 2.45 0 2.2-2.05 3.6-4.9 3.6-.85 0-1.55-.15-2.2-.4v-1.35c.6.3 1.3.45 2.05.45 1.65 0 2.65-.75 2.65-1.85 0-1.05-.85-1.65-2.35-1.65h-1.05V5.35h1c1.35 0 2.15-.6 2.15-1.55 0-.9-.8-1.5-2.05-1.5-.7 0-1.35.15-1.9.45V1.4c.7-.35 1.5-.55 2.35-.55Z" transform="rotate(180)" />
+            <path d="M0-4.2c2.3 0 3.8 1.35 3.8 3.1 0 1.1-.55 2-1.45 2.55.95.45 1.55 1.35 1.55 2.45 0 2.2-2.05 3.6-4.9 3.6-.85 0-1.55-.15-2.2-.4v-1.35c.6.3 1.3.45 2.05.45 1.65 0 2.65-.75 2.65-1.85 0-1.05-.85-1.65-2.35-1.65h-1.05V5.35h1c1.35 0 2.15-.6 2.15-1.55 0-.9-.8-1.5-2.05-1.5-.7 0-1.35.15-1.9.45V1.4c.7-.35 1.5-.55 2.35-.55Z" transform="rotate(240)" />
+            <path d="M0-4.2c2.3 0 3.8 1.35 3.8 3.1 0 1.1-.55 2-1.45 2.55.95.45 1.55 1.35 1.55 2.45 0 2.2-2.05 3.6-4.9 3.6-.85 0-1.55-.15-2.2-.4v-1.35c.6.3 1.3.45 2.05.45 1.65 0 2.65-.75 2.65-1.85 0-1.05-.85-1.65-2.35-1.65h-1.05V5.35h1c1.35 0 2.15-.6 2.15-1.55 0-.9-.8-1.5-2.05-1.5-.7 0-1.35.15-1.9.45V1.4c.7-.35 1.5-.55 2.35-.55Z" transform="rotate(300)" />
+          </g>
         </svg>
       );
     case "claude":
       return (
         <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
-          <circle cx="8" cy="8" r="6" fill="var(--pv-claude)" />
-          <circle cx="8" cy="8" r="2.5" fill="var(--sh-bg)" />
+          <g stroke="var(--pv-claude)" strokeWidth="1.55" strokeLinecap="round">
+            {CLAUDE_RAYS.map((deg) => (
+              <line
+                key={deg}
+                x1="8"
+                y1="8"
+                x2="8"
+                y2="2.35"
+                transform={`rotate(${deg} 8 8)`}
+              />
+            ))}
+          </g>
         </svg>
       );
     case "antigravity":
       return (
         <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
-          <path fill="var(--pv-antigravity)" d="M8 1 15 15H1Z" />
+          <path
+            fill="none"
+            stroke="var(--pv-antigravity)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M3 12.5c3-4.5 7-4.5 10 0"
+          />
+          <path
+            fill="var(--pv-antigravity)"
+            d="M8 2.75 11.25 7.25H4.75L8 2.75Z"
+          />
+          <circle cx="8" cy="11" r="1.35" fill="var(--pv-antigravity)" />
+          <path
+            fill="none"
+            stroke="var(--pv-antigravity)"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+            d="M5.5 9.25 8 7.5 10.5 9.25"
+          />
         </svg>
       );
     case "grok":
       return (
         <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
+          <circle
+            cx="8"
+            cy="8"
+            r="5.75"
+            fill="none"
+            stroke="var(--pv-grok)"
+            strokeWidth="1.45"
+          />
           <path
-            fill="var(--pv-grok)"
-            d="M3 3h4v4H3V3Zm6 0h4v4H9V3ZM3 9h4v4H3V9Zm6 2h4v2H9v-2Z"
+            fill="none"
+            stroke="var(--pv-grok)"
+            strokeWidth="1.65"
+            strokeLinecap="round"
+            d="M4.25 4.25 11.75 11.75"
+          />
+          <path
+            fill="none"
+            stroke="var(--pv-grok)"
+            strokeWidth="1.65"
+            strokeLinecap="round"
+            d="M11.75 4.25 4.25 11.75"
           />
         </svg>
       );
