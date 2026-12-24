@@ -1,4 +1,4 @@
-export { defaultDataDir, resolveDbPath } from "./paths.js";
+export { defaultDataDir, resolveDataDir, resolveDbPath } from "./paths.js";
 export { SCHEMA_VERSION, migrate } from "./schema.js";
 export { escapeFts5Match, likePatternContains } from "./fts.js";
 export {

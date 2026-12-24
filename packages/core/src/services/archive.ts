@@ -25,11 +25,24 @@ export interface ArchiveVerifyResult {
   reason?: string;
 }
 
+export function resolveSessionJsonlArchivePath(session: NormalizedSession): string {
+  const candidate = session.sourceFilePath ?? session.filePath;
+  if (!candidate.toLowerCase().endsWith(".jsonl")) {
+    throw new Error(
+      `Session has no JSONL source to archive (indexed path: ${session.filePath})`,
+    );
+  }
+  return candidate;
+}
+
 export function archiveSessionJsonl(
   sessionId: SessionId,
   sourceFilePath: string,
   archivesDir: string,
 ): ArchiveRecord {
+  if (!sourceFilePath.toLowerCase().endsWith(".jsonl")) {
+    throw new Error(`Archive source must be JSONL, got: ${sourceFilePath}`);
+  }
   if (!fs.existsSync(sourceFilePath)) {
     throw new Error(`Source JSONL not found: ${sourceFilePath}`);
   }
@@ -108,6 +121,10 @@ function frontmatter(session: NormalizedSession): string {
   if (session.cwd) {
     lines.push(`cwd: ${escapeYaml(session.cwd)}`);
   }
+  const jsonlSource = session.sourceFilePath ?? session.filePath;
+  if (jsonlSource.toLowerCase().endsWith(".jsonl")) {
+    lines.push(`source_file_path: ${escapeYaml(jsonlSource)}`);
+  }
   if (session.startTime) {
     lines.push(`start_time: ${session.startTime}`);
   }
@@ -177,6 +194,7 @@ export interface ImportedSessionMarkdown {
   title?: string;
   cwd?: string;
   lastModified?: string;
+  sourceFilePath?: string;
   body: string;
   messages: Array<{ role: string; text: string }>;
 }
@@ -249,6 +267,7 @@ export function importSessionMarkdown(markdown: string): ImportedSessionMarkdown
     title,
     cwd: meta.cwd,
     lastModified: meta.last_modified,
+    sourceFilePath: meta.source_file_path,
     body: body.trim(),
     messages: parseMarkdownMessages(body),
   };

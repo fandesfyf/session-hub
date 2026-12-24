@@ -6,6 +6,11 @@ export function defaultDataDir(): string {
   return path.join(os.homedir(), ".local", "share", "session-hub");
 }
 
+/** Honor SESSION_HUB_DATA_DIR for all hub-local data (DB, archives, forks, exports). */
+export function resolveDataDir(): string {
+  return process.env.SESSION_HUB_DATA_DIR ?? defaultDataDir();
+}
+
 /**
  * Resolve DB file path: explicit arg > SESSION_HUB_DB_PATH > SESSION_HUB_DATA_DIR/index.db.
  */
