@@ -556,8 +556,28 @@ select {
 /* Dashboard */
 .dashboard-toolbar {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
   margin-bottom: 16px;
+}
+
+.dashboard-toolbar .segmented {
+  display: inline-flex;
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.dashboard-toolbar .seg,
+.dashboard-toolbar .btn {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.dashboard-token-hint {
+  font-size: 0.85em;
+  margin: 0 0 12px;
+  line-height: 1.35;
 }
 
 .stat-cards {

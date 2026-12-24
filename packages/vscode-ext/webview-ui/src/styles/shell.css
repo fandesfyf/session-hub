@@ -1475,6 +1475,16 @@
   box-sizing: border-box;
 }
 
+.mode-sidebar .dashboard-toolbar .seg {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.mode-sidebar .dashboard-toolbar .btn {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
 .mode-sidebar .agents-subtabs .seg {
   flex: 1 1 0;
   min-width: 0;

@@ -89,6 +89,10 @@ export function DashboardView({
   const maxProv =
     byProvider.reduce((m, x) => Math.max(m, x.tokens), 0) || 1;
 
+  const cursorInMix = Boolean(data?.by_provider?.cursor?.session_count);
+  const tokenNote =
+    "Cursor 等来源的 token 来自本机 composerData 上下文占用估算快照，拆成输入/输出仅为展示，不是官方账单累计值。";
+
   return (
     <div className="dashboard-view view-page">
       <div className="dashboard-toolbar">
@@ -132,7 +136,11 @@ export function DashboardView({
         <>
           <div className="stat-cards kpi-grid">
             <StatCard label="会话数" value={String(totals?.session_count ?? "—")} />
-            <StatCard label="总 Token" value={formatTokens(totals?.total_tokens)} />
+            <StatCard
+              label="总 Token"
+              value={formatTokens(totals?.total_tokens)}
+              hint={cursorInMix ? tokenNote : undefined}
+            />
             <StatCard label="估算费用" value={formatUsd(totals?.estimated_cost_usd)} />
             <StatCard
               label="缓存命中"
@@ -145,6 +153,12 @@ export function DashboardView({
             <ActivityTrendChart data={data} />
           </section>
 
+          {cursorInMix ? (
+            <p className="muted dashboard-token-hint" title={tokenNote}>
+              {tokenNote}
+            </p>
+          ) : null}
+
           {byProvider.length > 0 ? (
             <section className="chart-section">
               <h2>按 Provider</h2>
@@ -155,9 +169,14 @@ export function DashboardView({
                     row.tokens === 0 && noLocalTokens.has(row.provider)
                       ? `无 token 记录 · ${row.session_count.toLocaleString()} 会话`
                       : formatTokens(row.tokens);
+                  const rowTitle =
+                    row.provider === "cursor" ? tokenNote : undefined;
                   return (
                     <div key={row.provider} className="bar-row">
-                      <span className="bar-label provider-label">
+                      <span
+                        className="bar-label provider-label"
+                        title={rowTitle}
+                      >
                         <ProviderGlyph provider={row.provider} size={12} />
                         {row.provider}
                       </span>
@@ -245,9 +264,17 @@ export function DashboardView({
   );
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
+function StatCard({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string | undefined;
+}) {
   return (
-    <div className="stat-card">
+    <div className="stat-card" title={hint}>
       <div className="stat-label">{label}</div>
       <div className="stat-value">{value}</div>
     </div>
