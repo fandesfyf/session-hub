@@ -5,6 +5,10 @@ import type {
 } from "@session-hub/core";
 
 export function toWireAnchor(a: SessionAnchor): SearchSessionsOutput["sessions"][number] {
+  const messageCount =
+    a.userMessages !== undefined || a.aiMessages !== undefined
+      ? (a.userMessages ?? 0) + (a.aiMessages ?? 0)
+      : a.turnCount;
   return {
     session_id: a.sessionId,
     provider: a.provider,
@@ -14,6 +18,9 @@ export function toWireAnchor(a: SessionAnchor): SearchSessionsOutput["sessions"]
     preview: a.preview,
     turn_count: a.turnCount,
     model: a.model,
+    message_count: messageCount,
+    files_changed: a.filesChanged,
+    file_size: a.fileSize,
   };
 }
 

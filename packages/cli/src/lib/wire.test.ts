@@ -2,7 +2,25 @@ import { describe, expect, it } from "vitest";
 
 import { IndexFreshnessSchema, SessionHubDatabase } from "@session-hub/core";
 
-import { toWireFreshness } from "./wire.js";
+import { toWireAnchor, toWireFreshness } from "./wire.js";
+
+describe("toWireAnchor", () => {
+  it("includes message_count and index stats", () => {
+    const wire = toWireAnchor({
+      sessionId: "codex:abc",
+      provider: "codex",
+      title: "t",
+      lastModified: "2026-01-01T00:00:00Z",
+      userMessages: 2,
+      aiMessages: 3,
+      filesChanged: 4,
+      fileSize: 99,
+    });
+    expect(wire.message_count).toBe(5);
+    expect(wire.files_changed).toBe(4);
+    expect(wire.file_size).toBe(99);
+  });
+});
 
 describe("toWireFreshness", () => {
   it("produces integers for fractional indexed file mtimes", () => {
