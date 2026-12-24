@@ -40,6 +40,7 @@ import { buildUsageDashboardPayload } from "./dashboard-payload.js";
 export type SessionListFacetsPayload = {
   totalSessions: number;
   byProvider: Record<string, { count: number; models: Record<string, number> }>;
+  byProject?: Array<{ key: string; path: string; count: number }>;
 };
 
 export type SessionsListHostMessage = {
@@ -416,6 +417,11 @@ export class SessionHubMessageHost {
         daemonFacets = {
           totalSessions: res.facets.total_sessions,
           byProvider,
+          byProject: res.facets.by_project?.map((p) => ({
+            key: p.key,
+            path: p.path,
+            count: p.count,
+          })),
         };
       }
     }
