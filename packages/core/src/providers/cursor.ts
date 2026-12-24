@@ -20,6 +20,7 @@ import {
 import { calculateCost } from "../services/pricing.js";
 import {
   lookupCursorChatStoreModel,
+  lookupCursorChatStoreCreatedAt,
   lookupCursorComposerCreatedAt,
   lookupCursorComposerModel,
   lookupCursorComposerTokenUsage,
@@ -32,7 +33,19 @@ import {
   titleFromUserText,
 } from "./utils.js";
 
-export const CURSOR_PARSER_VERSION = "1.3.0";
+export const CURSOR_PARSER_VERSION = "1.3.1";
+
+/** Strip Cursor agent XML wrappers from user bubble text. */
+export function stripCursorUserMessageDecorations(text: string): string {
+  let t = text;
+  t = t.replace(/<\s*timestamp\b[^>]*>[\s\S]*?<\s*\/\s*timestamp\s*>/gi, "");
+  t = t.replace(/<\s*\/?\s*user_query\s*>/gi, "");
+  t = t.replace(
+    /<\s*environment_context\b[^>]*>[\s\S]*?<\s*\/\s*environment_context\s*>/gi,
+    "",
+  );
+  return t.replace(/\n{3,}/g, "\n\n").trim();
+}
 
 const CURSOR_AGENT_TRANSCRIPTS = "agent-transcripts";
 
@@ -233,12 +246,15 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
 
     const toolCalls: ToolCallRecord[] = [];
     const thinkingParts: string[] = [];
-    const text = extractTextFromContent(
+    let text = extractTextFromContent(
       line.message?.content,
       toolCalls,
       thinkingParts,
       modelsUsed,
     );
+    if (role === "user") {
+      text = stripCursorUserMessageDecorations(text);
+    }
     const model = line.message?.model;
     if (model) {
       modelsUsed.add(model);
@@ -297,7 +313,8 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
     inputTokens,
     outputTokens,
   });
-  const startTime = lookupCursorComposerCreatedAt(rawId);
+  const startTime =
+    lookupCursorComposerCreatedAt(rawId) ?? lookupCursorChatStoreCreatedAt(rawId);
 
   if (!title) {
     title = `Cursor ${rawId.slice(0, 8)}`;

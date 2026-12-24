@@ -20,27 +20,56 @@ import {
 } from "./base.js";
 import { calculateCost } from "../services/pricing.js";
 import {
+  quotaResetsAtFromRateLimits,
+  quotaUsedPctFromRateLimits,
+} from "../services/quota-from-raw.js";
+import {
   fileChangesFromToolCalls,
   mergeAssistantText,
   titleFromUserText,
 } from "./utils.js";
 import { buildCodexResumeCommand } from "./resume-commands.js";
 
-export const CODEX_PARSER_VERSION = "1.0.1";
+export const CODEX_PARSER_VERSION = "1.0.2";
+
+/** Remove injected XML blocks before title / bubble display. */
+export function stripCodexUserMessageDecorations(text: string): string {
+  let t = text;
+  t = t.replace(
+    /<\s*environment_context\b[^>]*>[\s\S]*?<\s*\/\s*environment_context\s*>/gi,
+    "",
+  );
+  t = t.replace(
+    /<\s*environment_details\b[^>]*>[\s\S]*?<\s*\/\s*environment_details\s*>/gi,
+    "",
+  );
+  return t.replace(/\n{3,}/g, "\n\n").trim();
+}
 
 /** Skip injected AGENTS.md / env context when picking the session title from user messages. */
 export function isCodexSyntheticUserMessage(text: string): boolean {
-  const t = text.trim();
+  const t = stripCodexUserMessageDecorations(text).trim();
+  if (!t) {
+    return true;
+  }
   if (/^#\s*AGENTS\.md\s+instructions\b/i.test(t)) {
     return true;
   }
-  if (/<\s*environment_details\b/i.test(t)) {
+  if (/<\s*environment_(?:context|details)\b/i.test(t)) {
+    return true;
+  }
+  const flat = t.replace(/\s+/g, " ");
+  if (
+    /^\/[\w./~-]+(?:\s+\S+){0,4}\s+\d{4}-\d{2}-\d{2}/.test(flat) &&
+    !flat.includes("?") &&
+    flat.length < 600
+  ) {
     return true;
   }
   if (
-    /^\/[\w./~-]+\s+\S+\s+\d{4}-\d{2}-\d{2}/.test(t) &&
+    /^(?:Current working directory|Working directory|Shell|Platform):/im.test(t) &&
     !t.includes("?") &&
-    t.length < 400
+    t.length < 800
   ) {
     return true;
   }
@@ -406,15 +435,24 @@ async function parseCodexFile(filePath: string): Promise<ProviderParseResult> {
             break;
           }
           if (role === "user") {
+            const displayText = stripCodexUserMessageDecorations(text);
+            if (!displayText || isCodexSyntheticUserMessage(displayText)) {
+              break;
+            }
             finalizeDraft();
-            if (!title && text && !isCodexSyntheticUserMessage(text)) {
-              title = titleFromUserText(text);
+            if (!title) {
+              title = titleFromUserText(displayText);
             }
             userCount += 1;
             draft = {
               toolCalls: [],
               timestamp: ts,
-              user: { seq: seq++, role: "user", text, timestamp: ts },
+              user: {
+                seq: seq++,
+                role: "user",
+                text: displayText,
+                timestamp: ts,
+              },
             };
           } else if (role === "assistant") {
             if (!draft) {
@@ -473,9 +511,16 @@ async function parseCodexFile(filePath: string): Promise<ProviderParseResult> {
 
   let quotaSnapshot: QuotaSnapshot | undefined;
   if (rateLimitsJson && latestRateLimitsAt) {
+    const usedPct = quotaUsedPctFromRateLimits(latestRateLimits);
+    const resetsAt = quotaResetsAtFromRateLimits(
+      latestRateLimits,
+      latestRateLimitsAt,
+    );
     quotaSnapshot = {
       provider: "codex" as ProviderId,
       recordedAt: latestRateLimitsAt,
+      ...(usedPct !== undefined ? { usedPct } : {}),
+      ...(resetsAt ? { resetsAt } : {}),
       rawJson: rateLimitsJson,
     };
   }
