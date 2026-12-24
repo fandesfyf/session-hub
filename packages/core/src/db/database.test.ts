@@ -359,6 +359,9 @@ describe("SessionHubDatabase", () => {
       [],
     );
     db.setDiskLatestMtimeMs(mtime);
+    const status = db.getIndexStatusCounts(0);
+    expect(status.sessionCount).toBeGreaterThanOrEqual(0);
+
     const fresh = db.getIndexFreshness();
     expect(fresh.possiblyStale).toBe(false);
     expect(fresh.indexedLatestTurnTimeMs).toBe(mtime);

@@ -45,6 +45,7 @@ export function migrate(db: Database.Database): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_sessions_last_modified ON sessions(last_modified DESC);
+    CREATE INDEX IF NOT EXISTS idx_sessions_file_mtime_ms ON sessions(file_mtime_ms DESC);
     CREATE INDEX IF NOT EXISTS idx_sessions_provider ON sessions(provider);
     CREATE INDEX IF NOT EXISTS idx_sessions_raw_id ON sessions(provider, raw_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_title ON sessions(title);

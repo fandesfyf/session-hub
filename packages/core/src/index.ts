@@ -7,6 +7,7 @@ export * from "./contracts/webview.js";
 export * from "./db/index.js";
 export * from "./providers/index.js";
 export * from "./services/index.js";
+export * from "./daemon-endpoint.js";
 export {
   getDefaultProviders,
   runIncrementalScan,

@@ -104,10 +104,18 @@ export interface SessionHubDatabaseOptions {
   memory?: boolean | undefined;
 }
 
+export interface IndexStatusCounts {
+  sessionCount: number;
+  messageCount: number;
+  skippedFileCount: number;
+  parserVersion: string;
+}
+
 export class SessionHubDatabase {
   private readonly db: Database.Database;
   private inFlightRefresh: Promise<void> | null = null;
   private lastRefreshCompletedAt = 0;
+  private indexStatusCache: { at: number; data: IndexStatusCounts } | undefined;
 
   constructor(options: SessionHubDatabaseOptions = {}) {
     const path = options.memory ? ":memory:" : resolveDbPath(options.dbPath);
@@ -340,6 +348,7 @@ export class SessionHubDatabase {
       }
     });
     tx();
+    this.bumpIndexStatusCountsCache();
   }
 
   markMissingSources(existingFilePaths: Iterable<string>): void {
@@ -670,7 +679,11 @@ export class SessionHubDatabase {
       const info = this.db.prepare("DELETE FROM sessions WHERE session_id = ?").run(sessionId);
       return info.changes > 0;
     });
-    return tx();
+    const deleted = tx();
+    if (deleted) {
+      this.bumpIndexStatusCountsCache();
+    }
+    return deleted;
   }
 
   recordArchive(record: ArchiveRecord): void {
@@ -876,6 +889,43 @@ export class SessionHubDatabase {
       cacheCreationTokens: r.cache_creation_tokens,
       totalCost: r.total_cost,
     }));
+  }
+
+  /**
+   * Fast counts for daemon `GET /index/status` (no FTS scans).
+   * ponytail: 3s TTL smooths status-bar polling under concurrent writers.
+   */
+  getIndexStatusCounts(ttlMs = 3_000): IndexStatusCounts {
+    const now = Date.now();
+    if (this.indexStatusCache && now - this.indexStatusCache.at < ttlMs) {
+      return this.indexStatusCache.data;
+    }
+    const row = this.db
+      .prepare(
+        `SELECT
+          (SELECT COUNT(*) FROM sessions) AS session_count,
+          (SELECT COUNT(*) FROM messages) AS message_count,
+          (SELECT COUNT(*) FROM index_skips) AS skipped_file_count,
+          (SELECT parser_version FROM sessions ORDER BY last_modified DESC LIMIT 1) AS parser_version`,
+      )
+      .get() as {
+      session_count: number;
+      message_count: number;
+      skipped_file_count: number;
+      parser_version: string | null;
+    };
+    const data: IndexStatusCounts = {
+      sessionCount: row.session_count,
+      messageCount: row.message_count,
+      skippedFileCount: row.skipped_file_count,
+      parserVersion: row.parser_version ?? "unknown",
+    };
+    this.indexStatusCache = { at: now, data };
+    return data;
+  }
+
+  bumpIndexStatusCountsCache(): void {
+    this.indexStatusCache = undefined;
   }
 
   getIndexFreshness(diskLatestMtimeMs?: number): IndexFreshness {
