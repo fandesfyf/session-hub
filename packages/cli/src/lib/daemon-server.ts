@@ -8,6 +8,7 @@ import {
   ListSessionsQuerySchema,
   SCHEMA_VERSION,
   SearchSessionsRequestSchema,
+  UsageQuerySchema,
   runIncrementalScan,
   resolveDbPath,
   type ProviderId,
@@ -27,7 +28,7 @@ import {
   importSessionMarkdown,
 } from "@session-hub/core";
 
-import { refreshIndex } from "./db.js";
+import { BackgroundIndexer } from "./bg-indexer.js";
 import {
   buildContext,
   getFileTimeline,
@@ -134,6 +135,9 @@ export async function startDaemon(
   const startedAt = Date.now();
   const version = options.version ?? "0.0.0";
   let watcherEnabled = false;
+  const bgIndexer = new BackgroundIndexer(options.db, {
+    enabled: Boolean(options.watch),
+  });
 
   const server = http.createServer(async (req, res) => {
     const auth = req.headers.authorization;
@@ -145,7 +149,16 @@ export async function startDaemon(
 
     try {
       const url = new URL(req.url ?? "/", `http://${host}`);
-      await route(options.db, req, res, url, startedAt, version, watcherEnabled);
+      await route(
+        options.db,
+        req,
+        res,
+        url,
+        startedAt,
+        version,
+        watcherEnabled,
+        bgIndexer,
+      );
     } catch (e) {
       if (e instanceof HttpReplyError) {
         sendJson(res, e.status, {
@@ -177,15 +190,17 @@ export async function startDaemon(
 
   if (options.watch) {
     watcherEnabled = true;
-    // ponytail: filesystem watcher omitted in v1; POST /reindex on demand for vscode-ext
+    bgIndexer.start();
   }
 
   options.onReady?.({ host, port, token, pid: process.pid });
 
-  const close = (): Promise<void> =>
-    new Promise((resolve, reject) => {
+  const close = async (): Promise<void> => {
+    await bgIndexer.stop();
+    await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
+  };
 
   return { server, token, port, close };
 }
@@ -198,6 +213,7 @@ async function route(
   startedAt: number,
   version: string,
   watcherEnabled: boolean,
+  bgIndexer: BackgroundIndexer,
 ): Promise<void> {
   const method = req.method ?? "GET";
   const path = url.pathname;
@@ -242,6 +258,7 @@ async function route(
         skipped_file_count: skipped,
         index_freshness: toWireFreshness(db.getIndexFreshness()),
         watcher_enabled: watcherEnabled,
+        bg_indexer: bgIndexer.getStatus(),
       },
     });
     return;
@@ -262,6 +279,7 @@ async function route(
       cwd: url.searchParams.get("cwd") ?? undefined,
       tool: url.searchParams.get("tool") ?? undefined,
       limit: url.searchParams.get("limit") ?? undefined,
+      offset: url.searchParams.get("offset") ?? undefined,
       include_hidden: url.searchParams.get("include_hidden") ?? undefined,
     });
     if (!parsed.success) {
@@ -271,6 +289,7 @@ async function route(
       cwd: parsed.data.cwd,
       tool: parsed.data.tool,
       limit: parsed.data.limit,
+      offset: parsed.data.offset,
       includeHidden: parsed.data.include_hidden,
     });
     sendJson(res, 200, { ok: true, data });
@@ -283,7 +302,6 @@ async function route(
     if (!parsed.success) {
       badRequest(parsed.error.message);
     }
-    await refreshIndex(db);
     const data = searchSessions(db, {
       query: parsed.data.query,
       mode: parsed.data.mode,
@@ -364,7 +382,6 @@ async function route(
       cwd?: string;
       limit?: number;
     };
-    await refreshIndex(db);
     const data = await grepSessions(db, {
       pattern: body.pattern,
       tool: body.tool as never,
@@ -376,7 +393,16 @@ async function route(
   }
 
   if (method === "GET" && path === DAEMON_ROUTES.usage.path) {
-    const groupBy = url.searchParams.get("group_by") ?? "day";
+    const parsedUsage = UsageQuerySchema.safeParse({
+      from: url.searchParams.get("from") ?? undefined,
+      to: url.searchParams.get("to") ?? undefined,
+      cwd: url.searchParams.get("cwd") ?? undefined,
+      group_by: url.searchParams.get("group_by") ?? undefined,
+    });
+    if (!parsedUsage.success) {
+      badRequest(parsedUsage.error.message);
+    }
+    const { from, to, cwd, group_by: groupBy } = parsedUsage.data;
     const providerBuckets = db.getUsageStats().map((r) => ({
       key: r.provider,
       input_tokens: r.inputTokens,
@@ -395,11 +421,27 @@ async function route(
       estimated_cost_usd: r.totalCost,
       session_count: r.sessionCount,
     }));
-  const data = {
-      buckets:
-        groupBy === "model" ? modelBuckets : providerBuckets,
+    const dailyBuckets = db.getDailyActivityBuckets({ from, to, cwd }).map((r) => ({
+      key: r.day,
+      input_tokens: r.input_tokens,
+      output_tokens: r.output_tokens,
+      cache_read_tokens: r.cache_read_tokens,
+      cache_creation_tokens: r.cache_creation_tokens,
+      estimated_cost_usd: r.estimated_cost_usd,
+      session_count: r.session_count,
+    }));
+    type UsageBucketWire = (typeof providerBuckets)[number];
+    let buckets: UsageBucketWire[] = providerBuckets;
+    if (groupBy === "model") {
+      buckets = modelBuckets as UsageBucketWire[];
+    } else if (groupBy === "day") {
+      buckets = dailyBuckets as UsageBucketWire[];
+    }
+    const data = {
+      buckets,
       provider_buckets: providerBuckets,
       model_buckets: modelBuckets,
+      daily_buckets: dailyBuckets,
     };
     sendJson(res, 200, { ok: true, data });
     return;
@@ -569,15 +611,20 @@ async function route(
 
   if (method === "POST" && path === DAEMON_ROUTES.reindex.path) {
     const body = (await readJsonBody(req)) as { full?: boolean };
-    const summary = await runIncrementalScan(db, body.full ? { full: true } : undefined);
-    sendJson(res, 200, {
-      ok: true,
-      data: {
-        indexed_files: summary.indexed,
-        skipped_files: summary.skipped,
-        duration_ms: summary.durationMs,
-      },
-    });
+    await bgIndexer.preemptForManual();
+    try {
+      const summary = await runIncrementalScan(db, body.full ? { full: true } : undefined);
+      sendJson(res, 200, {
+        ok: true,
+        data: {
+          indexed_files: summary.indexed,
+          skipped_files: summary.skipped,
+          duration_ms: summary.durationMs,
+        },
+      });
+    } finally {
+      bgIndexer.resumeAfterManual();
+    }
     return;
   }
 

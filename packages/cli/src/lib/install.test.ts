@@ -21,6 +21,11 @@ describe("installSkill", () => {
 });
 
 describe("installMcp", () => {
+  it("is idempotent on repeated dry-run", () => {
+    installMcp("cursor", true);
+    const second = installMcp("cursor", true);
+    expect(second[0]?.changed).toBe(false);
+  });
   it("dry-run preview for cursor does not throw", () => {
     const results = installMcp("cursor", true);
     expect(results[0]?.target).toBe("cursor");

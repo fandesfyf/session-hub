@@ -45,30 +45,148 @@ function truncateText(
   return { text: `${text.slice(0, max)}…`, truncated: true };
 }
 
+export type SessionFacetsWire = {
+  total_sessions: number;
+  by_provider: Record<
+    string,
+    { count: number; models: Record<string, number> }
+  >;
+};
+
+export function getSessionFacets(
+  db: SessionHubDatabase,
+  params: {
+    tool?: ProviderId | undefined;
+    cwd?: string | undefined;
+    includeHidden?: boolean | undefined;
+  } = {},
+): SessionFacetsWire {
+  const clauses: string[] = [];
+  const bind: unknown[] = [];
+  if (!params.includeHidden) {
+    clauses.push("hidden = 0");
+  }
+  if (params.tool) {
+    clauses.push("provider = ?");
+    bind.push(params.tool);
+  }
+  if (params.cwd) {
+    const pat = likePatternContains(params.cwd);
+    clauses.push(
+      "(cwd LIKE ? ESCAPE '\\' OR project_path LIKE ? ESCAPE '\\' OR canonical_project_path LIKE ? ESCAPE '\\')",
+    );
+    bind.push(pat, pat, pat);
+  }
+  const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+
+  const providerRows = db
+    .getRawDb()
+    .prepare(
+      `SELECT provider, COUNT(*) AS cnt FROM sessions ${where} GROUP BY provider`,
+    )
+    .all(...bind) as { provider: string; cnt: number }[];
+
+  const modelClauses = [...clauses];
+  for (let i = 0; i < modelClauses.length; i += 1) {
+    modelClauses[i] = modelClauses[i]!
+      .replace(/^hidden/, "s.hidden")
+      .replace(/^provider/, "s.provider")
+      .replace(/\(cwd LIKE/, "(s.cwd LIKE");
+  }
+  const modelWhere =
+    modelClauses.length > 0 ? `WHERE ${modelClauses.join(" AND ")}` : "";
+  const modelRows = db
+    .getRawDb()
+    .prepare(
+      `SELECT s.provider AS provider,
+              CASE
+                WHEN s.models_used IS NULL OR s.models_used = '' OR s.models_used = '[]'
+                THEN '（未知模型）'
+                ELSE COALESCE(json_extract(s.models_used, '$[0]'), '（未知模型）')
+              END AS model,
+              COUNT(*) AS cnt
+       FROM sessions s
+       ${modelWhere}
+       GROUP BY s.provider, model`,
+    )
+    .all(...bind) as { provider: string; model: string; cnt: number }[];
+
+  const by_provider: SessionFacetsWire["by_provider"] = {};
+  let total_sessions = 0;
+  for (const r of providerRows) {
+    total_sessions += r.cnt;
+    by_provider[r.provider] = { count: r.cnt, models: {} };
+  }
+  for (const r of modelRows) {
+    const bucket = by_provider[r.provider] ?? {
+      count: 0,
+      models: {},
+    };
+    bucket.models[r.model] = r.cnt;
+    by_provider[r.provider] = bucket;
+  }
+  if (total_sessions === 0) {
+    total_sessions = db.countSessions({
+      tool: params.tool,
+      cwd: params.cwd,
+      includeHidden: params.includeHidden,
+    });
+  }
+  return { total_sessions, by_provider };
+}
+
 export function listSessions(
   db: SessionHubDatabase,
   params: {
     tool?: ProviderId | undefined;
     cwd?: string | undefined;
     limit?: number | undefined;
+    offset?: number | undefined;
     includeHidden?: boolean | undefined;
   },
 ): {
   sessions: SearchSessionsOutput["sessions"];
   index_freshness: SearchSessionsOutput["index_freshness"];
+  total_count: number;
+  has_more: boolean;
+  next_offset?: number | undefined;
+  facets: SessionFacetsWire;
 } {
   const limit = assertPositiveLimit(params.limit ?? 20);
+  const offset = Math.max(0, params.offset ?? 0);
+  const total_count = db.countSessions({
+    tool: params.tool,
+    cwd: params.cwd,
+    includeHidden: params.includeHidden,
+  });
+  const facets = getSessionFacets(db, {
+    tool: params.tool,
+    cwd: params.cwd,
+    includeHidden: params.includeHidden,
+  });
+
   if (!params.includeHidden) {
-    return {
-      sessions: db
-        .listRecentSessions({
-          tool: params.tool,
-          cwd: params.cwd,
-          limit,
-        })
-        .map(toWireAnchor),
+    const slice = db
+      .listRecentSessions({
+        tool: params.tool,
+        cwd: params.cwd,
+        limit: limit + 1,
+        offset,
+      })
+      .map(toWireAnchor);
+    const has_more = slice.length > limit;
+    const sessions = has_more ? slice.slice(0, limit) : slice;
+    const out: ReturnType<typeof listSessions> = {
+      sessions,
       index_freshness: toWireFreshness(db.getIndexFreshness()),
+      total_count,
+      has_more,
+      facets,
     };
+    if (has_more) {
+      out.next_offset = offset + limit;
+    }
+    return out;
   }
 
   const clauses: string[] = ["1=1"];
@@ -84,13 +202,13 @@ export function listSessions(
     );
     bind.push(pat, pat, pat);
   }
-  bind.push(limit);
+  bind.push(limit + 1, offset);
   const rows = db
     .getRawDb()
     .prepare(
       `SELECT session_id, provider, title, custom_title, cwd, last_modified, models_used
        FROM sessions WHERE ${clauses.join(" AND ")}
-       ORDER BY pinned DESC, last_modified DESC LIMIT ?`,
+       ORDER BY pinned DESC, last_modified DESC LIMIT ? OFFSET ?`,
     )
     .all(...bind) as {
     session_id: string;
@@ -102,7 +220,9 @@ export function listSessions(
     models_used: string | null;
   }[];
 
-  const sessions = rows.map((r) =>
+  const has_more = rows.length > limit;
+  const slice = has_more ? rows.slice(0, limit) : rows;
+  const sessions = slice.map((r) =>
     toWireAnchor({
       sessionId: r.session_id as SessionId,
       provider: r.provider as ProviderId,
@@ -113,10 +233,17 @@ export function listSessions(
     }),
   );
 
-  return {
+  const out: ReturnType<typeof listSessions> = {
     sessions,
     index_freshness: toWireFreshness(db.getIndexFreshness()),
+    total_count,
+    has_more,
+    facets,
   };
+  if (has_more) {
+    out.next_offset = offset + limit;
+  }
+  return out;
 }
 
 function parseModels(raw: string | null): string[] {
@@ -166,12 +293,10 @@ export function searchSessions(
         index_freshness: freshness,
       };
     }
-    const deep = searchDeep(db, params);
     return {
-      sessions: deep.sessions,
-      mode: "deep",
-      hint: "Quick search had no hits; fell back to deep scan of message bodies.",
-      next_cursor: deep.nextCursor,
+      sessions: [],
+      mode: "quick",
+      hint: "未在标题和快速索引中命中，可切换到 Deep 模式扫描全部消息正文。",
       index_freshness: freshness,
     };
   }

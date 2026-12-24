@@ -216,13 +216,17 @@ export function installSkill(
     target === "all"
       ? (["cursor", "claude", "codex"] as const)
       : ([target] as const);
+  const srcText = fs.readFileSync(src, "utf8");
   return targets.map((t) => {
     const dest = skillDestFor(t);
     let copied = false;
     if (!dryRun) {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.copyFileSync(src, dest);
-      copied = true;
+      const existing = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : "";
+      if (existing !== srcText) {
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(src, dest);
+        copied = true;
+      }
     }
     return { target: t, dest, copied };
   });
