@@ -138,6 +138,17 @@ export type AppView =
 
 export type WebviewLayoutMode = "sidebar" | "panel";
 
+export type BgIndexerUiState = "idle" | "scanning" | "paused";
+
+export interface IndexStatusPayload {
+  state: BgIndexerUiState;
+  pauseReason?: "high_load" | "manual_reindex";
+  scanned: number;
+  total: number;
+  indexed: number;
+  loadRatio?: number;
+}
+
 export type SetupInstallTarget = "cursor" | "claude" | "codex";
 
 export interface SetupTargetStatus {

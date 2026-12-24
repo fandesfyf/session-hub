@@ -160,6 +160,80 @@
   flex-shrink: 0;
 }
 
+.index-status-banner {
+  margin: 0 6px 4px;
+  padding: 5px 8px;
+  border-radius: var(--sh-radius);
+  border: 1px solid var(--sh-border);
+  background: color-mix(in srgb, var(--sh-accent) 6%, var(--sh-bg));
+  font-size: 11px;
+  min-width: 0;
+}
+
+.mode-sidebar .index-status-banner {
+  margin: 0 4px 4px;
+  padding: 4px 6px;
+}
+
+.index-status-banner.paused {
+  background: color-mix(in srgb, var(--sh-warn) 10%, var(--sh-bg));
+}
+
+.index-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.index-status-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.index-status-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid color-mix(in srgb, var(--sh-muted) 40%, transparent);
+  border-top-color: var(--sh-accent);
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: sh-spin 0.8s linear infinite;
+}
+
+.index-status-track {
+  height: 3px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--sh-muted) 25%, transparent);
+  overflow: hidden;
+}
+
+.index-status-fill {
+  height: 100%;
+  background: var(--sh-accent);
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+
+.index-status-dismiss {
+  border: none;
+  background: transparent;
+  color: var(--sh-muted);
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.index-status-dismiss:hover {
+  color: var(--sh-fg);
+}
+
 .spin {
   animation: sh-spin 0.8s linear infinite;
 }

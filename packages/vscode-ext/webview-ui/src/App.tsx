@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { IndexStatusBanner } from "./components/IndexStatusBanner.js";
 import { Nav } from "./components/Nav.js";
 import { createBridge, nextRequestId, type InboundMessage } from "./bridge.js";
 import type {
@@ -13,6 +14,7 @@ import type {
   SetupStatusPayload,
   UsageDashboardPayload,
   WebviewLayoutMode,
+  IndexStatusPayload,
 } from "./types.js";
 import { SessionDetailView } from "./views/SessionDetailView.js";
 import { SearchView } from "./views/SearchView.js";
@@ -73,6 +75,8 @@ export function App() {
   const [timelineLoading, setTimelineLoading] = useState(false);
   const [searchPageMode, setSearchPageMode] = useState<"fulltext" | "file">("fulltext");
   const [usageTimeframe, setUsageTimeframe] = useState<"7d" | "30d" | "all">("all");
+  const [indexStatus, setIndexStatus] = useState<IndexStatusPayload | null>(null);
+  const [indexPausedDismissed, setIndexPausedDismissed] = useState(false);
 
   const searchAppendRef = useRef(false);
   const activeSearchRequestIdRef = useRef<string | undefined>(undefined);
@@ -218,6 +222,19 @@ export function App() {
       }
       case "host/refresh":
         refreshAllRef.current();
+        break;
+      case "index/status":
+        setIndexStatus({
+          state: message.state,
+          pauseReason: message.pauseReason,
+          scanned: message.scanned,
+          total: message.total,
+          indexed: message.indexed,
+          loadRatio: message.loadRatio,
+        });
+        if (message.state === "scanning") {
+          setIndexPausedDismissed(false);
+        }
         break;
       case "error":
         setToast(message.message);
@@ -440,6 +457,13 @@ export function App() {
         onRefresh={refreshAll}
         refreshing={refreshing}
       />
+      {indexStatus ? (
+        <IndexStatusBanner
+          status={indexStatus}
+          dismissed={indexPausedDismissed}
+          onDismiss={() => setIndexPausedDismissed(true)}
+        />
+      ) : null}
       <main className="app-main">
         {view === "sessions" ? (
           <SessionsView

@@ -70,6 +70,16 @@ export type WebviewToUiMessage =
       turn?: number;
     }
   | { type: "host/refresh"; requestId?: string }
+  | {
+      type: "index/status";
+      requestId?: string;
+      state: import("./types.js").BgIndexerUiState;
+      pauseReason?: "high_load" | "manual_reindex";
+      scanned: number;
+      total: number;
+      indexed: number;
+      loadRatio?: number;
+    }
   | { type: "error"; requestId?: string; message: string; code?: string }
   | { type: "ui/toast"; requestId?: string; message: string };
 
