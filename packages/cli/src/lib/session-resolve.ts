@@ -48,16 +48,22 @@ export function findLastSession(
   }
   const rows = raw
     .prepare(
-      `SELECT session_id, last_modified FROM sessions
+      `SELECT session_id, last_modified, user_messages, ai_messages FROM sessions
        WHERE ${clauses.join(" AND ")}
        ORDER BY last_modified DESC
-       LIMIT 5`,
+       LIMIT 20`,
     )
-    .all(...bind) as { session_id: string; last_modified: string }[];
+    .all(...bind) as {
+    session_id: string;
+    last_modified: string;
+    user_messages: number;
+    ai_messages: number;
+  }[];
 
   const filtered = rows.filter(
     (r) =>
-      !params.excludeSessionId || r.session_id !== params.excludeSessionId,
+      (!params.excludeSessionId || r.session_id !== params.excludeSessionId) &&
+      r.user_messages + r.ai_messages > 0,
   );
   if (filtered.length === 0) {
     return undefined;

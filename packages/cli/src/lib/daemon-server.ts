@@ -5,7 +5,9 @@ import { URL } from "node:url";
 
 import {
   DAEMON_ROUTES,
+  ListSessionsQuerySchema,
   SCHEMA_VERSION,
+  SearchSessionsRequestSchema,
   runIncrementalScan,
   resolveDbPath,
   type ProviderId,
@@ -64,6 +66,17 @@ export interface RunningDaemon {
   close: () => Promise<void>;
 }
 
+export class HttpReplyError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "HttpReplyError";
+  }
+}
+
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -71,6 +84,26 @@ function readBody(req: IncomingMessage): Promise<string> {
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
     req.on("error", reject);
   });
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const raw = await readBody(req);
+  if (!raw.trim()) {
+    return {};
+  }
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw new HttpReplyError(400, "bad_request", "Invalid JSON body");
+  }
+}
+
+function badRequest(message: string): never {
+  throw new HttpReplyError(400, "bad_request", message);
+}
+
+function notFound(message: string): never {
+  throw new HttpReplyError(404, "not_found", message);
 }
 
 function sendJson(
@@ -114,6 +147,13 @@ export async function startDaemon(
       const url = new URL(req.url ?? "/", `http://${host}`);
       await route(options.db, req, res, url, startedAt, version, watcherEnabled);
     } catch (e) {
+      if (e instanceof HttpReplyError) {
+        sendJson(res, e.status, {
+          ok: false,
+          error: { code: e.code, message: e.message },
+        });
+        return;
+      }
       sendJson(res, 500, {
         ok: false,
         error: {
@@ -208,7 +248,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.resolveSession.path) {
-    const body = JSON.parse(await readBody(req)) as {
+    const body = (await readJsonBody(req)) as {
       identifier: string;
       tool?: string;
     };
@@ -218,35 +258,40 @@ async function route(
   }
 
   if (method === "GET" && path === DAEMON_ROUTES.listRecent.path) {
-    const data = listSessions(db, {
+    const parsed = ListSessionsQuerySchema.safeParse({
       cwd: url.searchParams.get("cwd") ?? undefined,
-      tool: (url.searchParams.get("tool") ?? undefined) as never,
-      limit: Number.parseInt(url.searchParams.get("limit") ?? "20", 10),
-      includeHidden: url.searchParams.get("include_hidden") === "true",
+      tool: url.searchParams.get("tool") ?? undefined,
+      limit: url.searchParams.get("limit") ?? undefined,
+      include_hidden: url.searchParams.get("include_hidden") ?? undefined,
+    });
+    if (!parsed.success) {
+      badRequest(parsed.error.message);
+    }
+    const data = listSessions(db, {
+      cwd: parsed.data.cwd,
+      tool: parsed.data.tool,
+      limit: parsed.data.limit,
+      includeHidden: parsed.data.include_hidden,
     });
     sendJson(res, 200, { ok: true, data });
     return;
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.search.path) {
-    const body = JSON.parse(await readBody(req)) as {
-      query: string;
-      mode?: "quick" | "deep";
-      cursor?: string;
-      tool?: string;
-      cwd?: string;
-      timeframe?: string;
-      limit?: number;
-    };
+    const body = await readJsonBody(req);
+    const parsed = SearchSessionsRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      badRequest(parsed.error.message);
+    }
     await refreshIndex(db);
     const data = searchSessions(db, {
-      query: body.query,
-      mode: body.mode ?? "quick",
-      cursor: body.cursor,
-      tool: body.tool as never,
-      cwd: body.cwd,
-      timeframe: body.timeframe,
-      limit: body.limit,
+      query: parsed.data.query,
+      mode: parsed.data.mode,
+      cursor: parsed.data.cursor,
+      tool: parsed.data.tool,
+      cwd: parsed.data.cwd,
+      timeframe: parsed.data.timeframe,
+      limit: parsed.data.limit,
     });
     sendJson(res, 200, { ok: true, data });
     return;
@@ -255,6 +300,9 @@ async function route(
   const sessionMatch = /^\/sessions\/([^/]+)$/.exec(path);
   if (method === "GET" && sessionMatch) {
     const sessionId = decodeURIComponent(sessionMatch[1]!) as SessionId;
+    if (!db.getSessionById(sessionId)) {
+      notFound(`Session not found: ${sessionId}`);
+    }
     const data = getSessionPage(db, sessionId, {
       turn: url.searchParams.get("turn")
         ? Number.parseInt(url.searchParams.get("turn")!, 10)
@@ -272,7 +320,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.getContext.path) {
-    const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const resolved = resolveTargetSession(db, body as never);
     const sessionId = requireSessionId(resolved);
     const data = buildContext(db, sessionId, body as never);
@@ -281,7 +329,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.getChanges.path) {
-    const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const resolved = resolveTargetSession(db, body as never);
     const sessionId = requireSessionId(resolved);
     const data = await getSessionChanges(db, sessionId, {
@@ -294,7 +342,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.fileTimeline.path) {
-    const body = JSON.parse(await readBody(req)) as {
+    const body = (await readJsonBody(req)) as {
       file: string;
       tool?: string;
       cwd?: string;
@@ -310,7 +358,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.grep.path) {
-    const body = JSON.parse(await readBody(req)) as {
+    const body = (await readJsonBody(req)) as {
       pattern: string;
       tool?: string;
       cwd?: string;
@@ -328,23 +376,37 @@ async function route(
   }
 
   if (method === "GET" && path === DAEMON_ROUTES.usage.path) {
-    const data = {
-      buckets: db.getUsageStats().map((r) => ({
-        key: r.provider,
-        input_tokens: r.inputTokens,
-        output_tokens: r.outputTokens,
-        cache_read_tokens: r.cacheReadTokens,
-        cache_creation_tokens: r.cacheCreationTokens,
-        estimated_cost_usd: r.totalCost,
-        session_count: r.sessionCount,
-      })),
+    const groupBy = url.searchParams.get("group_by") ?? "day";
+    const providerBuckets = db.getUsageStats().map((r) => ({
+      key: r.provider,
+      input_tokens: r.inputTokens,
+      output_tokens: r.outputTokens,
+      cache_read_tokens: r.cacheReadTokens,
+      cache_creation_tokens: r.cacheCreationTokens,
+      estimated_cost_usd: r.totalCost,
+      session_count: r.sessionCount,
+    }));
+    const modelBuckets = db.getModelUsageStats().map((r) => ({
+      key: r.model,
+      input_tokens: r.inputTokens,
+      output_tokens: r.outputTokens,
+      cache_read_tokens: r.cacheReadTokens,
+      cache_creation_tokens: r.cacheCreationTokens,
+      estimated_cost_usd: r.totalCost,
+      session_count: r.sessionCount,
+    }));
+  const data = {
+      buckets:
+        groupBy === "model" ? modelBuckets : providerBuckets,
+      provider_buckets: providerBuckets,
+      model_buckets: modelBuckets,
     };
     sendJson(res, 200, { ok: true, data });
     return;
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.meta.path) {
-    const body = JSON.parse(await readBody(req)) as {
+    const body = (await readJsonBody(req)) as {
       session_id: SessionId;
       action: string;
       custom_title?: string;
@@ -355,7 +417,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.archive.path) {
-    const body = JSON.parse(await readBody(req)) as {
+    const body = (await readJsonBody(req)) as {
       action: string;
       session_id?: SessionId;
     };
@@ -387,7 +449,7 @@ async function route(
     if (body.action === "archive" && body.session_id) {
       const session = db.getSessionById(body.session_id);
       if (!session) {
-        throw new Error("session not found");
+        notFound(`Session not found: ${body.session_id}`);
       }
       const record = archiveSessionJsonl(
         body.session_id,
@@ -405,7 +467,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.export.path) {
-    const body = JSON.parse(await readBody(req)) as {
+    const body = (await readJsonBody(req)) as {
       session_ids: SessionId[];
       out_dir?: string;
     };
@@ -428,7 +490,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.import.path) {
-    const body = JSON.parse(await readBody(req)) as { path: string };
+    const body = (await readJsonBody(req)) as { path: string };
     const raw = fs.readFileSync(body.path, "utf8");
     const imported = importSessionMarkdown(raw);
     sendJson(res, 200, {
@@ -442,13 +504,13 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.fork.path) {
-    const body = JSON.parse(await readBody(req)) as {
+    const body = (await readJsonBody(req)) as {
       session_id: SessionId;
       from_turn: number;
     };
     const session = db.getSessionById(body.session_id);
     if (!session) {
-      throw new Error("session not found");
+      notFound(`Session not found: ${body.session_id}`);
     }
     const messages = db.getSessionMessages(body.session_id).map((m) => m.message);
     const forked = forkSessionFromTurn(session, messages, body.from_turn);
@@ -484,7 +546,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.convert.path) {
-    const body = JSON.parse(await readBody(req)) as Parameters<
+    const body = (await readJsonBody(req)) as Parameters<
       typeof executeConvert
     >[1];
     const data = executeConvert(db, body);
@@ -493,7 +555,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.apply.path) {
-    const body = JSON.parse(await readBody(req)) as Parameters<
+    const body = (await readJsonBody(req)) as Parameters<
       typeof executeApplyChange
     >[1];
     const outcome = await executeApplyChange(db, body);
@@ -506,7 +568,7 @@ async function route(
   }
 
   if (method === "POST" && path === DAEMON_ROUTES.reindex.path) {
-    const body = JSON.parse(await readBody(req)) as { full?: boolean };
+    const body = (await readJsonBody(req)) as { full?: boolean };
     const summary = await runIncrementalScan(db, body.full ? { full: true } : undefined);
     sendJson(res, 200, {
       ok: true,
