@@ -539,7 +539,8 @@ export class SessionHubMessageHost {
       }
       case "session/open": {
         const sessionId = msg.sessionId as SessionId;
-        await this.openSession(sessionId, msg.turn, msg.requestId);
+        // ponytail: don't block the webview message queue on slow GET /sessions (copy, changes/load must stay responsive).
+        void this.openSession(sessionId, msg.turn, msg.requestId);
         break;
       }
       case "timeline/open": {
@@ -608,58 +609,59 @@ export class SessionHubMessageHost {
     turn?: number,
     requestId?: string,
   ): Promise<void> {
-    const detail = await this.deps.daemon.getSession(sessionId, {
-      turn,
-      turn_limit: 50,
-      max_chars: 200_000,
-    });
-
-    const list = await this.deps.daemon.listRecent({ limit: 100, include_hidden: true });
-    const anchor = list.sessions.find((s) => s.session_id === sessionId);
-
-    let filesChanged: string[] = [];
     try {
-      const changes = await this.deps.daemon.getChanges({
-        session_id: sessionId,
-        format: "summary",
-        max_chars: 500_000,
-      });
-      filesChanged = [
-        ...new Set(changes.files.map((f) => f.file_path)),
-      ].sort();
-    } catch {
-      /* optional for detail header */
-    }
+      const [detail, list] = await Promise.all([
+        this.deps.daemon.getSession(
+          sessionId,
+          {
+            turn,
+            turn_limit: 50,
+            max_chars: 200_000,
+          },
+          { timeoutMs: 45_000 },
+        ),
+        this.deps.daemon.listRecent({ limit: 100, include_hidden: true }),
+      ]);
 
-    const maxTurnIndex = detail.turns.reduce(
-      (max, t) => (t.turn_index > max ? t.turn_index : max),
-      -1,
-    );
-    const totalTurns = maxTurnIndex >= 0 ? maxTurnIndex + 1 : detail.turns.length;
-    const lastModified = anchor?.last_modified;
-    const provider = anchor?.provider ?? providerFromSessionId(sessionId);
+      const anchor = list.sessions.find((s) => s.session_id === sessionId);
 
-    this.deps.post({
-      type: "session/detail",
-      requestId,
-      sessionId: detail.session_id as SessionId,
-      title: detail.title,
-      turnsJson: JSON.stringify(detail.turns),
-      truncated: detail.truncated,
-      cwd: anchor?.cwd,
-      provider,
-      lastModified,
-      startTime: lastModified,
-      totalTurns,
-      filesChanged,
-      metaJson: JSON.stringify({
+      const maxTurnIndex = detail.turns.reduce(
+        (max, t) => (t.turn_index > max ? t.turn_index : max),
+        -1,
+      );
+      const totalTurns = maxTurnIndex >= 0 ? maxTurnIndex + 1 : detail.turns.length;
+      const lastModified = anchor?.last_modified;
+      const provider = anchor?.provider ?? providerFromSessionId(sessionId);
+
+      this.deps.post({
+        type: "session/detail",
+        requestId,
+        sessionId: detail.session_id as SessionId,
+        title: detail.title,
+        turnsJson: JSON.stringify(detail.turns),
+        truncated: detail.truncated,
         cwd: anchor?.cwd,
         provider,
-        startTime: lastModified,
         lastModified,
+        startTime: lastModified,
         totalTurns,
-      }),
-    });
+        metaJson: JSON.stringify({
+          cwd: anchor?.cwd,
+          provider,
+          startTime: lastModified,
+          lastModified,
+          totalTurns,
+        }),
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      this.deps.post({
+        type: "error",
+        message: `加载会话失败：${message}`,
+        code: e instanceof Error && "code" in e ? String((e as { code: string }).code) : undefined,
+        requestId,
+      });
+    }
   }
 
   private async sendDashboard(

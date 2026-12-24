@@ -510,10 +510,13 @@ export class DaemonClient {
       turn_limit?: number;
       max_tool_chars?: number;
     },
+    options?: { timeoutMs?: number },
   ) {
     const client = await this.api();
     const path = `/sessions/${encodeURIComponent(sessionId)}`;
-    const data = await client.requestJson<unknown>("GET", path, undefined, query);
+    const data = await client.requestJson<unknown>("GET", path, undefined, query, {
+      timeoutMs: options?.timeoutMs ?? 15_000,
+    });
     return GetSessionResponseSchema.parse(data);
   }
 
