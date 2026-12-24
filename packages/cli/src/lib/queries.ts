@@ -626,6 +626,7 @@ export function getSessionPage(
 
   const maxChars = params.max_chars ?? 8000;
   const maxToolChars = params.max_tool_chars ?? 800;
+  const toolSummariesByTurn = buildToolSummariesByTurn(rows, maxToolChars);
   let budget = maxChars;
   let truncated = false;
   const turns: GetSessionOutput["turns"] = [];
@@ -651,7 +652,7 @@ export function getSessionPage(
       budget -= assistantText.length;
     }
 
-    const toolSummaries = extractToolSummaries(rows, ti, maxToolChars);
+    const toolSummaries = toolSummariesByTurn.get(ti) ?? [];
 
     turns.push({
       turn_index: ti,
@@ -674,38 +675,37 @@ export function getSessionPage(
   return out;
 }
 
-function extractToolSummaries(
+function buildToolSummariesByTurn(
   rows: Array<{ turnIndex: number; message: NormalizedMessage }>,
-  turnIndex: number,
   maxToolChars: number,
-): string[] {
-  const lines: string[] = [];
+): Map<number, string[]> {
+  const map = new Map<number, string[]>();
   for (const r of rows) {
-    if (r.turnIndex !== turnIndex) {
-      continue;
-    }
     const tj = r.message.tokensJson;
     if (!tj) {
       continue;
     }
     try {
       const parsed = JSON.parse(tj) as { tools?: { name?: string }[] };
-      if (Array.isArray(parsed.tools)) {
-        for (const t of parsed.tools) {
-          const name = t.name ?? "tool";
-          const line = `[tool] ${name}`;
-          lines.push(
-            line.length > maxToolChars
-              ? `${line.slice(0, maxToolChars)}…`
-              : line,
-          );
-        }
+      if (!Array.isArray(parsed.tools) || parsed.tools.length === 0) {
+        continue;
       }
+      const lines = map.get(r.turnIndex) ?? [];
+      for (const t of parsed.tools) {
+        const name = t.name ?? "tool";
+        const line = `[tool] ${name}`;
+        lines.push(
+          line.length > maxToolChars
+            ? `${line.slice(0, maxToolChars)}…`
+            : line,
+        );
+      }
+      map.set(r.turnIndex, lines);
     } catch {
       /* ignore */
     }
   }
-  return lines;
+  return map;
 }
 
 export async function grepSessions(
