@@ -52,8 +52,13 @@ export {
   parseGrokFile,
 } from "./grok.js";
 export {
+  buildCursorQuotaSnapshotFromMembership,
   extractModelNameFromComposerDataJson,
+  extractTokenUsageFromBubbleJson,
   lookupCursorComposerModel,
+  lookupCursorComposerTokenUsage,
+  lookupCursorMembershipSnapshot,
+  parseTokenCountField,
   defaultCursorStateVscdbPath,
 } from "./cursor-composer.js";
 

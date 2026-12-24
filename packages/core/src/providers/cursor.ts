@@ -17,7 +17,10 @@ import {
   fileStatOrThrow,
   streamJsonlFile,
 } from "./base.js";
-import { lookupCursorComposerModel } from "./cursor-composer.js";
+import {
+  lookupCursorComposerModel,
+  lookupCursorComposerTokenUsage,
+} from "./cursor-composer.js";
 import { buildCursorResumeCommand } from "./resume-commands.js";
 import {
   decodeCursorProjectSlug,
@@ -26,7 +29,7 @@ import {
   titleFromUserText,
 } from "./utils.js";
 
-export const CURSOR_PARSER_VERSION = "1.1.0";
+export const CURSOR_PARSER_VERSION = "1.2.0";
 
 const CURSOR_AGENT_TRANSCRIPTS = "agent-transcripts";
 
@@ -277,6 +280,8 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
     modelsUsed.add(composerModel);
   }
 
+  const composerTokens = lookupCursorComposerTokenUsage(rawId);
+
   if (!title) {
     title = `Cursor ${rawId.slice(0, 8)}`;
   }
@@ -302,9 +307,8 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
     sourceMissing: false,
     userMessages: userCount,
     aiMessages: aiCount,
-    // Cursor agent-transcripts JSONL has no token usage fields (verified on local samples).
-    inputTokens: 0,
-    outputTokens: 0,
+    inputTokens: composerTokens?.inputTokens ?? 0,
+    outputTokens: composerTokens?.outputTokens ?? 0,
     cacheReadTokens: 0,
     cacheCreationTokens: 0,
     filesChanged: filePathSet.size,

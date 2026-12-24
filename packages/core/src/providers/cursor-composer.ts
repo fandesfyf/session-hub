@@ -3,6 +3,18 @@ import Database from "better-sqlite3";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import type { ProviderId, QuotaSnapshot } from "../types.js";
+
+export interface CursorTokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface CursorMembershipSnapshot {
+  membershipType: string;
+  subscriptionStatus?: string | undefined;
+}
+
 /** Parse `composerData:<uuid>` JSON from Cursor `state.vscdb` (read-only). */
 export function extractModelNameFromComposerDataJson(jsonText: string): string | undefined {
   try {
@@ -28,6 +40,141 @@ export function defaultCursorStateVscdbPath(): string {
 }
 
 /** Best-effort read-only lookup; returns undefined when DB is missing or locked. */
+export function parseTokenCountField(
+  raw: unknown,
+): { inputTokens: number; outputTokens: number } | undefined {
+  if (raw == null) {
+    return undefined;
+  }
+  let value: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw) as unknown;
+    } catch {
+      return undefined;
+    }
+  }
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+  const o = value as { inputTokens?: number; outputTokens?: number };
+  const inputTokens = o.inputTokens ?? 0;
+  const outputTokens = o.outputTokens ?? 0;
+  if (inputTokens === 0 && outputTokens === 0) {
+    return undefined;
+  }
+  return { inputTokens, outputTokens };
+}
+
+export function extractTokenUsageFromBubbleJson(
+  jsonText: string,
+): CursorTokenUsage | undefined {
+  try {
+    const o = JSON.parse(jsonText) as { tokenCount?: unknown };
+    const tc = parseTokenCountField(o.tokenCount);
+    return tc ? { inputTokens: tc.inputTokens, outputTokens: tc.outputTokens } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const BUBBLE_SCAN_LIMIT = 5_000;
+
+/** Sum `tokenCount` across `bubbleId:<composerId>:*` rows (read-only). */
+export function lookupCursorComposerTokenUsage(
+  rawId: string,
+  dbPath: string = defaultCursorStateVscdbPath(),
+): CursorTokenUsage | undefined {
+  if (!rawId || !fs.existsSync(dbPath)) {
+    return undefined;
+  }
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    const rows = db
+      .prepare(
+        `SELECT value FROM cursorDiskKV WHERE key LIKE ? ESCAPE '\\' LIMIT ?`,
+      )
+      .all(`bubbleId:${rawId}:%`, BUBBLE_SCAN_LIMIT) as { value: Buffer | string }[];
+
+    let inputTokens = 0;
+    let outputTokens = 0;
+    for (const row of rows) {
+      const text =
+        typeof row.value === "string" ? row.value : row.value.toString("utf8");
+      const part = extractTokenUsageFromBubbleJson(text);
+      if (part) {
+        inputTokens += part.inputTokens;
+        outputTokens += part.outputTokens;
+      }
+    }
+    if (inputTokens === 0 && outputTokens === 0) {
+      return undefined;
+    }
+    return { inputTokens, outputTokens };
+  } catch {
+    return undefined;
+  } finally {
+    db?.close();
+  }
+}
+
+/** Non-secret plan metadata from Cursor `ItemTable` (no tokens / JWT). */
+export function lookupCursorMembershipSnapshot(
+  dbPath: string = defaultCursorStateVscdbPath(),
+): CursorMembershipSnapshot | undefined {
+  if (!fs.existsSync(dbPath)) {
+    return undefined;
+  }
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    const typeRow = db
+      .prepare("SELECT value FROM ItemTable WHERE key = ?")
+      .get("cursorAuth/stripeMembershipType") as { value: Buffer | string } | undefined;
+    const statusRow = db
+      .prepare("SELECT value FROM ItemTable WHERE key = ?")
+      .get("cursorAuth/stripeSubscriptionStatus") as { value: Buffer | string } | undefined;
+    const membershipType = rowToString(typeRow?.value)?.trim();
+    if (!membershipType) {
+      return undefined;
+    }
+    const subscriptionStatus = rowToString(statusRow?.value)?.trim();
+    return {
+      membershipType,
+      ...(subscriptionStatus ? { subscriptionStatus } : {}),
+    };
+  } catch {
+    return undefined;
+  } finally {
+    db?.close();
+  }
+}
+
+export function buildCursorQuotaSnapshotFromMembership(
+  membership: CursorMembershipSnapshot,
+  recordedAt: string = new Date().toISOString(),
+): QuotaSnapshot {
+  return {
+    provider: "cursor" as ProviderId,
+    recordedAt,
+    windowLabel: membership.membershipType,
+    rawJson: JSON.stringify({
+      membershipType: membership.membershipType,
+      subscriptionStatus: membership.subscriptionStatus,
+      source: "cursor.ItemTable",
+      note: "剩余用量/账单额度不在本地库；需用户 opt-in 调用 Cursor 远程 usage API",
+    }),
+  };
+}
+
+function rowToString(value: Buffer | string | undefined): string | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  return typeof value === "string" ? value : value.toString("utf8");
+}
+
 export function lookupCursorComposerModel(
   rawId: string,
   dbPath: string = defaultCursorStateVscdbPath(),

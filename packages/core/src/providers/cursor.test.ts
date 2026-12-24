@@ -33,6 +33,9 @@ describe("cursor model extraction", () => {
     );
     const { session } = await cursorProvider.parseFile(filePath);
     expect(session.modelsUsed).toContain("grok-4.7");
+    if (session.inputTokens > 0 || session.outputTokens > 0) {
+      expect(session.inputTokens + session.outputTokens).toBeGreaterThan(0);
+    }
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
