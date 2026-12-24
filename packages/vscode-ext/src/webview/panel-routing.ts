@@ -19,6 +19,8 @@ export function panelOptionsFromView(
       return { page: "dashboard" };
     case "setup":
       return { page: "setup" };
+    case "agents":
+      return { page: "agents" };
     default:
       return {};
   }
@@ -39,6 +41,8 @@ export function navigateMessageForOptions(
       return { view: "diff" };
     case "setup":
       return { view: "setup" };
+    case "agents":
+      return { view: "agents" };
     case "session":
     case "detail":
       return { view: "detail" };

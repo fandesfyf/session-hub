@@ -67,7 +67,9 @@ export type UiExtensionMessage =
       query?: string;
       model?: string;
     }
-  | { type: "host/copy-text"; requestId?: string; text: string; label?: string };
+  | { type: "host/copy-text"; requestId?: string; text: string; label?: string }
+  | { type: "agents/scan"; requestId?: string }
+  | { type: "host/open-file"; requestId?: string; path: string };
 
 export type ParsedInbound =
   | { kind: "official"; message: UiFromWebviewMessage }
@@ -270,6 +272,18 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
         return {
           kind: "extension",
           message: { type: "host/rename", requestId, sessionId, title },
+        };
+      }
+      case "agents/scan":
+        return { kind: "extension", message: { type: "agents/scan", requestId } };
+      case "host/open-file": {
+        const filePath = typeof o.path === "string" ? o.path : undefined;
+        if (!filePath) {
+          break;
+        }
+        return {
+          kind: "extension",
+          message: { type: "host/open-file", requestId, path: filePath },
         };
       }
       default:

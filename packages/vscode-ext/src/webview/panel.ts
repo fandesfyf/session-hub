@@ -15,7 +15,8 @@ export type SessionHubPanelPage =
   | "dashboard"
   | "detail"
   | "diff"
-  | "setup";
+  | "setup"
+  | "agents";
 
 export interface SessionHubPanelOptions {
   page?: SessionHubPanelPage;

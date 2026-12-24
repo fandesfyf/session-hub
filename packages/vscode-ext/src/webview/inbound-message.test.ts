@@ -73,6 +73,25 @@ describe("parseInboundWebviewMessage", () => {
     expect(r.kind).toBe("extension");
   });
 
+  it("parses agents/scan", () => {
+    const r = parseInboundWebviewMessage({ type: "agents/scan", requestId: "a1" });
+    expect(r).toEqual({
+      kind: "extension",
+      message: { type: "agents/scan", requestId: "a1" },
+    });
+  });
+
+  it("parses host/open-file", () => {
+    const r = parseInboundWebviewMessage({
+      type: "host/open-file",
+      path: "/tmp/rules.md",
+    });
+    expect(r.kind).toBe("extension");
+    if (r.kind === "extension") {
+      expect(r.message).toEqual({ type: "host/open-file", path: "/tmp/rules.md", requestId: undefined });
+    }
+  });
+
   it("parses host/rename", () => {
     const r = parseInboundWebviewMessage({
       type: "host/rename",

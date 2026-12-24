@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import {
   type SessionId,
   type UiFromWebviewMessage,
@@ -37,6 +41,12 @@ import {
 } from "./sessions-enrich.js";
 import { collectSetupStatus, type SetupStatusPayload } from "./setup-status.js";
 import { buildUsageDashboardPayload } from "./dashboard-payload.js";
+import {
+  collectAgentOpenPaths,
+  isPathUnderRoots,
+  scanAgentConfigs,
+  type AgentsScanPayload,
+} from "./agent-config.js";
 
 export type SessionListFacetsPayload = {
   totalSessions: number;
@@ -112,7 +122,12 @@ export type HostToWebviewMessage =
       indexed: number;
       loadRatio?: number;
     }
-  | { type: "host/refresh"; requestId?: string };
+  | { type: "host/refresh"; requestId?: string }
+  | {
+      type: "agents/data";
+      requestId?: string;
+      payload: AgentsScanPayload;
+    };
 
 export interface SessionHubMessageHostDeps {
   daemon: DaemonClient;
@@ -188,6 +203,8 @@ export class SessionHubMessageHost {
   private indexPollTimer: ReturnType<typeof setTimeout> | undefined;
   private lastIndexerState: "idle" | "scanning" | "paused" | undefined;
   private lastBgIndexed = 0;
+  private agentOpenPaths = new Set<string>();
+  private agentPathRoots: string[] = [];
 
   constructor(private readonly deps: SessionHubMessageHostDeps) {}
 
@@ -235,6 +252,20 @@ export class SessionHubMessageHost {
       type: "setup/status",
       requestId,
       status: collectSetupStatus(),
+    });
+  }
+
+  private postAgentsScan(requestId?: string): void {
+    const workspaceFolders =
+      vscode.workspace.workspaceFolders?.map((f) => f.uri.fsPath) ?? [];
+    const roots = [os.homedir(), ...workspaceFolders];
+    const payload = scanAgentConfigs({ workspaceFolders });
+    this.agentPathRoots = roots;
+    this.agentOpenPaths = collectAgentOpenPaths(payload);
+    this.deps.post({
+      type: "agents/data",
+      requestId,
+      payload,
     });
   }
 
@@ -401,6 +432,26 @@ export class SessionHubMessageHost {
           await this.openSession(msg.sessionId, undefined, msg.requestId);
           await this.postSessionsList({ type: "sessions/list", limit: 10_000 });
         }
+        break;
+      }
+      case "agents/scan":
+        this.postAgentsScan(msg.requestId);
+        break;
+      case "host/open-file": {
+        const resolved = path.resolve(msg.path);
+        if (
+          !this.agentOpenPaths.has(resolved) ||
+          !isPathUnderRoots(resolved, this.agentPathRoots) ||
+          !fs.existsSync(resolved)
+        ) {
+          this.deps.post({
+            type: "ui/toast",
+            requestId: msg.requestId,
+            message: "无法打开该文件",
+          });
+          break;
+        }
+        await vscode.window.showTextDocument(vscode.Uri.file(resolved));
         break;
       }
       default:
