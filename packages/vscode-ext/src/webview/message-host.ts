@@ -101,7 +101,18 @@ export type HostToWebviewMessage =
       daemonConnected: boolean;
       requestId?: string;
       mode?: WebviewShellMode;
-    };
+    }
+  | {
+      type: "index/status";
+      requestId?: string;
+      state: "idle" | "scanning" | "paused";
+      pauseReason?: "high_load" | "manual_reindex";
+      scanned: number;
+      total: number;
+      indexed: number;
+      loadRatio?: number;
+    }
+  | { type: "host/refresh"; requestId?: string };
 
 export interface SessionHubMessageHostDeps {
   daemon: DaemonClient;
@@ -170,8 +181,22 @@ function summarizeInstallSkillOutput(output: string): string {
   }
 }
 
+const INDEX_POLL_ACTIVE_MS = 1_500;
+const INDEX_POLL_IDLE_MS = 15_000;
+
 export class SessionHubMessageHost {
+  private indexPollTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastIndexerState: "idle" | "scanning" | "paused" | undefined;
+  private lastBgIndexed = 0;
+
   constructor(private readonly deps: SessionHubMessageHostDeps) {}
+
+  dispose(): void {
+    if (this.indexPollTimer) {
+      clearTimeout(this.indexPollTimer);
+      this.indexPollTimer = undefined;
+    }
+  }
 
   async handleMessage(raw: unknown): Promise<void> {
     const parsed = parseInboundWebviewMessage(raw);
@@ -525,6 +550,67 @@ export class SessionHubMessageHost {
       hasMore: query ? undefined : offset + sessions.length < totalCount,
       nextOffset: query ? undefined : offset + sessions.length,
     });
+    void this.pollIndexStatus();
+  }
+
+  private scheduleIndexPoll(delayMs: number): void {
+    if (this.indexPollTimer) {
+      clearTimeout(this.indexPollTimer);
+    }
+    this.indexPollTimer = setTimeout(() => {
+      this.indexPollTimer = undefined;
+      void this.pollIndexStatus();
+    }, delayMs);
+  }
+
+  private postIndexStatus(bg: {
+    state: "idle" | "scanning" | "paused";
+    pause_reason?: "high_load" | "manual_reindex";
+    scanned: number;
+    total: number;
+    indexed: number;
+    load_ratio?: number;
+  }): void {
+    this.deps.post({
+      type: "index/status",
+      state: bg.state,
+      pauseReason: bg.pause_reason,
+      scanned: bg.scanned,
+      total: bg.total,
+      indexed: bg.indexed,
+      loadRatio: bg.load_ratio,
+    });
+  }
+
+  private async pollIndexStatus(): Promise<void> {
+    try {
+      const index = await this.deps.daemon.indexStatus();
+      const bg = index.bg_indexer;
+      if (!bg?.enabled) {
+        this.deps.post({
+          type: "index/status",
+          state: "idle",
+          scanned: 0,
+          total: 0,
+          indexed: 0,
+        });
+        this.scheduleIndexPoll(INDEX_POLL_IDLE_MS);
+        return;
+      }
+
+      const prev = this.lastIndexerState;
+      this.postIndexStatus(bg);
+      if (prev === "scanning" && bg.state === "idle" && bg.indexed > this.lastBgIndexed) {
+        this.deps.post({ type: "host/refresh" });
+      }
+      this.lastIndexerState = bg.state;
+      this.lastBgIndexed = bg.indexed;
+
+      const active = bg.state === "scanning" || bg.state === "paused";
+      this.scheduleIndexPoll(active ? INDEX_POLL_ACTIVE_MS : INDEX_POLL_IDLE_MS);
+    } catch {
+      this.scheduleIndexPoll(INDEX_POLL_IDLE_MS);
+    }
   }
 
   private async dispatchOfficial(msg: UiFromWebviewMessage): Promise<void> {
@@ -543,6 +629,9 @@ export class SessionHubMessageHost {
           requestId: msg.requestId,
           mode: this.deps.mode,
         });
+        if (connected) {
+          void this.pollIndexStatus();
+        }
         break;
       }
       case "sessions/list": {

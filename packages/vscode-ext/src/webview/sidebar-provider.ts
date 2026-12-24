@@ -49,6 +49,11 @@ export class SessionHubSidebarProvider implements vscode.WebviewViewProvider {
     webviewView.webview.onDidReceiveMessage((raw: unknown) => {
       void this.host?.handleMessage(raw);
     });
+
+    webviewView.onDidDispose(() => {
+      this.host?.dispose();
+      this.host = undefined;
+    });
   }
 
   /** Ask UI to refresh session list (T-UI-B may listen for `host/refresh`). */

@@ -48,6 +48,7 @@ export class SessionHubPanel {
     });
     this.panel.onDidDispose(() => {
       this.disposed = true;
+      this.host.dispose();
       SessionHubPanel.current = undefined;
     });
     this.panel.webview.onDidReceiveMessage((msg: unknown) => {
