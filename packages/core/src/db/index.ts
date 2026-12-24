@@ -11,6 +11,7 @@ export {
   type SessionMetaUpdate,
   type MetadataSnapshotV1,
   type UsageStatsRow,
+  type ModelUsageStatsRow,
   type FileSessionHit,
   type SessionHubDatabaseOptions,
 } from "./database.js";

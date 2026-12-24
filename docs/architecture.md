@@ -11,7 +11,7 @@
   - `indexer.ts`：统一增量扫描调度器。
   - `contracts/`：`mcp.ts`、`daemon.ts`、`webview.ts` 三套 Zod 共享契约（wire 层使用 `snake_case`，域模型使用 `camelCase`）。
 - **`packages/mcp-server`**：独立 MCP 服务（默认 `stdio`，可选仅绑 `127.0.0.1` 的 Streamable HTTP + Bearer Token），实现 7 个对齐 CCAssist 的工具。
-- **`packages/cli`**：`shub` 命令行工具 + 长驻本地 daemon（`shub serve`），全部查询/管理命令支持 `--json`。
+- **`packages/cli`**：`shub` 命令行工具 + 长驻本地 daemon（`shub serve --port --token [--watch]`），全部查询/管理命令支持 `--json`（参数校验失败同样输出 JSON 错误）。Daemon 对畸形 JSON / 非法查询参数返回 `400`，缺失会话返回 `404`。
 - **`packages/vscode-ext`**：VS Code / Cursor 插件
   - 扩展宿主（`src/`）：通过拉起/复用 `shub serve` 的 loopback HTTP API 通信，**不直接加载 `better-sqlite3`**，避免 Extension Host 原生模块 ABI 冲突。
   - 离线 Webview UI（`webview-ui/`）：React + Vite 单目录 `dist/`，相对路径资源，零外链 CDN。

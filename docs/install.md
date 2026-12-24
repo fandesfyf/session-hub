@@ -4,11 +4,23 @@
 
 ---
 
-## 1. 环境要求
+## 1. 环境与前置条件（Prerequisites & Node.js Compatibility）
 
-- **Node.js**：`>=20.11.0 <23.0.0`（推荐 Node 20 / 22 LTS；实测 v22.22.1）
+- **Node.js**：`>=20.11.0 <23.0.0`（**强烈推荐 Node 22 LTS**）。Node 24 及更新版本可能与 `better-sqlite3` 预编译 ABI 不兼容，需本地编译或降级。
 - **pnpm**：`9.x`（如未安装，可执行 `corepack enable && corepack prepare pnpm@9.15.0 --activate`）
-- **操作系统**：Linux / macOS（原生依赖 `better-sqlite3` 会在安装时自动拉取预编译或本地编译）
+- **原生编译工具链**（`pnpm install` 编译 `better-sqlite3` 失败时使用）：
+  - **Linux**：`python3`、`make`、`g++`
+  - **macOS**：Xcode Command Line Tools（`xcode-select --install`）
+  - **Windows**：Visual Studio Build Tools（C++ 工作负载）
+- **VS Code / Cursor 扩展宿主**：`^1.95.0`（见 `packages/vscode-ext/package.json` 的 `engines.vscode`）
+- **操作系统**：Linux / macOS / Windows（`better-sqlite3` 会在安装时拉取预编译或本地编译）
+
+### 1.1 GUI 客户端 PATH 与多 Node 版本
+
+Cursor、Claude Desktop 等 GUI 进程的环境变量常与终端不同。若 MCP 日志出现 `node: command not found` 或加载了错误 Node 版本：
+
+- 在 MCP 配置里把 `command` 写成 **Node 22 的绝对路径**（例如 `/usr/bin/node` 或 `~/.nvm/versions/node/v22.x.x/bin/node`），`args` 仍指向 `packages/mcp-server/dist/index.js`。
+- `shub install-mcp` 写入的默认 `command: "node"` 依赖 GUI 进程的 `PATH`；多版本并存时建议手动改为绝对路径。
 
 ---
 
@@ -74,7 +86,12 @@ shub doctor
 }
 ```
 
-（可选）如需指定自定义数据库路径，可在该条目中加上 `"env": { "SESSION_HUB_DB_PATH": "/path/to/index.db" }`。
+（可选）自定义数据目录可在 MCP `env` 中设置：
+
+- `SESSION_HUB_DATA_DIR`：数据根目录（默认 `~/.local/share/session-hub`，索引、归档、导出等均在其下）
+- `SESSION_HUB_DB_PATH`：显式指定 SQLite 文件（优先级高于 `SESSION_HUB_DATA_DIR`）
+
+`shub install-mcp` 会把当前 shell 里已设置的 `SESSION_HUB_DATA_DIR` / `SESSION_HUB_DB_PATH` 写入生成的 MCP `env` 块。
 
 保存后在 Cursor / Grok Build 的 MCP 设置中刷新或重启窗口，确认出现以下 **7 个工具**：
 
@@ -95,7 +112,10 @@ shub doctor
 ./packages/cli/bin/shub install-mcp --target claude
 ```
 
-（Linux 默认写入 `~/.config/Claude/claude_desktop_config.json`。）
+- **Claude Desktop 配置文件路径**（`shub install-mcp --target claude`）：
+  - **macOS**：`~/Library/Application Support/Claude/claude_desktop_config.json`
+  - **Linux**：`~/.config/Claude/claude_desktop_config.json`
+  - **Windows**：`%APPDATA%\Claude\claude_desktop_config.json`
 
 - **Claude Code CLI**（推荐用官方命令注册）：
 
@@ -187,7 +207,7 @@ node packages/mcp-server/dist/index.js --http --port 39217
 # 先构建核心库、CLI 与离线 Webview
 pnpm build
 
-# 打包生成 packages/vscode-ext/session-hub-0.0.0.vsix（约 130 KB）
+# 打包生成 packages/vscode-ext/session-hub-0.0.0.vsix（体积约百余 KB，随构建略有变化）
 pnpm --filter session-hub run package
 
 # 安装到 VS Code 或 Cursor（Grok Build）
@@ -209,7 +229,40 @@ cursor --install-extension packages/vscode-ext/session-hub-0.0.0.vsix
 
 ---
 
-## 6. 常用 CLI 命令速查
+## 6. 本地 Daemon（`shub serve`）
+
+插件与部分自动化通过 loopback HTTP 访问本地 daemon：
+
+```bash
+shub serve [--port N] [--token SECRET] [--watch]
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `--port` | 监听端口（默认 `0` 由系统分配） |
+| `--token` | Bearer 鉴权令牌（默认随机生成；启动时 stdout 打印一行 JSON ready 信息） |
+| `--watch` | 预留文件监听开关（当前实现仍以按需 `reindex` 为主） |
+
+排查：确认 `packages/cli/dist/index.js` 存在；扩展设置 `sessionHub.shubPath` 指向 `packages/cli/bin/shub` 或绝对 `dist/index.js`；401 多为 token 不匹配；`curl -H "Authorization: Bearer <token>" http://127.0.0.1:<port>/health`。
+
+---
+
+## 7. 配置与元数据文件（当前实现）
+
+数据目录（`SESSION_HUB_DATA_DIR` 或默认 `~/.local/share/session-hub`）内常见文件：
+
+| 文件 | 格式 | 说明 |
+| --- | --- | --- |
+| `index.db` | SQLite WAL | 主索引（会话、消息、FTS、文件变更等） |
+| `metadata.json` | JSON | 置顶/隐藏/自定义标题等用户元数据快照（`shub meta` / 扩展修改时写入） |
+| `config.json` | JSON | 预留本地配置槽位（当前版本可为空对象或少量开关；未实现的行为不会在文档中承诺） |
+| `pricing.json` | JSON | 模型单价表（用于 `usage` 费用估算；缺失时使用内置默认） |
+| `archives/` | JSONL + 校验 | `shub archive` 完整快照 |
+| `exports/`、`forks/`、`converted/` | 各类导出产物 | CLI 写入 |
+
+---
+
+## 8. 常用 CLI 命令速查
 
 全部查询/管理命令均支持 `--json` 输出：
 
@@ -234,7 +287,7 @@ shub doctor                                # 环境、目录、DB 与原生模�
 
 ---
 
-## 7. 常见问题排查
+## 9. 常见问题排查
 
 1. **提示找不到 `shub` 或插件连不上 daemon**
    - 确认已执行 `pnpm build` 且 `packages/cli/dist/index.js` 存在；
