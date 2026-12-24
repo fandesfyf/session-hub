@@ -138,8 +138,17 @@ export async function runIncrementalScan(
         continue;
       }
 
+      if (db.isFilePathTombstoned(filePath)) {
+        skipped += 1;
+        continue;
+      }
+
       try {
         const result = await adapter.parseFile(filePath);
+        if (db.isSessionDeleted(result.session.sessionId)) {
+          skipped += 1;
+          continue;
+        }
         const cwd =
           result.session.cwd ??
           result.session.canonicalProjectPath ??

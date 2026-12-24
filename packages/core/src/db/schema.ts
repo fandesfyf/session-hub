@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export function migrate(db: Database.Database): void {
   db.exec(`
@@ -40,7 +40,8 @@ export function migrate(db: Database.Database): void {
       total_deletions INTEGER NOT NULL DEFAULT 0,
       pinned INTEGER NOT NULL DEFAULT 0,
       hidden INTEGER NOT NULL DEFAULT 0,
-      archived INTEGER NOT NULL DEFAULT 0
+      archived INTEGER NOT NULL DEFAULT 0,
+      source_file_path TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_sessions_last_modified ON sessions(last_modified DESC);
@@ -126,12 +127,35 @@ export function migrate(db: Database.Database): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_apply_history_session ON apply_history(session_id, applied_at DESC);
+
+    CREATE TABLE IF NOT EXISTS deleted_sessions (
+      session_id TEXT PRIMARY KEY,
+      file_path TEXT,
+      deleted_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_deleted_sessions_path ON deleted_sessions(file_path);
   `);
 
   const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
     | { value: string }
     | undefined;
   const current = row ? Number.parseInt(row.value, 10) : 0;
+  if (current < 2) {
+    const sessionCols = db
+      .prepare(`PRAGMA table_info(sessions)`)
+      .all() as Array<{ name: string }>;
+    if (!sessionCols.some((c) => c.name === "source_file_path")) {
+      db.exec(`ALTER TABLE sessions ADD COLUMN source_file_path TEXT`);
+    }
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS deleted_sessions (
+        session_id TEXT PRIMARY KEY,
+        file_path TEXT,
+        deleted_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_deleted_sessions_path ON deleted_sessions(file_path);
+    `);
+  }
   if (current < SCHEMA_VERSION) {
     db.prepare(
       "INSERT INTO meta(key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",

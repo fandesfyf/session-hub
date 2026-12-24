@@ -11,6 +11,7 @@ import {
   exportSessionMarkdown,
   importSessionMarkdown,
   importSessionsMarkdownBatch,
+  resolveSessionJsonlArchivePath,
   restoreArchive,
   verifyArchive,
 } from "./archive.js";
@@ -64,6 +65,31 @@ describe("archive", () => {
     const target = path.join(root, "restored.jsonl");
     restoreArchive(record, target);
     expect(fs.readFileSync(target, "utf8")).toBe(fs.readFileSync(source, "utf8"));
+  });
+
+  it("uses source_file_path from markdown import for JSONL archive", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "shub-import-arch-"));
+    tmpDirs.push(root);
+    const jsonl = path.join(root, "original.jsonl");
+    fs.writeFileSync(jsonl, '{"type":"line"}\n');
+    const mdPath = path.join(root, "note.md");
+    const session = sampleSession();
+    const md = exportSessionMarkdown(session, [{ seq: 0, role: "user", text: "x" }]);
+    fs.writeFileSync(mdPath, md);
+    const imported = importSessionMarkdown(md);
+    expect(imported.sourceFilePath).toBe(session.filePath);
+    const importedSession: NormalizedSession = {
+      ...session,
+      filePath: mdPath,
+      sourceFilePath: jsonl,
+    };
+    const archivesDir = path.join(root, "archives");
+    const record = archiveSessionJsonl(
+      session.sessionId,
+      resolveSessionJsonlArchivePath(importedSession),
+      archivesDir,
+    );
+    expect(fs.readFileSync(record.archivePath, "utf8")).toBe('{"type":"line"}\n');
   });
 
   it("exports and imports markdown round-trip", () => {

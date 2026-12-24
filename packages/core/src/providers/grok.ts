@@ -70,7 +70,11 @@ function textFromGrokContent(content: unknown): string {
 }
 
 function titleFromText(text: string, fallback: string): string {
-  const oneLine = text.replace(/\s+/g, " ").trim();
+  const stripped = text
+    .replace(/<\/?user_query>/gi, "")
+    .replace(/<\/?system_reminder>/gi, "")
+    .trim();
+  const oneLine = stripped.replace(/\s+/g, " ").trim();
   if (!oneLine) return fallback;
   return oneLine.length > 120 ? `${oneLine.slice(0, 117)}...` : oneLine;
 }
