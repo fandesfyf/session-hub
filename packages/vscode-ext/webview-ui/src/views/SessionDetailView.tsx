@@ -63,15 +63,18 @@ export function SessionDetailView({
   const provider = meta?.provider ?? (sessionId?.split(":")[0] as ProviderId | undefined);
   const totalTurns = meta?.totalTurns ?? turns.length;
 
+  const sendRef = useRef(send);
+  sendRef.current = send;
+
   useEffect(() => {
     if (!sessionId) return;
-    send({
+    sendRef.current({
       type: "changes/load",
       requestId: nextRequestId(),
       sessionId,
       format: "summary",
     });
-  }, [sessionId, send]);
+  }, [sessionId]);
 
   useEffect(() => {
     if (pendingTurn !== undefined && chatRef.current) {

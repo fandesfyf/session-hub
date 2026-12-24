@@ -274,6 +274,15 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  useEffect(() => {
+    if (!detailLoading || !sessionId) return;
+    const t = window.setTimeout(() => {
+      setDetailLoading(false);
+      setToast("会话加载超时：守护进程可能正忙（后台索引）。请稍后重试或暂停 reindex。");
+    }, 45_000);
+    return () => window.clearTimeout(t);
+  }, [detailLoading, sessionId]);
+
   const openSession = useCallback(
     (id: SessionId, turn?: number, targetView: AppView = "session", inplace = false) => {
       setSessionId(id);
