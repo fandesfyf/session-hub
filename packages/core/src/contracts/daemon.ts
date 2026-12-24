@@ -89,6 +89,15 @@ export const SessionFacetsSchema = z.object({
       models: z.record(z.string(), z.number().int().nonnegative()),
     }),
   ),
+  by_project: z
+    .array(
+      z.object({
+        key: z.string(),
+        path: z.string(),
+        count: z.number().int().nonnegative(),
+      }),
+    )
+    .optional(),
 });
 
 export const ListSessionsQuerySchema = z.object({
