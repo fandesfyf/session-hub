@@ -91,11 +91,17 @@ function fileChangesFromAntigravityTools(
   turnIndex: number,
   timestamp?: string,
 ): FileChangeRecord[] {
-  const readLike = new Set(["read_file", "read", "Write", "write_file"]);
+  const readLike = new Set(["read_file", "read"]);
   const writeLike = new Set(["write_file", "Write", "edit_file", "Edit"]);
   const changes: FileChangeRecord[] = [];
   for (const tool of tools) {
     if (!tool.argumentsJson) continue;
+    if (readLike.has(tool.name)) {
+      continue;
+    }
+    if (!writeLike.has(tool.name)) {
+      continue;
+    }
     let args: Record<string, unknown>;
     try {
       args = JSON.parse(tool.argumentsJson) as Record<string, unknown>;
@@ -108,10 +114,7 @@ function fileChangesFromAntigravityTools(
       (typeof args.file_path === "string" && args.file_path) ||
       "";
     if (!filePath) continue;
-    if (!readLike.has(tool.name) && !writeLike.has(tool.name)) continue;
-    const operation: FileChangeRecord["operation"] = writeLike.has(tool.name)
-      ? "edit"
-      : "edit";
+    const operation: FileChangeRecord["operation"] = "edit";
     changes.push({
       filePath,
       operation,

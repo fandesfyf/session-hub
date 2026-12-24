@@ -24,6 +24,7 @@ describe("antigravity provider", () => {
     expect(turns.length).toBeGreaterThanOrEqual(2);
     const planner = turns.find((t) => t.toolCalls?.length);
     expect(planner?.toolCalls?.[0]?.name).toBe("read_file");
+    expect(planner?.fileChanges?.length ?? 0).toBe(0);
     expect(session.title).toContain("widget API");
   });
 

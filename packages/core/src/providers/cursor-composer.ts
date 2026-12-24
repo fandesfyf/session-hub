@@ -67,6 +67,28 @@ export function parseTokenCountField(
 }
 
 /** Token usage from `composerData:<id>` when bubble rows only carry zeros. */
+/** Parse `composerData.createdAt` (ms number or ISO string) to ISO timestamp. */
+export function extractCreatedAtFromComposerDataJson(
+  jsonText: string,
+): string | undefined {
+  try {
+    const o = JSON.parse(jsonText) as { createdAt?: number | string };
+    const raw = o.createdAt;
+    if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+      return new Date(raw).toISOString();
+    }
+    if (typeof raw === "string" && raw.trim()) {
+      const t = Date.parse(raw);
+      if (Number.isFinite(t)) {
+        return new Date(t).toISOString();
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 export function extractTokenUsageFromComposerDataJson(
   jsonText: string,
 ): CursorTokenUsage | undefined {
@@ -345,6 +367,32 @@ function rowToString(value: Buffer | string | undefined): string | undefined {
     return undefined;
   }
   return typeof value === "string" ? value : value.toString("utf8");
+}
+
+export function lookupCursorComposerCreatedAt(
+  rawId: string,
+  dbPath: string = defaultCursorStateVscdbPath(),
+): string | undefined {
+  if (!rawId) {
+    return undefined;
+  }
+  const db = readonlyCursorDb(dbPath);
+  if (!db) {
+    return undefined;
+  }
+  try {
+    const row = db
+      .prepare("SELECT value FROM cursorDiskKV WHERE key = ?")
+      .get(`composerData:${rawId}`) as { value: Buffer | string } | undefined;
+    if (!row?.value) {
+      return undefined;
+    }
+    const text =
+      typeof row.value === "string" ? row.value : row.value.toString("utf8");
+    return extractCreatedAtFromComposerDataJson(text);
+  } catch {
+    return undefined;
+  }
 }
 
 export function lookupCursorComposerModel(

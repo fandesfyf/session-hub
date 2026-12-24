@@ -28,6 +28,25 @@ import { buildCodexResumeCommand } from "./resume-commands.js";
 
 export const CODEX_PARSER_VERSION = "1.0.1";
 
+/** Skip injected AGENTS.md / env context when picking the session title from user messages. */
+export function isCodexSyntheticUserMessage(text: string): boolean {
+  const t = text.trim();
+  if (/^#\s*AGENTS\.md\s+instructions\b/i.test(t)) {
+    return true;
+  }
+  if (/<\s*environment_details\b/i.test(t)) {
+    return true;
+  }
+  if (
+    /^\/[\w./~-]+\s+\S+\s+\d{4}-\d{2}-\d{2}/.test(t) &&
+    !t.includes("?") &&
+    t.length < 400
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export interface CodexTokenUsage {
   input: number;
   output: number;
@@ -388,7 +407,7 @@ async function parseCodexFile(filePath: string): Promise<ProviderParseResult> {
           }
           if (role === "user") {
             finalizeDraft();
-            if (!title && text) {
+            if (!title && text && !isCodexSyntheticUserMessage(text)) {
               title = titleFromUserText(text);
             }
             userCount += 1;

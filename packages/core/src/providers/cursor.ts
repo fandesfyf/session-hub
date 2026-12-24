@@ -20,6 +20,7 @@ import {
 import { calculateCost } from "../services/pricing.js";
 import {
   lookupCursorChatStoreModel,
+  lookupCursorComposerCreatedAt,
   lookupCursorComposerModel,
   lookupCursorComposerTokenUsage,
 } from "./cursor-composer.js";
@@ -296,6 +297,7 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
     inputTokens,
     outputTokens,
   });
+  const startTime = lookupCursorComposerCreatedAt(rawId);
 
   if (!title) {
     title = `Cursor ${rawId.slice(0, 8)}`;
@@ -340,6 +342,7 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
       ? { modelsUsed: [...modelsUsed] }
       : {}),
     ...(costBreakdown.totalUsd > 0 ? { totalCost: costBreakdown.totalUsd } : {}),
+    ...(startTime ? { startTime } : {}),
   };
 
   return { session, turns, stats };

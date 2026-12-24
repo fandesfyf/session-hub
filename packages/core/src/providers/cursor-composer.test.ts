@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   bubbleIdKeyRange,
   extractModelFromChatStoreSystemText,
+  extractCreatedAtFromComposerDataJson,
   extractModelNameFromComposerDataJson,
   extractTokenUsageFromComposerDataJson,
   extractTokenUsageFromBubbleJson,
@@ -61,6 +62,20 @@ describe("cursor composer model extraction", () => {
         "You are an AI coding assistant, powered by Opus 4.6.\n\nYou are an interactive CLI tool.",
       ),
     ).toBe("claude-opus-4.6");
+  });
+});
+
+describe("cursor composer createdAt", () => {
+  it("parses ms number and ISO string", () => {
+    const iso = extractCreatedAtFromComposerDataJson(
+      JSON.stringify({ createdAt: 1_796_953_701_948 }),
+    );
+    expect(iso).toBe(new Date(1_796_953_701_948).toISOString());
+    expect(
+      extractCreatedAtFromComposerDataJson(
+        JSON.stringify({ createdAt: "2026-12-01T12:00:00.000Z" }),
+      ),
+    ).toBe("2026-12-01T12:00:00.000Z");
   });
 });
 
