@@ -1,3 +1,9 @@
+let cliJsonMode = false;
+
+export function setCliJsonMode(enabled: boolean): void {
+  cliJsonMode = enabled;
+}
+
 export function wantsJson(argv: string[]): boolean {
   return argv.includes("--json");
 }
@@ -19,7 +25,11 @@ export function emit(
 }
 
 export function fail(message: string, code = 1): never {
-  process.stderr.write(`shub: ${message}\n`);
+  if (cliJsonMode) {
+    process.stdout.write(`${JSON.stringify({ ok: false, error: message })}\n`);
+  } else {
+    process.stderr.write(`shub: ${message}\n`);
+  }
   process.exit(code);
 }
 

@@ -21,7 +21,11 @@ import {
 import { openDb, refreshIndex } from "./lib/db.js";
 import { startDaemon } from "./lib/daemon-server.js";
 import { runDoctor } from "./lib/doctor.js";
-import { installMcp, installSkill, type InstallTarget } from "./lib/install.js";
+import {
+  installMcp,
+  installSkill,
+  parseInstallTarget,
+} from "./lib/install.js";
 import {
   buildContext,
   getFileTimeline,
@@ -36,6 +40,7 @@ import {
   emit,
   fail,
   hasFlag,
+  setCliJsonMode,
   takeFlag,
   takeOptionalNumber,
   wantsJson,
@@ -55,7 +60,8 @@ export async function runCli(argv: string[]): Promise<number> {
 
   const cmd = argv[0]!;
   const args = [...argv.slice(1)];
-  const json = wantsJson(args);
+  const json = wantsJson(argv);
+  setCliJsonMode(json);
 
   try {
     switch (cmd) {
@@ -524,6 +530,9 @@ async function cmdFork(args: string[], json: boolean): Promise<number> {
     fail("fork requires --turn <N>");
   }
   const turn = Number.parseInt(turnStr, 10);
+  if (!Number.isFinite(turn) || !Number.isInteger(turn) || turn < 1) {
+    fail("fork --turn must be a positive integer (>= 1)");
+  }
   const outFile = takeFlag(args, "--out");
   const db = openDb();
   const resolved = db.resolveSessionId(sessionIdArg);
@@ -572,6 +581,21 @@ async function cmdConvert(args: string[], json: boolean): Promise<number> {
   }
   if (!fs.existsSync(session.filePath)) {
     fail("source JSONL missing");
+  }
+  if (to === session.provider) {
+    fail(
+      `convert cannot map ${session.provider} -> ${to}; supported pairs: claude -> codex, codex -> claude`,
+    );
+  }
+  if (to === "codex" && session.provider !== "claude") {
+    fail(
+      `convert to codex requires a claude session (got ${session.provider}); supported: claude -> codex`,
+    );
+  }
+  if (to === "claude" && session.provider !== "codex") {
+    fail(
+      `convert to claude requires a codex session (got ${session.provider}); supported: codex -> claude`,
+    );
   }
   const lines = fs.readFileSync(session.filePath, "utf8").split("\n").filter(Boolean);
   let converted: string[];
@@ -635,7 +659,7 @@ async function cmdServe(args: string[], json: boolean): Promise<number> {
 }
 
 function cmdInstallMcp(args: string[], json: boolean): number {
-  const target = (takeFlag(args, "--target") ?? "all") as InstallTarget;
+  const target = parseInstallTarget(takeFlag(args, "--target") ?? "all");
   const dryRun = hasFlag(args, "--dry-run");
   const results = installMcp(target, dryRun);
   emit({ results }, json);
@@ -643,7 +667,7 @@ function cmdInstallMcp(args: string[], json: boolean): number {
 }
 
 function cmdInstallSkill(args: string[], json: boolean): number {
-  const target = (takeFlag(args, "--target") ?? "all") as InstallTarget;
+  const target = parseInstallTarget(takeFlag(args, "--target") ?? "all");
   const dryRun = hasFlag(args, "--dry-run");
   const results = installSkill(target, dryRun);
   emit({ results }, json);
