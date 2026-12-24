@@ -88,7 +88,22 @@ const BUILTIN_MODELS: Record<string, ModelPricingRates> = {
     inputPerMillion: 0.3,
     outputPerMillion: 0.5,
   },
-  // Offline estimated rates for Cursor Composer models; override via ~/.local/share/session-hub/pricing.json.
+  // Offline estimated rates for Grok 4.x and Cursor Composer models; override via ~/.local/share/session-hub/pricing.json.
+  "grok-4.7": {
+    inputPerMillion: 3,
+    outputPerMillion: 15,
+    cacheReadPerMillion: 0.75,
+  },
+  "grok-4.6": {
+    inputPerMillion: 3,
+    outputPerMillion: 15,
+    cacheReadPerMillion: 0.75,
+  },
+  "grok-4.5": {
+    inputPerMillion: 3,
+    outputPerMillion: 15,
+    cacheReadPerMillion: 0.75,
+  },
   "composer-2.5": {
     inputPerMillion: 0.5,
     outputPerMillion: 2.5,

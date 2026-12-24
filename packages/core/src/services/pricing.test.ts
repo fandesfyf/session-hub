@@ -57,6 +57,19 @@ describe("pricing", () => {
     expect(fastCost.totalUsd).toBe(0.5);
   });
 
+  it("calculates estimated cost for Grok 4.x models", () => {
+    const cost = calculateCost("grok-4.7", {
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+    });
+    expect(cost.totalUsd).toBe(18);
+    const cursorGrok = calculateCost("cursor-grok-4.6-high-fast", {
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+    });
+    expect(cursorGrok.totalUsd).toBe(3);
+  });
+
   it("merges custom pricing file overrides", () => {
     const customPath = path.join(os.tmpdir(), `pricing-${Date.now()}.json`);
     tmpFiles.push(customPath);
