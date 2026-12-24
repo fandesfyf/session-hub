@@ -18,7 +18,7 @@ export function DashboardView({
   timeframe?: "7d" | "30d" | "all";
   onTimeframeChange?: (tf: "7d" | "30d" | "all") => void;
 }) {
-  const noLocalTokens = new Set(data?.providers_without_local_tokens ?? ["cursor", "grok"]);
+  const noLocalTokens = new Set(data?.providers_without_local_tokens ?? ["grok"]);
   const totals = useMemo(() => {
     if (!data) return null;
     if (data.totals) return data.totals;

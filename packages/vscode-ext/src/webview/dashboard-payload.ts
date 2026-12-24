@@ -101,7 +101,7 @@ export function buildUsageDashboardPayload(
       b.cache_creation_tokens;
   }
 
-  const PROVIDERS_WITHOUT_LOCAL_TOKENS = new Set(["cursor", "grok"]);
+  const PROVIDERS_WITHOUT_LOCAL_TOKENS = new Set(["grok"]);
 
   return {
     buckets: providerBuckets,
