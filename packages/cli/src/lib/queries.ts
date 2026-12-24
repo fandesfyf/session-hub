@@ -932,8 +932,9 @@ export function getFileTimeline(
     turn_indices?: number[] | undefined;
   }>;
 } {
-  const hits = db.getFileSessions(file, 500);
-  const limit = params.limit ?? 10;
+  const sessionLimit = Math.min(Math.max(1, params.limit ?? 200), 5_000);
+  const hitRowLimit = Math.min(sessionLimit * 40, 50_000);
+  const hits = db.getFileSessions(file, hitRowLimit);
   const grouped = new Map<
     string,
     {
@@ -990,7 +991,7 @@ export function getFileTimeline(
 
   return {
     file_query: file,
-    sessions: sessions.slice(0, limit),
+    sessions: sessions.slice(0, sessionLimit),
   };
 }
 
