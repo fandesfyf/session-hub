@@ -124,7 +124,8 @@ export function SessionsView({
     if (projectFilter) {
       list = list.filter((s) => projectKey(s) === projectFilter);
     }
-    const q = localQuery.trim().toLowerCase();
+    const raw = localQuery.trim();
+    const q = (raw.startsWith("@") ? raw.slice(1).trim() : raw).toLowerCase();
     if (q) {
       list = list.filter(
         (s) =>
@@ -223,7 +224,7 @@ export function SessionsView({
           e.preventDefault();
           const q = localQuery.trim();
           if (!q) return;
-          onRunSearch(q, "quick");
+          onRunSearch(q, searchMode);
         }}
       >
         <input
@@ -253,7 +254,11 @@ export function SessionsView({
 
       <div className="session-groups">
         {groups.length === 0 ? (
-          <p className="muted empty-hint">暂无会话。请确认 daemon 已连接并点击刷新。</p>
+          <p className="muted empty-hint">
+            {sessions.length > 0
+              ? "无匹配会话，请调整筛选条件。"
+              : "暂无会话。请确认 daemon 已连接并点击刷新。"}
+          </p>
         ) : (
           groups.map((g) => (
             <ProjectGroupBlock

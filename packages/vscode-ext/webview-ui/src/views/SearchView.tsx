@@ -23,6 +23,7 @@ export function SearchView({
   hint,
   nextCursor,
   loading,
+  elapsedMs,
   onOpenSession,
   onSearch,
   initialPageMode = "fulltext",
@@ -38,6 +39,7 @@ export function SearchView({
   hint?: string;
   nextCursor?: string;
   loading: boolean;
+  elapsedMs?: number | undefined;
   onOpenSession: (sessionId: SessionId, turn?: number) => void;
   onSearch: (params: {
     query: string;
@@ -221,6 +223,13 @@ export function SearchView({
           </div>
 
           {hint ? <p className="hint-banner">{hint}</p> : null}
+
+          {!loading && query.trim() ? (
+            <p className="muted search-result-meta">
+              {filtered.length} 条结果
+              {elapsedMs != null ? ` · ${Math.round(elapsedMs)} ms` : ""}
+            </p>
+          ) : null}
 
           <ul className="search-results">
             {filtered.map((s) => (

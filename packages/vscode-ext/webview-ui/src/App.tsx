@@ -61,6 +61,7 @@ export function App() {
   const [searchHint, setSearchHint] = useState<string | undefined>();
   const [searchCursor, setSearchCursor] = useState<string | undefined>();
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchElapsedMs, setSearchElapsedMs] = useState<number | undefined>();
 
   const [changes, setChanges] = useState<SessionChangesPayload | null>(null);
   const [usage, setUsage] = useState<UsageDashboardPayload | null>(null);
@@ -75,6 +76,7 @@ export function App() {
 
   const searchAppendRef = useRef(false);
   const activeSearchRequestIdRef = useRef<string | undefined>(undefined);
+  const searchStartMsRef = useRef<number | undefined>(undefined);
   const listLimitRef = useRef(1000);
   const listNextOffsetRef = useRef(0);
   const refreshAllRef = useRef<() => void>(() => undefined);
@@ -138,6 +140,9 @@ export function App() {
         );
         searchAppendRef.current = false;
         setSearchLoading(false);
+        if (searchStartMsRef.current != null) {
+          setSearchElapsedMs(performance.now() - searchStartMsRef.current);
+        }
         break;
       case "changes/detail":
         try {
@@ -303,6 +308,8 @@ export function App() {
       if (params.requestId) {
         activeSearchRequestIdRef.current = params.requestId;
       }
+      searchStartMsRef.current = performance.now();
+      setSearchElapsedMs(undefined);
     },
     [],
   );
@@ -311,9 +318,16 @@ export function App() {
     (query: string, mode: "quick" | "deep") => {
       setSearchPageMode("fulltext");
       setView("search");
-      onSearch({ query, mode });
+      const requestId = nextRequestId();
+      onSearch({ query, mode, requestId });
+      bridge.send({
+        type: "search",
+        requestId,
+        query,
+        mode,
+      });
     },
-    [onSearch],
+    [onSearch, bridge],
   );
 
   const loadAllSessions = useCallback(() => {
@@ -398,6 +412,7 @@ export function App() {
             hint={searchHint}
             nextCursor={searchCursor}
             loading={searchLoading}
+            elapsedMs={searchElapsedMs}
             onOpenSession={(id) => openSession(id)}
             onSearch={onSearch}
             initialPageMode={searchPageMode}
