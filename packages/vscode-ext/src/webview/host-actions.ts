@@ -37,6 +37,8 @@ export async function hostExportMarkdown(
   }
 }
 
+export { hostRenameSession, type RenamePromptFn } from "./host-rename.js";
+
 export async function hostArchiveSession(
   daemon: DaemonClient,
   sessionId: SessionId,

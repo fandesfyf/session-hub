@@ -14,6 +14,7 @@ import type { WebviewShellMode } from "./html.js";
 import {
   hostArchiveSession,
   hostExportMarkdown,
+  hostRenameSession,
   hostResumeSession,
 } from "./host-actions.js";
 import {
@@ -228,6 +229,24 @@ export class SessionHubMessageHost {
       case "host/archive":
         await hostArchiveSession(this.deps.daemon, msg.sessionId);
         break;
+      case "host/rename": {
+        const renamed = await hostRenameSession(
+          this.deps.daemon,
+          msg.sessionId,
+          msg.title,
+          (current) =>
+            vscode.window.showInputBox({
+              title: "重命名会话",
+              prompt: "新标题",
+              value: current,
+            }),
+        );
+        if (renamed) {
+          await this.openSession(msg.sessionId, undefined, msg.requestId);
+          await this.postSessionsList({ type: "sessions/list", limit: 100 });
+        }
+        break;
+      }
       default:
         break;
     }

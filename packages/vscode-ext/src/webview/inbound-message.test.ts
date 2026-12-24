@@ -73,6 +73,22 @@ describe("parseInboundWebviewMessage", () => {
     expect(r.kind).toBe("extension");
   });
 
+  it("parses host/rename", () => {
+    const r = parseInboundWebviewMessage({
+      type: "host/rename",
+      sessionId: "claude:xyz",
+      title: "Current",
+    });
+    expect(r).toMatchObject({
+      kind: "extension",
+      message: {
+        type: "host/rename",
+        sessionId: "claude:xyz",
+        title: "Current",
+      },
+    });
+  });
+
   it("parses host/resume with copyOnly", () => {
     const r = parseInboundWebviewMessage({
       type: "host/resume",
