@@ -95,15 +95,68 @@ export async function probeDaemonHealth(
   }
 }
 
-export function tryAcquireDaemonSpawnLock(): number | undefined {
+function readDaemonSpawnLockPid(lockPath: string): number | undefined {
+  try {
+    const raw = fs.readFileSync(lockPath, "utf8").trim();
+    if (!raw) {
+      return undefined;
+    }
+    const pid = Number(raw);
+    return Number.isFinite(pid) && pid > 0 ? pid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Remove lock file when the recorded holder process is gone (or lock is empty / legacy). */
+export function reclaimStaleDaemonSpawnLock(): boolean {
+  const lock = daemonSpawnLockPath();
+  if (!fs.existsSync(lock)) {
+    return false;
+  }
+  const pid = readDaemonSpawnLockPid(lock);
+  if (pid !== undefined && isProcessAlive(pid)) {
+    return false;
+  }
+  try {
+    fs.unlinkSync(lock);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function openDaemonSpawnLockExclusive(): number | undefined {
   const lock = daemonSpawnLockPath();
   fs.mkdirSync(resolveDataDir(), { recursive: true });
   try {
     const fd = fs.openSync(lock, "wx");
+    try {
+      fs.writeSync(fd, String(process.pid));
+    } catch {
+      fs.closeSync(fd);
+      try {
+        fs.unlinkSync(lock);
+      } catch {
+        /* ignore */
+      }
+      return undefined;
+    }
     return fd;
   } catch {
     return undefined;
   }
+}
+
+export function tryAcquireDaemonSpawnLock(): number | undefined {
+  let fd = openDaemonSpawnLockExclusive();
+  if (fd !== undefined) {
+    return fd;
+  }
+  if (reclaimStaleDaemonSpawnLock()) {
+    fd = openDaemonSpawnLockExclusive();
+  }
+  return fd;
 }
 
 export function releaseDaemonSpawnLock(fd: number | undefined): void {
