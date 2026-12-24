@@ -33,6 +33,20 @@ describe("daemon HTTP status codes", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 400 for whitespace-only search query", async () => {
+    db = new SessionHubDatabase({ memory: true });
+    daemon = await startDaemon({ db, token: "tok2b" });
+    const res = await fetch(`http://127.0.0.1:${daemon.port}/sessions/search`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer tok2b",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ query: "   " }),
+    });
+    expect(res.status).toBe(400);
+  });
+
   it("returns 400 for empty search query", async () => {
     db = new SessionHubDatabase({ memory: true });
     daemon = await startDaemon({ db, token: "tok2" });

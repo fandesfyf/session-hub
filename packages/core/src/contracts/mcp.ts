@@ -191,7 +191,7 @@ export const FileChangeDiffSchema = FileChangeSummarySchema.extend({
 export const GetSessionChangesOutputSchema = z.object({
   session_id: SessionIdSchema,
   format: SessionChangesFormatSchema,
-  files: z.array(z.union([FileChangeSummarySchema, FileChangeDiffSchema])),
+  files: z.array(z.union([FileChangeDiffSchema, FileChangeSummarySchema])),
   truncated: z.boolean().optional(),
 });
 

@@ -83,7 +83,7 @@ export const ListSessionsResponseSchema = z.object({
 // --- POST /sessions/search ---
 
 export const SearchSessionsRequestSchema = z.object({
-  query: z.string().min(1),
+  query: z.string().trim().min(1),
   mode: SearchModeSchema.default("quick"),
   cursor: z.string().optional(),
   tool: ProviderIdSchema.optional(),
