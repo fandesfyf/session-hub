@@ -30,12 +30,15 @@ export function runShubCli(
 ): Promise<{ code: number | null; output: string }> {
   const shub = resolveShub(context);
   const isJs = shub.endsWith(".js");
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const proc = isJs
       ? spawn(process.execPath, [shub, ...args], {
           stdio: ["ignore", "pipe", "pipe"],
         })
       : spawn(shub, args, { stdio: ["ignore", "pipe", "pipe"] });
+    proc.on("error", (err) => {
+      reject(err);
+    });
     let out = "";
     proc.stdout?.on("data", (c) => {
       out += c.toString();

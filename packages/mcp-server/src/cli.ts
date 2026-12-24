@@ -30,7 +30,9 @@ function resolveBearerToken(): string {
   return generated;
 }
 
-async function readJsonBody(req: import("node:http").IncomingMessage): Promise<unknown> {
+async function readJsonBody(
+  req: import("node:http").IncomingMessage,
+): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
@@ -39,7 +41,16 @@ async function readJsonBody(req: import("node:http").IncomingMessage): Promise<u
     return undefined;
   }
   const raw = Buffer.concat(chunks).toString("utf8");
-  return raw ? JSON.parse(raw) : undefined;
+  if (!raw) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    const err = new Error("Invalid JSON body");
+    (err as Error & { statusCode: number }).statusCode = 400;
+    throw err;
+  }
 }
 
 export async function runMcpCli(argv: string[], hostOverride?: McpToolHost): Promise<void> {
@@ -82,8 +93,15 @@ export async function runMcpCli(argv: string[], hostOverride?: McpToolHost): Pro
       } catch (err) {
         console.error("[session-hub-mcp] HTTP error:", err);
         if (!res.headersSent) {
-          res.writeHead(500);
-          res.end("Internal error");
+          const status =
+            err &&
+            typeof err === "object" &&
+            "statusCode" in err &&
+            typeof (err as { statusCode: number }).statusCode === "number"
+              ? (err as { statusCode: number }).statusCode
+              : 500;
+          res.writeHead(status);
+          res.end(status === 400 ? "Bad request" : "Internal error");
         }
       }
     });

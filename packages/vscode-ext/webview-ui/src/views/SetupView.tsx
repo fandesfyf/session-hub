@@ -4,7 +4,7 @@ import type { SetupInstallTarget, SetupStatusPayload, SetupTargetStatus } from "
 
 const TARGET_LABELS: Record<SetupInstallTarget, string> = {
   cursor: "Cursor (Grok Build)",
-  claude: "Claude Code",
+  claude: "Claude Desktop",
   codex: "Codex",
 };
 

@@ -17,33 +17,75 @@ export function DiffReviewView({
     session_id: SessionId;
     files: Array<FileChangeSummary | FileChangeDiff>;
     truncated?: boolean;
+    format?: "summary" | "diff";
   } | null;
   onSelectSession: (id: SessionId) => void;
 }) {
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"unified" | "split">("unified");
+  const [fileList, setFileList] = useState<FileChangeSummary[]>([]);
+  const [diffByFile, setDiffByFile] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    setSelectedFile(null);
+    setFileList([]);
+    setDiffByFile({});
     if (sessionId) {
       send({
         type: "changes/load",
         requestId: nextRequestId(),
         sessionId,
-        format: "diff",
+        format: "summary",
       });
     }
   }, [sessionId, send]);
 
   useEffect(() => {
-    const first = changesPayload?.files[0];
-    if (first && !selectedFile) {
-      setSelectedFile(first.file_path);
+    if (!changesPayload) {
+      return;
+    }
+    if (changesPayload.format === "summary" || changesPayload.files.every((f) => !isFileChangeDiff(f))) {
+      setFileList(
+        changesPayload.files.map((f) => {
+          if (isFileChangeDiff(f)) {
+            const { diff: _d, truncated: _t, ...rest } = f;
+            return rest;
+          }
+          return f;
+        }),
+      );
+      const first = changesPayload.files[0];
+      if (first && !selectedFile) {
+        setSelectedFile(first.file_path);
+      }
+      return;
+    }
+    for (const f of changesPayload.files) {
+      if (isFileChangeDiff(f) && f.diff) {
+        setDiffByFile((prev) => ({ ...prev, [f.file_path]: f.diff }));
+      }
     }
   }, [changesPayload, selectedFile]);
 
-  const files = changesPayload?.files ?? [];
+  useEffect(() => {
+    if (!sessionId || !selectedFile) {
+      return;
+    }
+    if (diffByFile[selectedFile]) {
+      return;
+    }
+    send({
+      type: "changes/load",
+      requestId: nextRequestId(),
+      sessionId,
+      format: "diff",
+      file: selectedFile,
+    });
+  }, [sessionId, selectedFile, send, diffByFile]);
+
+  const files = fileList;
   const current = files.find((f) => f.file_path === selectedFile);
-  const diffText = current && isFileChangeDiff(current) ? current.diff : "";
+  const diffText = selectedFile ? diffByFile[selectedFile] ?? "" : "";
 
   if (!sessionId) {
     return (
@@ -87,14 +129,16 @@ export function DiffReviewView({
           ))}
         </ul>
         <div className="diff-pane">
-          {diffText ? (
+          {!selectedFile ? (
+            <p className="muted">选择左侧文件查看 diff。</p>
+          ) : diffText ? (
             viewMode === "unified" ? (
               <UnifiedDiff lines={parseUnifiedDiff(diffText)} />
             ) : (
               <SplitDiff lines={parseUnifiedDiff(diffText)} />
             )
           ) : (
-            <p className="muted">选择文件查看 diff（宿主需实现 changes/load）。</p>
+            <p className="muted">该文件暂无 diff 内容，或正在加载。</p>
           )}
         </div>
       </div>

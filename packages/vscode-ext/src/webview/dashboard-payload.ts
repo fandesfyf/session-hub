@@ -10,6 +10,8 @@ export interface DaemonUsageData {
     estimated_cost_usd: number;
     session_count: number;
   }>;
+  provider_buckets?: DaemonUsageData["buckets"];
+  model_buckets?: DaemonUsageData["buckets"];
   quota_snapshots?: Array<{
     provider: ProviderId;
     recorded_at: string;
@@ -22,6 +24,7 @@ export interface DaemonUsageData {
 /** Webview `UsageDashboardPayload` shape (see webview-ui/src/types.ts). */
 export interface UsageDashboardPayloadJson {
   buckets: DaemonUsageData["buckets"];
+  model_buckets: DaemonUsageData["buckets"];
   quota_snapshots?: DaemonUsageData["quota_snapshots"];
   totals?: {
     session_count: number;
@@ -43,7 +46,12 @@ export function buildUsageDashboardPayload(
   let estimated_cost_usd = 0;
   const by_provider: UsageDashboardPayloadJson["by_provider"] = {};
 
-  for (const b of usage.buckets) {
+  const providerBuckets =
+    usage.provider_buckets && usage.provider_buckets.length > 0
+      ? usage.provider_buckets
+      : usage.buckets;
+
+  for (const b of providerBuckets) {
     session_count += b.session_count;
     const tokens =
       b.input_tokens +
@@ -65,8 +73,14 @@ export function buildUsageDashboardPayload(
     };
   }
 
+  const model_buckets =
+    usage.model_buckets && usage.model_buckets.length > 0
+      ? usage.model_buckets
+      : providerBuckets;
+
   return {
-    buckets: usage.buckets,
+    buckets: providerBuckets,
+    model_buckets,
     quota_snapshots: usage.quota_snapshots,
     totals: { session_count, total_tokens, estimated_cost_usd },
     by_provider,
