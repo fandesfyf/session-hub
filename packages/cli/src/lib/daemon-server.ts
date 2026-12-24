@@ -11,6 +11,8 @@ import {
   UsageQuerySchema,
   runIncrementalScan,
   resolveDbPath,
+  buildCursorQuotaSnapshotFromMembership,
+  lookupCursorMembershipSnapshot,
   type ProviderId,
   type SessionHubDatabase,
   type SessionId,
@@ -437,11 +439,38 @@ async function route(
     } else if (groupBy === "day") {
       buckets = dailyBuckets as UsageBucketWire[];
     }
+    const quota_snapshots: Array<{
+      provider: ProviderId;
+      recorded_at: string;
+      used_pct?: number;
+      resets_at?: string;
+      raw_json: string;
+    }> = [];
+    const codexQuota = db.getLatestQuota("codex");
+    if (codexQuota) {
+      quota_snapshots.push({
+        provider: "codex",
+        recorded_at: codexQuota.recordedAt,
+        used_pct: codexQuota.usedPct,
+        resets_at: codexQuota.resetsAt,
+        raw_json: codexQuota.rawJson,
+      });
+    }
+    const cursorMembership = lookupCursorMembershipSnapshot();
+    if (cursorMembership) {
+      const snap = buildCursorQuotaSnapshotFromMembership(cursorMembership);
+      quota_snapshots.push({
+        provider: "cursor",
+        recorded_at: snap.recordedAt,
+        raw_json: snap.rawJson,
+      });
+    }
     const data = {
       buckets,
       provider_buckets: providerBuckets,
       model_buckets: modelBuckets,
       daily_buckets: dailyBuckets,
+      quota_snapshots,
     };
     sendJson(res, 200, { ok: true, data });
     return;
