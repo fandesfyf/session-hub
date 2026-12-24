@@ -7,3 +7,8 @@ export * from "../../core/src/contracts/daemon.js";
 export * from "../../core/src/contracts/webview.js";
 
 export { getProviderAdapter } from "../../core/src/providers/index.js";
+export {
+  buildCodexResumeCommand,
+  buildCursorResumeCommand,
+  buildGrokResumeCommand,
+} from "../../core/src/providers/resume-commands.js";

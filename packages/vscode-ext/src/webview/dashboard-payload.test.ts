@@ -62,4 +62,35 @@ describe("buildUsageDashboardPayload", () => {
     });
     expect(payload.model_buckets[0]?.key).toBe("gpt-5");
   });
+
+  it("builds activity_by_day from daily_buckets", () => {
+    const payload = buildUsageDashboardPayload({
+      buckets: [],
+      provider_buckets: [],
+      model_buckets: [],
+      daily_buckets: [
+        {
+          key: "2026-01-01",
+          input_tokens: 10,
+          output_tokens: 5,
+          cache_read_tokens: 0,
+          cache_creation_tokens: 0,
+          estimated_cost_usd: 0.01,
+          session_count: 3,
+        },
+        {
+          key: "2026-01-02",
+          input_tokens: 1,
+          output_tokens: 0,
+          cache_read_tokens: 0,
+          cache_creation_tokens: 0,
+          estimated_cost_usd: 0,
+          session_count: 2,
+        },
+      ],
+    });
+    expect(payload.activity_by_day?.["2026-01-01"]).toBe(3);
+    expect(payload.activity_by_day?.["2026-01-02"]).toBe(2);
+    expect(payload.tokens_by_day?.["2026-01-01"]).toBe(15);
+  });
 });

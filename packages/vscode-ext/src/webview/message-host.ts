@@ -13,6 +13,7 @@ import { runApplyWithConfirmation } from "./apply-change.js";
 import type { WebviewShellMode } from "./html.js";
 import {
   hostArchiveSession,
+  hostCopyText,
   hostExportMarkdown,
   hostRenameSession,
   hostResumeSession,
@@ -49,6 +50,9 @@ export type SessionsListHostMessage = {
   currentWorkspace?: string;
   totalCount?: number;
   facets?: SessionListFacetsPayload;
+  append?: boolean;
+  hasMore?: boolean;
+  nextOffset?: number;
 };
 
 export type SessionDetailHostMessage = {
@@ -71,6 +75,7 @@ export type HostToWebviewMessage =
   | Exclude<WebviewToUiMessage, { type: "sessions/list" } | { type: "session/detail" }>
   | SessionsListHostMessage
   | SessionDetailHostMessage
+  | { type: "ui/toast"; requestId?: string; message: string }
   | {
       type: "changes/detail";
       requestId?: string;
@@ -102,6 +107,65 @@ export interface SessionHubMessageHostDeps {
   metaStore: SessionMetaStore;
   mode: WebviewShellMode;
   post: (message: HostToWebviewMessage) => void;
+}
+
+function resolveSessionListLimit(explicit?: number): number {
+  const cfg = vscode.workspace.getConfiguration("sessionHub");
+  const pageSize = cfg.get<number>("sessionList.pageSize", 1000);
+  const fromCfg = pageSize === 0 ? 10_000 : Math.min(Math.max(pageSize, 50), 10_000);
+  if (explicit === undefined) {
+    return fromCfg;
+  }
+  return Math.min(Math.max(explicit, 1), 10_000);
+}
+
+function usageRangeForTimeframe(
+  timeframe?: "7d" | "30d" | "all",
+): { from?: string; to?: string } {
+  if (!timeframe || timeframe === "all") {
+    return {};
+  }
+  const days = timeframe === "7d" ? 7 : 30;
+  const from = new Date(Date.now() - days * 86_400_000).toISOString();
+  return { from };
+}
+
+function summarizeInstallMcpOutput(output: string): string {
+  try {
+    const parsed = JSON.parse(output.trim()) as {
+      results?: Array<{ target: string; changed: boolean }>;
+    };
+    const results = parsed.results ?? [];
+    if (results.length === 0) {
+      return "MCP 安装完成";
+    }
+    const changed = results.filter((r) => r.changed);
+    if (changed.length === 0) {
+      return "已安装且已是最新，无需重复安装";
+    }
+    return `MCP 已更新：${changed.map((r) => r.target).join(", ")}`;
+  } catch {
+    return "MCP 安装完成";
+  }
+}
+
+function summarizeInstallSkillOutput(output: string): string {
+  try {
+    const parsed = JSON.parse(output.trim()) as {
+      results?: Array<{ target: string; copied: boolean }>;
+    };
+    const results = parsed.results ?? [];
+    if (results.length === 0) {
+      return "Skill 安装完成";
+    }
+    const copied = results.filter((r) => r.copied);
+    if (copied.length === 0) {
+      return "Skill 已安装且已是最新，无需重复安装";
+    }
+    return `Skill 已更新：${copied.map((r) => r.target).join(", ")}`;
+  } catch {
+    return "Skill 安装完成";
+  }
 }
 
 export class SessionHubMessageHost {
@@ -157,10 +221,16 @@ export class SessionHubMessageHost {
           "install-mcp",
           "--target",
           msg.target,
+          "--json",
         ]);
         if (code !== 0) {
           throw new Error(output || `install-mcp failed (${String(code)})`);
         }
+        this.deps.post({
+          type: "ui/toast",
+          requestId: msg.requestId,
+          message: summarizeInstallMcpOutput(output),
+        });
         this.postSetupStatus(msg.requestId);
         break;
       }
@@ -169,10 +239,16 @@ export class SessionHubMessageHost {
           "install-skill",
           "--target",
           msg.target,
+          "--json",
         ]);
         if (code !== 0) {
           throw new Error(output || `install-skill failed (${String(code)})`);
         }
+        this.deps.post({
+          type: "ui/toast",
+          requestId: msg.requestId,
+          message: summarizeInstallSkillOutput(output),
+        });
         this.postSetupStatus(msg.requestId);
         break;
       }
@@ -181,6 +257,7 @@ export class SessionHubMessageHost {
           "install-mcp",
           "--target",
           "all",
+          "--json",
         ]);
         if (mcpRes.code !== 0) {
           throw new Error(mcpRes.output || `install-mcp failed (${String(mcpRes.code)})`);
@@ -189,10 +266,16 @@ export class SessionHubMessageHost {
           "install-skill",
           "--target",
           "all",
+          "--json",
         ]);
         if (skillRes.code !== 0) {
           throw new Error(skillRes.output || `install-skill failed (${String(skillRes.code)})`);
         }
+        this.deps.post({
+          type: "ui/toast",
+          requestId: msg.requestId,
+          message: `${summarizeInstallMcpOutput(mcpRes.output)}；${summarizeInstallSkillOutput(skillRes.output)}`,
+        });
         this.postSetupStatus(msg.requestId);
         break;
       }
@@ -203,7 +286,15 @@ export class SessionHubMessageHost {
         await this.postSessionsList(msg);
         break;
       case "usage/fetch":
-        await this.sendDashboard(msg.requestId);
+        await this.sendDashboard(msg.requestId, msg.timeframe);
+        break;
+      case "host/copy-text":
+        await hostCopyText(msg.text, msg.label);
+        this.deps.post({
+          type: "ui/toast",
+          requestId: msg.requestId,
+          message: msg.label ? `${msg.label} 已复制` : "已复制到剪贴板",
+        });
         break;
       case "changes/load": {
         const data = await this.deps.daemon.getChanges({
@@ -221,7 +312,9 @@ export class SessionHubMessageHost {
         break;
       }
       case "host/resume":
-        await hostResumeSession(msg.sessionId, msg.copyOnly === true);
+        await hostResumeSession(msg.sessionId, msg.copyOnly === true, {
+          cwd: msg.cwd,
+        });
         break;
       case "host/export":
         await hostExportMarkdown(this.deps.daemon, msg.sessionId);
@@ -243,7 +336,7 @@ export class SessionHubMessageHost {
         );
         if (renamed) {
           await this.openSession(msg.sessionId, undefined, msg.requestId);
-          await this.postSessionsList({ type: "sessions/list", limit: 100 });
+          await this.postSessionsList({ type: "sessions/list", limit: 10_000 });
         }
         break;
       }
@@ -275,9 +368,12 @@ export class SessionHubMessageHost {
   private async postSessionsList(
     msg: Extract<UiExtensionMessage, { type: "sessions/list" }>,
   ): Promise<void> {
-    const daemonLimit = Math.min(msg.limit ?? 200, 100);
+    const daemonLimit = resolveSessionListLimit(msg.limit);
+    const offset = msg.offset ?? 0;
     let sessions;
     let possiblyStale = false;
+    let daemonTotal: number | undefined;
+    let daemonFacets: SessionListFacetsPayload | undefined;
     const query = msg.query?.trim();
 
     if (query) {
@@ -295,10 +391,33 @@ export class SessionHubMessageHost {
         cwd: msg.cwd,
         tool: msg.tool,
         limit: daemonLimit,
+        offset,
         include_hidden: msg.includeHidden === true,
       });
       sessions = res.sessions;
       possiblyStale = res.index_freshness.possibly_stale;
+      daemonTotal = res.total_count;
+      if (res.facets) {
+        const byProvider: SessionListFacetsPayload["byProvider"] = {
+          cursor: { count: 0, models: {} },
+          codex: { count: 0, models: {} },
+          claude: { count: 0, models: {} },
+          antigravity: { count: 0, models: {} },
+          grok: { count: 0, models: {} },
+        };
+        for (const [provider, stats] of Object.entries(res.facets.by_provider)) {
+          if (provider in byProvider) {
+            byProvider[provider as keyof typeof byProvider] = {
+              count: stats.count,
+              models: stats.models,
+            };
+          }
+        }
+        daemonFacets = {
+          totalSessions: res.facets.total_sessions,
+          byProvider,
+        };
+      }
     }
 
     let enriched = enrichSessions(sessions, this.deps.metaStore);
@@ -315,8 +434,8 @@ export class SessionHubMessageHost {
       model: msg.model,
       includeHidden: msg.includeHidden,
     };
-    let totalCount = enriched.length;
-    if (!hasActiveListFilters(filters)) {
+    let totalCount = daemonTotal ?? enriched.length;
+    if (daemonTotal === undefined && !hasActiveListFilters(filters)) {
       try {
         const index = await this.deps.daemon.indexStatus();
         totalCount = index.session_count;
@@ -328,20 +447,27 @@ export class SessionHubMessageHost {
     const currentWorkspace =
       vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
-    const rawFacets = buildSessionFacets(enriched);
-    const byProvider: Record<string, { count: number; models: Record<string, number> }> = {
-      cursor: { count: 0, models: {} },
-      codex: { count: 0, models: {} },
-      claude: { count: 0, models: {} },
-      antigravity: { count: 0, models: {} },
-      grok: { count: 0, models: {} },
-    };
-    for (const f of rawFacets) {
-      const modelsMap: Record<string, number> = {};
-      for (const m of f.models) {
-        modelsMap[m.model] = m.count;
+    let facetsPayload = daemonFacets;
+    if (!facetsPayload) {
+      const rawFacets = buildSessionFacets(enriched);
+      const byProvider: Record<string, { count: number; models: Record<string, number> }> = {
+        cursor: { count: 0, models: {} },
+        codex: { count: 0, models: {} },
+        claude: { count: 0, models: {} },
+        antigravity: { count: 0, models: {} },
+        grok: { count: 0, models: {} },
+      };
+      for (const f of rawFacets) {
+        const modelsMap: Record<string, number> = {};
+        for (const m of f.models) {
+          modelsMap[m.model] = m.count;
+        }
+        byProvider[f.provider] = { count: f.count, models: modelsMap };
       }
-      byProvider[f.provider] = { count: f.count, models: modelsMap };
+      facetsPayload = {
+        totalSessions: totalCount,
+        byProvider,
+      };
     }
 
     this.deps.post({
@@ -351,10 +477,10 @@ export class SessionHubMessageHost {
       requestId: msg.requestId,
       currentWorkspace,
       totalCount,
-      facets: {
-        totalSessions: totalCount,
-        byProvider,
-      },
+      facets: facetsPayload,
+      append: msg.append,
+      hasMore: query ? undefined : offset + sessions.length < totalCount,
+      nextOffset: query ? undefined : offset + sessions.length,
     });
   }
 
@@ -457,7 +583,10 @@ export class SessionHubMessageHost {
           action: msg.action,
           custom_title: msg.customTitle,
         });
-        await this.postSessionsList({ type: "sessions/list", limit: 100 });
+        await this.postSessionsList({
+          type: "sessions/list",
+          limit: resolveSessionListLimit(),
+        });
         break;
       }
       default:
@@ -524,9 +653,16 @@ export class SessionHubMessageHost {
     });
   }
 
-  private async sendDashboard(requestId?: string): Promise<void> {
-    const usage = await this.deps.daemon.usage({ group_by: "day" });
+  private async sendDashboard(
+    requestId?: string,
+    timeframe?: "7d" | "30d" | "all",
+  ): Promise<void> {
+    const range = usageRangeForTimeframe(timeframe);
+    const usage = await this.deps.daemon.usage({ group_by: "day", ...range });
     const payload = buildUsageDashboardPayload(usage);
+    if (timeframe) {
+      payload.timeframe = timeframe;
+    }
     this.deps.post({
       type: "usage/dashboard",
       requestId,

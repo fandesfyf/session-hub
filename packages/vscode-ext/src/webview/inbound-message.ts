@@ -9,7 +9,11 @@ import {
 } from "./parse-utils.js";
 
 export type UiExtensionMessage =
-  | { type: "usage/fetch"; requestId?: string }
+  | {
+      type: "usage/fetch";
+      requestId?: string;
+      timeframe?: "7d" | "30d" | "all";
+    }
   | {
       type: "changes/load";
       requestId?: string;
@@ -22,6 +26,7 @@ export type UiExtensionMessage =
       requestId?: string;
       sessionId: SessionId;
       copyOnly?: boolean;
+      cwd?: string;
     }
   | { type: "host/export"; requestId?: string; sessionId: SessionId }
   | { type: "host/archive"; requestId?: string; sessionId: SessionId }
@@ -56,10 +61,13 @@ export type UiExtensionMessage =
       cwd?: string;
       tool?: ProviderId;
       limit?: number;
+      offset?: number;
+      append?: boolean;
       includeHidden?: boolean;
       query?: string;
       model?: string;
-    };
+    }
+  | { type: "host/copy-text"; requestId?: string; text: string; label?: string };
 
 export type ParsedInbound =
   | { kind: "official"; message: UiFromWebviewMessage }
@@ -88,6 +96,8 @@ function parseSessionId(o: Record<string, unknown>, key: string): SessionId | un
 function hasExtendedSessionsList(o: Record<string, unknown>): boolean {
   return (
     "includeHidden" in o ||
+    "offset" in o ||
+    "append" in o ||
     (typeof o.model === "string" && o.model.length > 0) ||
     (typeof o.query === "string" && o.query.length > 0) ||
     (typeof o.limit === "number" && o.limit > 100)
@@ -104,10 +114,21 @@ function parseExtendedSessionsList(
     cwd: typeof o.cwd === "string" ? o.cwd : undefined,
     tool: parseProviderId(o.tool),
     limit: typeof o.limit === "number" ? o.limit : undefined,
+    offset: typeof o.offset === "number" ? o.offset : undefined,
+    append: o.append === true,
     includeHidden: o.includeHidden === true,
     query: typeof o.query === "string" ? o.query : undefined,
     model: typeof o.model === "string" ? o.model : undefined,
   };
+}
+
+function parseUsageTimeframe(
+  raw: unknown,
+): "7d" | "30d" | "all" | undefined {
+  if (raw === "7d" || raw === "30d" || raw === "all") {
+    return raw;
+  }
+  return undefined;
 }
 
 export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
@@ -164,7 +185,29 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
         }
         break;
       case "usage/fetch":
-        return { kind: "extension", message: { type: "usage/fetch", requestId } };
+        return {
+          kind: "extension",
+          message: {
+            type: "usage/fetch",
+            requestId,
+            timeframe: parseUsageTimeframe(o.timeframe),
+          },
+        };
+      case "host/copy-text": {
+        const text = typeof o.text === "string" ? o.text : undefined;
+        if (!text) {
+          break;
+        }
+        return {
+          kind: "extension",
+          message: {
+            type: "host/copy-text",
+            requestId,
+            text,
+            label: typeof o.label === "string" ? o.label : undefined,
+          },
+        };
+      }
       case "changes/load": {
         const sessionId = parseSessionId(o, "sessionId");
         const format = o.format;
@@ -194,6 +237,7 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
             requestId,
             sessionId,
             copyOnly: o.copyOnly === true,
+            cwd: typeof o.cwd === "string" ? o.cwd : undefined,
           },
         };
       }

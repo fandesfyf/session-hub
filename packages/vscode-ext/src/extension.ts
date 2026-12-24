@@ -21,7 +21,11 @@ export function activate(context: vscode.ExtensionContext): void {
     });
   };
 
-  daemonClient = new DaemonClient({ resolveShub });
+  daemonClient = new DaemonClient({
+    resolveShub,
+    backgroundIndex: () => cfg().get<boolean>("backgroundIndex", true),
+    maxLoadRatio: () => cfg().get<number>("maxLoadRatio", 0.75),
+  });
   const daemon = daemonClient;
   const metaStore = new SessionMetaStore(context.workspaceState);
 

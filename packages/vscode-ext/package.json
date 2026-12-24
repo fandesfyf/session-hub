@@ -41,6 +41,23 @@
           "type": "boolean",
           "default": true,
           "description": "Periodically refresh status bar index/usage indicators"
+        },
+        "sessionHub.backgroundIndex": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run incremental indexing in the background while idle (pauses automatically under high CPU load)"
+        },
+        "sessionHub.maxLoadRatio": {
+          "type": "number",
+          "default": 0.75,
+          "description": "Pause background indexing when 1-minute loadavg / CPU core count exceeds this ratio"
+        },
+        "sessionHub.sessionList.pageSize": {
+          "type": "number",
+          "default": 1000,
+          "minimum": 0,
+          "maximum": 10000,
+          "description": "Sessions loaded per request in the sidebar (0 = load up to 10000 in one batch)"
         }
       }
     },

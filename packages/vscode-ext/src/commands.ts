@@ -3,7 +3,7 @@ import type { SessionId } from "@session-hub/core";
 import * as vscode from "vscode";
 
 import type { DaemonClient } from "./daemon-client.js";
-import { buildResumeCommandForSession } from "./resume.js";
+import { hostResumeSession } from "./webview/host-actions.js";
 import { SessionMetaStore } from "./session-meta-store.js";
 import {
   INSTALL_TARGETS,
@@ -22,6 +22,18 @@ export interface CommandDeps {
   sidebarProvider: SessionHubSidebarProvider;
   timelineTree: TimelineTreeProvider;
   statusBar: SessionHubStatusBar;
+}
+
+async function lookupSessionCwd(
+  daemon: DaemonClient,
+  sessionId: SessionId,
+): Promise<string | undefined> {
+  try {
+    const page = await daemon.listRecent({ limit: 10_000, include_hidden: true });
+    return page.sessions.find((s) => s.session_id === sessionId)?.cwd;
+  } catch {
+    return undefined;
+  }
 }
 
 async function pickSessionId(
@@ -124,12 +136,8 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
     if (!sessionId) {
       return;
     }
-    const cmd = buildResumeCommandForSession(sessionId);
-    const term = vscode.window.createTerminal({
-      name: `Resume ${sessionId}`,
-    });
-    term.show();
-    term.sendText(cmd);
+    const cwd = await lookupSessionCwd(daemon, sessionId);
+    await hostResumeSession(sessionId, false, { cwd });
   });
 
   register("session-hub.copyResumeCommand", async (...args: unknown[]) => {
@@ -138,9 +146,8 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
     if (!sessionId) {
       return;
     }
-    const cmd = buildResumeCommandForSession(sessionId);
-    await vscode.env.clipboard.writeText(cmd);
-    void vscode.window.showInformationMessage("Resume command copied.");
+    const cwd = await lookupSessionCwd(daemon, sessionId);
+    await hostResumeSession(sessionId, true, { cwd });
   });
 
   register("session-hub.exportMarkdown", async (...args: unknown[]) => {

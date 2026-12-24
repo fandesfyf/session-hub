@@ -12,6 +12,7 @@ export interface DaemonUsageData {
   }>;
   provider_buckets?: DaemonUsageData["buckets"];
   model_buckets?: DaemonUsageData["buckets"];
+  daily_buckets?: DaemonUsageData["buckets"];
   quota_snapshots?: Array<{
     provider: ProviderId;
     recorded_at: string;
@@ -25,6 +26,7 @@ export interface DaemonUsageData {
 export interface UsageDashboardPayloadJson {
   buckets: DaemonUsageData["buckets"];
   model_buckets: DaemonUsageData["buckets"];
+  daily_buckets?: DaemonUsageData["buckets"];
   quota_snapshots?: DaemonUsageData["quota_snapshots"];
   totals?: {
     session_count: number;
@@ -36,6 +38,9 @@ export interface UsageDashboardPayloadJson {
     string,
     { tokens: number; cost_usd: number; session_count: number }
   >;
+  tokens_by_day?: Record<string, number>;
+  providers_without_local_tokens?: string[];
+  timeframe?: "7d" | "30d" | "all";
 }
 
 export function buildUsageDashboardPayload(
@@ -78,11 +83,35 @@ export function buildUsageDashboardPayload(
       ? usage.model_buckets
       : providerBuckets;
 
+  const dailySource =
+    usage.daily_buckets && usage.daily_buckets.length > 0
+      ? usage.daily_buckets
+      : usage.buckets.length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(usage.buckets[0]!.key)
+        ? usage.buckets
+        : [];
+
+  const activity_by_day: Record<string, number> = {};
+  const tokens_by_day: Record<string, number> = {};
+  for (const b of dailySource) {
+    activity_by_day[b.key] = b.session_count;
+    tokens_by_day[b.key] =
+      b.input_tokens +
+      b.output_tokens +
+      b.cache_read_tokens +
+      b.cache_creation_tokens;
+  }
+
+  const PROVIDERS_WITHOUT_LOCAL_TOKENS = new Set(["cursor", "grok"]);
+
   return {
     buckets: providerBuckets,
     model_buckets,
+    daily_buckets: dailySource,
     quota_snapshots: usage.quota_snapshots,
     totals: { session_count, total_tokens, estimated_cost_usd },
     by_provider,
+    activity_by_day,
+    tokens_by_day,
+    providers_without_local_tokens: [...PROVIDERS_WITHOUT_LOCAL_TOKENS],
   };
 }

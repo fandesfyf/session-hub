@@ -117,6 +117,10 @@ export class DaemonHttpClient {
     path: string,
     body?: unknown,
     query?: Record<string, string | number | boolean | undefined>,
+    options?: {
+      timeoutMs?: number | undefined;
+      signal?: AbortSignal | undefined;
+    },
   ): Promise<T> {
     const url = new URL(path, this.baseUrl);
     if (query) {
@@ -135,11 +139,37 @@ export class DaemonHttpClient {
       headers["Content-Type"] = "application/json";
       payload = JSON.stringify(body);
     }
-    const res = await this.fetchImpl(url.toString(), {
-      method,
-      headers,
-      body: payload,
-    });
+    const timeoutMs = options?.timeoutMs ?? 15_000;
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    if (options?.signal) {
+      if (options.signal.aborted) {
+        controller.abort();
+      } else {
+        options.signal.addEventListener("abort", onAbort, { once: true });
+      }
+    }
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let res: Response;
+    try {
+      res = await this.fetchImpl(url.toString(), {
+        method,
+        headers,
+        body: payload,
+        signal: controller.signal,
+      });
+    } catch (e) {
+      if (controller.signal.aborted) {
+        throw new DaemonError(
+          "timeout",
+          `Daemon request timed out after ${timeoutMs}ms`,
+        );
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      options?.signal?.removeEventListener("abort", onAbort);
+    }
     let json: unknown;
     try {
       json = await res.json();
@@ -216,6 +246,8 @@ export interface DaemonClientOptions {
   spawnProcess?: typeof spawn;
   fetchImpl?: FetchLike;
   onReady?: (info: DaemonReadyInfo) => void;
+  backgroundIndex?: () => boolean;
+  maxLoadRatio?: () => number;
 }
 
 export class DaemonClient {
@@ -223,6 +255,8 @@ export class DaemonClient {
   private readonly spawnProcess: typeof spawn;
   private readonly fetchImpl: FetchLike | undefined;
   private readonly onReady: ((info: DaemonReadyInfo) => void) | undefined;
+  private readonly backgroundIndex: () => boolean;
+  private readonly maxLoadRatio: () => number;
 
   private child: ChildProcess | undefined;
   private ready: DaemonReadyInfo | undefined;
@@ -250,6 +284,8 @@ export class DaemonClient {
     this.spawnProcess = options.spawnProcess ?? spawn;
     this.fetchImpl = options.fetchImpl;
     this.onReady = options.onReady;
+    this.backgroundIndex = options.backgroundIndex ?? (() => true);
+    this.maxLoadRatio = options.maxLoadRatio ?? (() => 0.75);
   }
 
   isConnected(): boolean {
@@ -338,14 +374,19 @@ export class DaemonClient {
   private async start(): Promise<void> {
     const shub = this.resolveShub();
     const isNodeEntry = shub.endsWith(".js");
+    const serveArgs = this.backgroundIndex() ? ["serve", "--watch"] : ["serve"];
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      SESSION_HUB_MAX_LOAD_RATIO: String(this.maxLoadRatio()),
+    };
     const proc = isNodeEntry
-      ? this.spawnProcess(process.execPath, [shub, "serve"], {
+      ? this.spawnProcess(process.execPath, [shub, ...serveArgs], {
           stdio: ["ignore", "pipe", "pipe"],
-          env: { ...process.env },
+          env,
         })
-      : this.spawnProcess(shub, ["serve"], {
+      : this.spawnProcess(shub, serveArgs, {
           stdio: ["ignore", "pipe", "pipe"],
-          env: { ...process.env },
+          env,
         });
 
     this.child = proc;
@@ -424,6 +465,7 @@ export class DaemonClient {
     cwd?: string;
     tool?: ProviderId;
     limit?: number;
+    offset?: number;
     include_hidden?: boolean;
   }) {
     const client = await this.api();
@@ -432,6 +474,7 @@ export class DaemonClient {
       cwd: parsed.cwd,
       tool: parsed.tool,
       limit: parsed.limit,
+      offset: parsed.offset,
       include_hidden: parsed.include_hidden,
     });
     return ListSessionsResponseSchema.parse(data);
@@ -452,6 +495,8 @@ export class DaemonClient {
       "POST",
       "/sessions/search",
       req,
+      undefined,
+      { timeoutMs: 10_000 },
     );
     return SearchSessionsResponseSchema.parse(data);
   }

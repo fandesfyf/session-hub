@@ -45,8 +45,17 @@ export class SessionHubStatusBar {
       if (codexQuota?.used_pct !== undefined) {
         quotaLabel = ` · Codex ${Math.round(codexQuota.used_pct)}%`;
       }
+      const bg = index.bg_indexer;
+      let bgLabel = "";
+      if (bg?.state === "scanning") {
+        const progress = bg.total > 0 ? ` ${bg.scanned}/${bg.total}` : "";
+        bgLabel = ` · indexing${progress}`;
+      } else if (bg?.state === "paused" && bg.pause_reason === "high_load") {
+        bgLabel = " · paused (load)";
+      }
       const stale = index.index_freshness.possibly_stale ? " ⚠" : "";
-      this.item.text = `$(database) ${index.session_count} sessions${quotaLabel}${stale}`;
+      const icon = bg?.state === "scanning" ? "$(sync~spin)" : "$(database)";
+      this.item.text = `${icon} ${index.session_count} sessions${quotaLabel}${bgLabel}${stale}`;
       this.item.backgroundColor = index.index_freshness.possibly_stale
         ? new vscode.ThemeColor("statusBarItem.warningBackground")
         : undefined;
