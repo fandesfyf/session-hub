@@ -228,11 +228,10 @@ export function SessionsView({
 
   const hasMore = totalCount > loadedCount;
 
-  const filePreviewLoading =
+  const filePreviewPending =
     isAtFileQuery &&
     fileStem.length >= 3 &&
-    Boolean(sidebarFilePreview?.loading) &&
-    sidebarFilePreview?.file === fileStem;
+    (sidebarFilePreview?.file !== fileStem || Boolean(sidebarFilePreview?.loading));
 
   if (history) {
     return (
@@ -342,7 +341,7 @@ export function SessionsView({
       </form>
       {isAtFileQuery && fileStem ? (
         <p className="muted search-enter-hint">
-          {sidebarFilePreview?.loading && sidebarFilePreview.file === fileStem
+          {filePreviewPending
             ? `正在查找改过「${fileStem}」的会话…`
             : `↵ 按回车在「按文件查会话」中查看「${fileStem}」`}
         </p>
@@ -354,7 +353,7 @@ export function SessionsView({
 
       <div className="session-groups">
         {groups.length === 0 ? (
-          filePreviewLoading ? (
+          filePreviewPending ? (
             <p className="muted empty-hint">正在查找改过「{fileStem}」的会话…</p>
           ) : (
             <p className="muted empty-hint">
