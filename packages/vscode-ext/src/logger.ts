@@ -1,22 +1,37 @@
 import fs from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
-
-const require = createRequire(fileURLToPath(import.meta.url));
 
 const LOG_NAME = "debug.log";
 const MAX_BYTES = 2 * 1024 * 1024;
 
 let channel: { append: (value: string) => void } | null | undefined;
 
+function loadVscodeModule(): typeof import("vscode") | undefined {
+  try {
+    const req =
+      typeof require === "function"
+        ? require
+        : (globalThis as { require?: NodeRequire }).require;
+    if (typeof req !== "function") {
+      return undefined;
+    }
+    return req("vscode") as typeof import("vscode");
+  } catch {
+    return undefined;
+  }
+}
+
 function outputChannel(): { append: (value: string) => void } | null {
   if (channel !== undefined) {
     return channel;
   }
+  const vscode = loadVscodeModule();
+  if (!vscode) {
+    channel = null;
+    return null;
+  }
   try {
-    const vscode = require("vscode") as typeof import("vscode");
     channel = vscode.window.createOutputChannel("Session Hub");
     return channel;
   } catch {
