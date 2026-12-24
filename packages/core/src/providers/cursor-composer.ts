@@ -80,22 +80,51 @@ export function extractTokenUsageFromBubbleJson(
 
 const BUBBLE_SCAN_LIMIT = 5_000;
 
+/** PRIMARY KEY range for `bubbleId:<uuid>:*` (avoids full-table `LIKE` scans). */
+export function bubbleIdKeyRange(rawId: string): { lo: string; hi: string } {
+  const lo = `bubbleId:${rawId}:`;
+  const hi = `bubbleId:${rawId};`;
+  return { lo, hi };
+}
+
+let roCursorDb: { path: string; db: Database.Database } | undefined;
+
+function readonlyCursorDb(dbPath: string): Database.Database | undefined {
+  if (!fs.existsSync(dbPath)) {
+    return undefined;
+  }
+  try {
+    if (roCursorDb?.path === dbPath) {
+      return roCursorDb.db;
+    }
+    roCursorDb?.db.close();
+    const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    roCursorDb = { path: dbPath, db };
+    return db;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Sum `tokenCount` across `bubbleId:<composerId>:*` rows (read-only). */
 export function lookupCursorComposerTokenUsage(
   rawId: string,
   dbPath: string = defaultCursorStateVscdbPath(),
 ): CursorTokenUsage | undefined {
-  if (!rawId || !fs.existsSync(dbPath)) {
+  if (!rawId) {
     return undefined;
   }
-  let db: Database.Database | undefined;
+  const db = readonlyCursorDb(dbPath);
+  if (!db) {
+    return undefined;
+  }
   try {
-    db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    const { lo, hi } = bubbleIdKeyRange(rawId);
     const rows = db
       .prepare(
-        `SELECT value FROM cursorDiskKV WHERE key LIKE ? ESCAPE '\\' LIMIT ?`,
+        `SELECT value FROM cursorDiskKV WHERE key >= ? AND key < ? LIMIT ?`,
       )
-      .all(`bubbleId:${rawId}:%`, BUBBLE_SCAN_LIMIT) as { value: Buffer | string }[];
+      .all(lo, hi, BUBBLE_SCAN_LIMIT) as { value: Buffer | string }[];
 
     let inputTokens = 0;
     let outputTokens = 0;
@@ -114,8 +143,6 @@ export function lookupCursorComposerTokenUsage(
     return { inputTokens, outputTokens };
   } catch {
     return undefined;
-  } finally {
-    db?.close();
   }
 }
 
@@ -123,12 +150,11 @@ export function lookupCursorComposerTokenUsage(
 export function lookupCursorMembershipSnapshot(
   dbPath: string = defaultCursorStateVscdbPath(),
 ): CursorMembershipSnapshot | undefined {
-  if (!fs.existsSync(dbPath)) {
+  const db = readonlyCursorDb(dbPath);
+  if (!db) {
     return undefined;
   }
-  let db: Database.Database | undefined;
   try {
-    db = new Database(dbPath, { readonly: true, fileMustExist: true });
     const typeRow = db
       .prepare("SELECT value FROM ItemTable WHERE key = ?")
       .get("cursorAuth/stripeMembershipType") as { value: Buffer | string } | undefined;
@@ -146,8 +172,6 @@ export function lookupCursorMembershipSnapshot(
     };
   } catch {
     return undefined;
-  } finally {
-    db?.close();
   }
 }
 
@@ -179,12 +203,14 @@ export function lookupCursorComposerModel(
   rawId: string,
   dbPath: string = defaultCursorStateVscdbPath(),
 ): string | undefined {
-  if (!rawId || !fs.existsSync(dbPath)) {
+  if (!rawId) {
     return undefined;
   }
-  let db: Database.Database | undefined;
+  const db = readonlyCursorDb(dbPath);
+  if (!db) {
+    return undefined;
+  }
   try {
-    db = new Database(dbPath, { readonly: true, fileMustExist: true });
     const row = db
       .prepare("SELECT value FROM cursorDiskKV WHERE key = ?")
       .get(`composerData:${rawId}`) as { value: Buffer | string } | undefined;
@@ -196,7 +222,5 @@ export function lookupCursorComposerModel(
     return extractModelNameFromComposerDataJson(text);
   } catch {
     return undefined;
-  } finally {
-    db?.close();
   }
 }

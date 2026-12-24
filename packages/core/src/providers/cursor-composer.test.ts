@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bubbleIdKeyRange,
   extractModelNameFromComposerDataJson,
   extractTokenUsageFromBubbleJson,
   lookupCursorComposerModel,
@@ -39,6 +40,17 @@ describe("cursor composer model extraction", () => {
 });
 
 describe("cursor composer token extraction", () => {
+  it("bubbleIdKeyRange bounds keys under a composer id prefix", () => {
+    const id = "b8730ac0-9351-4754-b442-bd5e173df76b";
+    const { lo, hi } = bubbleIdKeyRange(id);
+    expect(lo).toBe(`bubbleId:${id}:`);
+    expect(hi).toBe(`bubbleId:${id};`);
+    expect(lo < `bubbleId:${id}:turn-1`).toBe(true);
+    expect(`bubbleId:${id}:turn-1` < hi).toBe(true);
+    expect(`bubbleId:${id}:zzzz` < hi).toBe(true);
+    expect(`bubbleId:${id};` < hi).toBe(false);
+  });
+
   it("parses tokenCount object and JSON string", () => {
     expect(parseTokenCountField({ inputTokens: 10, outputTokens: 2 })).toEqual({
       inputTokens: 10,
