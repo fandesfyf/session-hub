@@ -1,6 +1,9 @@
+import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 
 import {
+  getDefaultProviders,
   runIncrementalScan,
   type IncrementalScanSummary,
   type ProviderId,
@@ -83,6 +86,8 @@ export class BackgroundIndexer {
   private inFlight: Promise<void> | undefined;
   private stopped = false;
   private manualActive = false;
+  private watchCleanup: (() => void) | undefined;
+  private watchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly db: SessionHubDatabase,
@@ -109,11 +114,13 @@ export class BackgroundIndexer {
     if (!this.enabled || this.stopped) {
       return;
     }
+    this.attachProviderWatchers();
     this.schedule(this.initialDelayMs);
   }
 
   async stop(): Promise<void> {
     this.stopped = true;
+    this.detachProviderWatchers();
     this.clearTimer();
     this.abortController?.abort();
     await this.inFlight;
@@ -257,5 +264,98 @@ export class BackgroundIndexer {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
+  }
+
+  private providerWatchRoots(): string[] {
+    const out = new Set<string>();
+    const adapters = getDefaultProviders();
+    for (const adapter of adapters) {
+      const override = this.roots?.[adapter.id];
+      const roots = override?.length ? override : defaultRootsForAdapter(adapter.id);
+      for (const root of roots) {
+        if (root) {
+          out.add(root);
+        }
+      }
+    }
+    return [...out];
+  }
+
+  private onWatchEvent(): void {
+    if (this.stopped || this.manualActive || this.inFlight) {
+      return;
+    }
+    if (this.watchDebounceTimer) {
+      clearTimeout(this.watchDebounceTimer);
+    }
+    this.watchDebounceTimer = setTimeout(() => {
+      this.watchDebounceTimer = undefined;
+      if (this.stopped || this.manualActive || this.inFlight) {
+        return;
+      }
+      const delay =
+        this.state === "paused" ? Math.min(this.pauseRetryMs, 3_000) : 500;
+      this.schedule(delay);
+    }, 2_000);
+    this.watchDebounceTimer.unref?.();
+  }
+
+  private attachProviderWatchers(): void {
+    if (this.watchCleanup) {
+      return;
+    }
+    const watchers: fs.FSWatcher[] = [];
+    for (const root of this.providerWatchRoots()) {
+      if (!fs.existsSync(root)) {
+        continue;
+      }
+      try {
+        watchers.push(
+          fs.watch(root, { recursive: true }, () => this.onWatchEvent()),
+        );
+      } catch {
+        try {
+          watchers.push(fs.watch(root, () => this.onWatchEvent()));
+        } catch {
+          /* ignore unreadable roots */
+        }
+      }
+    }
+    this.watchCleanup = () => {
+      if (this.watchDebounceTimer) {
+        clearTimeout(this.watchDebounceTimer);
+        this.watchDebounceTimer = undefined;
+      }
+      for (const w of watchers) {
+        w.close();
+      }
+    };
+  }
+
+  private detachProviderWatchers(): void {
+    this.watchCleanup?.();
+    this.watchCleanup = undefined;
+  }
+}
+
+/** Provider default roots for fs.watch (aligned with `doctor.ts`; tests override via indexer roots). */
+function defaultRootsForAdapter(id: ProviderId): string[] {
+  const home = os.homedir();
+  switch (id) {
+    case "cursor":
+      return [path.join(home, ".cursor", "projects")];
+    case "codex":
+      return [path.join(home, ".codex", "sessions")];
+    case "claude":
+      return [path.join(home, ".claude", "projects")];
+    case "antigravity":
+      return [
+        path.join(home, ".gemini", "antigravity", "brain"),
+        path.join(home, ".gemini", "antigravity-cli", "brain"),
+      ];
+    case "grok":
+      return [path.join(home, ".grok", "sessions")];
+    default:
+      return [];
   }
 }

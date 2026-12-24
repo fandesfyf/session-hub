@@ -12,7 +12,9 @@ import {
   runIncrementalScan,
   resolveDbPath,
   buildCursorQuotaSnapshotFromMembership,
+  clearDaemonEndpointIfPid,
   lookupCursorMembershipSnapshot,
+  writeDaemonEndpoint,
   type ProviderId,
   type SessionHubDatabase,
   type SessionId,
@@ -202,10 +204,13 @@ export async function startDaemon(
     bgIndexer.start();
   }
 
-  options.onReady?.({ host, port, token, pid: process.pid });
+  const readyInfo: DaemonReadyInfo = { host, port, token, pid: process.pid };
+  options.onReady?.(readyInfo);
+  writeDaemonEndpoint(readyInfo);
 
   const close = async (): Promise<void> => {
     await bgIndexer.stop();
+    clearDaemonEndpointIfPid(process.pid);
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
@@ -241,30 +246,16 @@ async function route(
   }
 
   if (method === "GET" && path === DAEMON_ROUTES.indexStatus.path) {
-    const raw = db.getRawDb();
-    const sessionCount = (
-      raw.prepare("SELECT COUNT(*) AS c FROM sessions").get() as { c: number }
-    ).c;
-    const messageCount = (
-      raw.prepare("SELECT COUNT(*) AS c FROM messages").get() as { c: number }
-    ).c;
-    const skipped = (
-      raw.prepare("SELECT COUNT(*) AS c FROM index_skips").get() as { c: number }
-    ).c;
-    const row = raw
-      .prepare(
-        "SELECT parser_version FROM sessions ORDER BY last_modified DESC LIMIT 1",
-      )
-      .get() as { parser_version: string } | undefined;
+    const counts = db.getIndexStatusCounts();
     sendJson(res, 200, {
       ok: true,
       data: {
         db_path: resolveDbPath(),
         schema_version: String(SCHEMA_VERSION),
-        parser_version: row?.parser_version ?? "unknown",
-        session_count: sessionCount,
-        message_count: messageCount,
-        skipped_file_count: skipped,
+        parser_version: counts.parserVersion,
+        session_count: counts.sessionCount,
+        message_count: counts.messageCount,
+        skipped_file_count: counts.skippedFileCount,
         index_freshness: toWireFreshness(db.getIndexFreshness()),
         watcher_enabled: watcherEnabled,
         bg_indexer: bgIndexer.getStatus(),
