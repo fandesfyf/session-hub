@@ -13,7 +13,8 @@
     "build": "pnpm -r run build",
     "test": "vitest run",
     "lint": "pnpm -r run lint",
-    "typecheck": "pnpm -r run typecheck"
+    "typecheck": "pnpm -r run typecheck",
+    "install:ext": "bash scripts/install-vscode-ext.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
