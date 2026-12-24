@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import Database from "better-sqlite3";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { ProviderId, QuotaSnapshot } from "../types.js";
 
@@ -367,6 +367,85 @@ function rowToString(value: Buffer | string | undefined): string | undefined {
     return undefined;
   }
   return typeof value === "string" ? value : value.toString("utf8");
+}
+
+export function createdAtMsToIso(raw: unknown): string | undefined {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    return new Date(raw).toISOString();
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    const t = Date.parse(raw);
+    if (Number.isFinite(t)) {
+      return new Date(t).toISOString();
+    }
+  }
+  return undefined;
+}
+
+/** `~/.cursor/chats/<hash>/<id>/meta.json` or `store.db` meta when `composerData` is absent. */
+export function lookupCursorChatStoreCreatedAt(
+  rawId: string,
+  chatsRoot: string = defaultCursorChatsRoot(),
+): string | undefined {
+  if (!rawId || !/^[0-9a-f-]{32,36}$/i.test(rawId)) {
+    return undefined;
+  }
+  const storeDbPath = getCursorChatStorePath(rawId, chatsRoot);
+  if (!storeDbPath) {
+    return undefined;
+  }
+  const metaPath = join(dirname(storeDbPath), "meta.json");
+  try {
+    if (fs.existsSync(metaPath)) {
+      const o = JSON.parse(fs.readFileSync(metaPath, "utf8")) as {
+        createdAtMs?: number;
+        createdAt?: number | string;
+      };
+      const fromMs = createdAtMsToIso(o.createdAtMs ?? o.createdAt);
+      if (fromMs) {
+        return fromMs;
+      }
+    }
+  } catch {
+    // fall through to store.db
+  }
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(storeDbPath, { readonly: true, fileMustExist: true });
+    db.pragma("busy_timeout = 100");
+    const rows = db
+      .prepare("SELECT key, value FROM meta WHERE key IN ('createdAt', 'createdAtMs')")
+      .all() as Array<{ key: string; value: Buffer | string }>;
+    for (const row of rows) {
+      const text = rowToString(row.value);
+      if (!text) {
+        continue;
+      }
+      let parsed: unknown = text;
+      if (/^\d+$/.test(text.trim())) {
+        parsed = Number(text);
+      } else {
+        try {
+          parsed = JSON.parse(text) as unknown;
+        } catch {
+          parsed = text;
+        }
+      }
+      const iso = createdAtMsToIso(parsed);
+      if (iso) {
+        return iso;
+      }
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function lookupCursorComposerCreatedAt(

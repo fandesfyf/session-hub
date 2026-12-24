@@ -194,6 +194,25 @@ function normalizeModelKey(model: string): string {
   return model.trim().toLowerCase();
 }
 
+const INFERENCE_SUFFIXES = ["-xhigh", "-high", "-medium", "-low", "-fast"] as const;
+
+/** Strip Antigravity / Cursor reasoning-strength suffixes for offline rate lookup. */
+export function stripInferenceSuffix(modelKey: string): string {
+  let key = modelKey;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const suffix of INFERENCE_SUFFIXES) {
+      if (key.endsWith(suffix)) {
+        key = key.slice(0, -suffix.length);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return key;
+}
+
 /** Longest prefix / substring match against table keys. */
 export function resolveModelRates(
   model: string,
@@ -202,6 +221,11 @@ export function resolveModelRates(
   const key = normalizeModelKey(model);
   if (table.models[key]) {
     return table.models[key];
+  }
+
+  const stripped = stripInferenceSuffix(key);
+  if (stripped !== key && table.models[stripped]) {
+    return table.models[stripped]!;
   }
 
   const entries = Object.entries(table.models).sort(

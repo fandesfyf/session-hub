@@ -13,6 +13,7 @@ import {
   type ProviderAdapter,
   type ProviderParseResult,
 } from "./base.js";
+import { calculateCost } from "../services/pricing.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
 
 export const ANTIGRAVITY_PARSER_VERSION = "1";
@@ -313,6 +314,14 @@ export async function parseAntigravityFile(
 
   const title = titleFromText(titleCandidate, rawId);
 
+  const primaryModel =
+    modelsUsed.size > 0 ? [...modelsUsed][0]! : "gemini-2.5-pro";
+  const costBreakdown = calculateCost(primaryModel, {
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+  });
+
   const session: NormalizedSession = {
     sessionId,
     provider: "antigravity",
@@ -333,6 +342,12 @@ export async function parseAntigravityFile(
     outputTokens,
     cacheReadTokens,
     cacheCreationTokens: 0,
+    ...(costBreakdown.totalUsd > 0 ||
+    inputTokens > 0 ||
+    outputTokens > 0 ||
+    cacheReadTokens > 0
+      ? { totalCost: costBreakdown.totalUsd }
+      : {}),
     filesChanged,
     totalAdditions: 0,
     totalDeletions: 0,

@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   bubbleIdKeyRange,
@@ -7,6 +11,7 @@ import {
   extractModelNameFromComposerDataJson,
   extractTokenUsageFromComposerDataJson,
   extractTokenUsageFromBubbleJson,
+  lookupCursorChatStoreCreatedAt,
   lookupCursorComposerModel,
   lookupCursorComposerTokenUsage,
   lookupCursorMembershipSnapshot,
@@ -140,5 +145,31 @@ describe("cursor composer token extraction", () => {
     }
     expect(m.membershipType.length).toBeGreaterThan(0);
     expect(JSON.stringify(m)).not.toMatch(/accessToken|refreshToken/i);
+  });
+});
+
+describe("cursor chat store createdAt fallback", () => {
+  const tmpRoots: string[] = [];
+
+  afterEach(() => {
+    for (const root of tmpRoots) {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+    tmpRoots.length = 0;
+  });
+
+  it("reads createdAtMs from meta.json beside store.db", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "cursor-chats-"));
+    tmpRoots.push(root);
+    const rawId = "0f0667d2-bec3-4000-8000-000000000001";
+    const sessDir = path.join(root, "deadbeef", rawId);
+    fs.mkdirSync(sessDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(sessDir, "meta.json"),
+      JSON.stringify({ createdAtMs: 1_796_953_701_948 }),
+    );
+    fs.writeFileSync(path.join(sessDir, "store.db"), "");
+    const iso = lookupCursorChatStoreCreatedAt(rawId, root);
+    expect(iso).toBe(new Date(1_796_953_701_948).toISOString());
   });
 });

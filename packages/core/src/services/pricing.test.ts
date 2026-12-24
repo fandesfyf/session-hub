@@ -10,7 +10,9 @@ import {
   calculateCost,
   getBuiltinPricingTable,
   mergePricingTables,
+  resolveModelRates,
   resolvePricingTable,
+  stripInferenceSuffix,
 } from "./pricing.js";
 
 describe("pricing", () => {
@@ -39,6 +41,17 @@ describe("pricing", () => {
     expect(cost.inputUsd).toBe(3);
     expect(cost.totalUsd).toBe(3);
     expect(cost.pricingVersion).toBe(PRICING_TABLE_VERSION);
+  });
+
+  it("strips inference suffixes for offline model rate lookup", () => {
+    expect(stripInferenceSuffix("gemini-4-hydrogen-medium")).toBe(
+      "gemini-4-hydrogen",
+    );
+    const rates = resolveModelRates(
+      "gemini-helium-high",
+      getBuiltinPricingTable(),
+    );
+    expect(rates?.inputPerMillion).toBe(1.25);
   });
 
   it("calculates offline estimate for Cursor gemini-4-hydrogen", () => {
