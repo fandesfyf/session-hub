@@ -228,7 +228,22 @@ export class DaemonClient {
   private ready: DaemonReadyInfo | undefined;
   private http: DaemonHttpClient | undefined;
   private startPromise: Promise<void> | undefined;
+  private lifecycleTail: Promise<void> = Promise.resolve();
   private stopping = false;
+
+  private async withLifecycle<T>(fn: () => Promise<T>): Promise<T> {
+    const previous = this.lifecycleTail;
+    let release!: () => void;
+    this.lifecycleTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  }
 
   constructor(options: DaemonClientOptions) {
     this.resolveShub = options.resolveShub;
@@ -246,38 +261,63 @@ export class DaemonClient {
   }
 
   async ensureStarted(): Promise<DaemonHttpClient> {
-    if (this.http && !this.stopping) {
-      try {
-        await this.health();
-        return this.http;
-      } catch {
-        await this.restart();
+    return this.withLifecycle(async () => {
+      if (this.http && !this.stopping) {
+        try {
+          await this.health();
+          return this.http;
+        } catch {
+          await this.stopInternal();
+        }
       }
-    }
-    if (!this.startPromise) {
-      this.startPromise = this.start();
-    }
-    await this.startPromise;
-    this.startPromise = undefined;
-    if (!this.http) {
-      throw new Error("Daemon failed to start");
-    }
-    return this.http;
+      if (!this.startPromise) {
+        this.startPromise = this.start().finally(() => {
+          this.startPromise = undefined;
+        });
+      }
+      await this.startPromise;
+      if (!this.http) {
+        throw new Error("Daemon failed to start");
+      }
+      return this.http;
+    });
   }
 
   async restart(): Promise<void> {
-    await this.stop();
-    this.startPromise = undefined;
-    await this.ensureStarted();
+    await this.withLifecycle(async () => {
+      await this.stopInternal();
+      if (!this.startPromise) {
+        this.startPromise = this.start().finally(() => {
+          this.startPromise = undefined;
+        });
+      }
+      await this.startPromise;
+      if (!this.http) {
+        throw new Error("Daemon failed to start");
+      }
+    });
   }
 
   async stop(): Promise<void> {
+    await this.withLifecycle(() => this.stopInternal());
+  }
+
+  private async stopInternal(): Promise<void> {
     this.stopping = true;
     this.http = undefined;
     this.ready = undefined;
+    this.startPromise = undefined;
     const proc = this.child;
     this.child = undefined;
-    if (proc && proc.pid && !proc.killed) {
+    if (!proc) {
+      this.stopping = false;
+      return;
+    }
+    if (proc.exitCode !== null || proc.signalCode !== null) {
+      this.stopping = false;
+      return;
+    }
+    if (proc.pid && !proc.killed) {
       proc.kill("SIGTERM");
       await new Promise<void>((resolve) => {
         const t = setTimeout(() => {
@@ -309,6 +349,14 @@ export class DaemonClient {
         });
 
     this.child = proc;
+    proc.on("exit", () => {
+      if (this.child === proc) {
+        this.child = undefined;
+        this.http = undefined;
+        this.ready = undefined;
+        this.startPromise = undefined;
+      }
+    });
     const readyLine = await new Promise<string>((resolve, reject) => {
       let settled = false;
       const onData = (chunk: Buffer) => {
