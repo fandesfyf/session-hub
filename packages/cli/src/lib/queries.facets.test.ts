@@ -52,6 +52,108 @@ describe("listSessions facets and offset", () => {
 
     db.close();
   });
+
+  it("returns by_project counts from full database", () => {
+    const db = new SessionHubDatabase({ memory: true });
+    db.upsertSessionBundle(
+      {
+        sessionId: "cursor:p1" as SessionId,
+        provider: "cursor",
+        rawId: "p1",
+        title: "A",
+        lastModified: "2026-01-01T00:00:00.000Z",
+        filePath: "/tmp/p1.jsonl",
+        fileSize: 0,
+        fileMtimeMs: 0,
+        parserVersion: "v1",
+        sourceMissing: true,
+        userMessages: 0,
+        aiMessages: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        filesChanged: 0,
+        totalAdditions: 0,
+        totalDeletions: 0,
+        pinned: false,
+        hidden: false,
+        archived: false,
+        cwd: "/home/user/work/session-hub",
+      },
+      [],
+      [],
+    );
+    db.upsertSessionBundle(
+      {
+        sessionId: "cursor:p2" as SessionId,
+        provider: "cursor",
+        rawId: "p2",
+        title: "B",
+        lastModified: "2026-01-02T00:00:00.000Z",
+        filePath: "/tmp/p2.jsonl",
+        fileSize: 0,
+        fileMtimeMs: 0,
+        parserVersion: "v1",
+        sourceMissing: true,
+        userMessages: 0,
+        aiMessages: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        filesChanged: 0,
+        totalAdditions: 0,
+        totalDeletions: 0,
+        pinned: false,
+        hidden: false,
+        archived: false,
+        cwd: "/home/user/work/session-hub",
+      },
+      [],
+      [],
+    );
+    db.upsertSessionBundle(
+      {
+        sessionId: "codex:other" as SessionId,
+        provider: "codex",
+        rawId: "other",
+        title: "C",
+        lastModified: "2026-01-03T00:00:00.000Z",
+        filePath: "/tmp/other.jsonl",
+        fileSize: 0,
+        fileMtimeMs: 0,
+        parserVersion: "v1",
+        sourceMissing: true,
+        userMessages: 0,
+        aiMessages: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        filesChanged: 0,
+        totalAdditions: 0,
+        totalDeletions: 0,
+        pinned: false,
+        hidden: false,
+        archived: false,
+        cwd: "/home/user/other-app",
+      },
+      [],
+      [],
+    );
+
+    const facets = getSessionFacets(db);
+    const hub = facets.by_project.find((p) => p.key === "session-hub");
+    expect(hub?.count).toBe(2);
+    expect(facets.by_project.some((p) => p.key === "other-app")).toBe(true);
+
+    const page = listSessions(db, { limit: 1, offset: 0 });
+    expect(page.sessions).toHaveLength(1);
+    expect(page.facets.by_project.find((p) => p.key === "session-hub")?.count).toBe(2);
+
+    db.close();
+  });
 });
 
 describe("searchSessions quick miss", () => {

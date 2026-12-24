@@ -51,7 +51,17 @@ export type SessionFacetsWire = {
     string,
     { count: number; models: Record<string, number> }
   >;
+  by_project: Array<{ key: string; path: string; count: number }>;
 };
+
+function projectDisplayKey(path: string): string {
+  const trimmed = path.trim();
+  if (!trimmed) {
+    return "（无项目路径）";
+  }
+  const parts = trimmed.replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? trimmed;
+}
 
 export function getSessionFacets(
   db: SessionHubDatabase,
@@ -132,7 +142,37 @@ export function getSessionFacets(
       includeHidden: params.includeHidden,
     });
   }
-  return { total_sessions, by_provider };
+
+  const projectRows = db
+    .getRawDb()
+    .prepare(
+      `SELECT COALESCE(NULLIF(trim(cwd), ''), NULLIF(trim(canonical_project_path), ''), NULLIF(trim(project_path), '')) AS path,
+              COUNT(*) AS cnt
+       FROM sessions
+       ${where}
+       GROUP BY path`,
+    )
+    .all(...bind) as { path: string | null; cnt: number }[];
+
+  const byProjectMap = new Map<string, { path: string; count: number }>();
+  for (const r of projectRows) {
+    const path = r.path ?? "";
+    const key = projectDisplayKey(path);
+    const prev = byProjectMap.get(key);
+    if (prev) {
+      prev.count += r.cnt;
+      if (path && path.length > prev.path.length) {
+        prev.path = path;
+      }
+    } else {
+      byProjectMap.set(key, { path: path || key, count: r.cnt });
+    }
+  }
+  const by_project = [...byProjectMap.entries()]
+    .map(([key, v]) => ({ key, path: v.path, count: v.count }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+
+  return { total_sessions, by_provider, by_project };
 }
 
 export function listSessions(
