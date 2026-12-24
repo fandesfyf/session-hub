@@ -122,6 +122,17 @@ export function IconPin({ size = 14, className }: IconProps) {
   );
 }
 
+export function IconMore({ size = 14, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M3.5 8a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm3.25 0a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm3.25 0a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Z"
+      />
+    </svg>
+  );
+}
+
 export function IconHide({ size = 14, className }: IconProps) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>

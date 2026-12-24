@@ -5,10 +5,11 @@ import {
   SourceModelDropdown,
   type SourceFilter,
 } from "../components/SourceModelDropdown.js";
+import { SessionContextMenu } from "../components/SessionContextMenu.js";
 import {
   IconChevron,
-  IconCopy,
   IconFolder,
+  IconMore,
   IconOpenPanel,
   IconPin,
   IconSend,
@@ -61,6 +62,7 @@ export function SessionsView({
   sidebarFilePreview,
   onLoadAll,
   onToast,
+  onViewDiff,
 }: {
   sessions: SessionAnchor[];
   loadedCount: number;
@@ -100,6 +102,7 @@ export function SessionsView({
   } | null;
   onLoadAll: () => void;
   onToast: (msg: string) => void;
+  onViewDiff?: (sessionId: SessionId, filePath?: string) => void;
 }) {
   const [projectFilter, setProjectFilter] = useState<string>("");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>({ kind: "all" });
@@ -249,6 +252,11 @@ export function SessionsView({
         onToast={onToast}
         onOpenPanel={() => onOpenPanel(history.sessionId)}
         changeFiles={history.changeFiles ?? []}
+        onViewDiff={
+          onViewDiff
+            ? (filePath) => onViewDiff(history.sessionId, filePath)
+            : undefined
+        }
       />
     );
   }
@@ -497,13 +505,93 @@ function SessionRow({
   onToast: (msg: string) => void;
 }) {
   const [hover, setHover] = useState(false);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const recent = isRecent(session.last_modified);
+
+  const menuHandlers = {
+    onRename: () => {
+      send({
+        type: "host/rename",
+        requestId: nextRequestId(),
+        sessionId: session.session_id,
+        title: session.title,
+      });
+    },
+    onPinToggle: () => {
+      send({
+        type: "meta",
+        requestId: nextRequestId(),
+        sessionId: session.session_id,
+        action: session.pinned ? "unpin" : "pin",
+      });
+    },
+    onArchive: () => {
+      send({
+        type: "host/archive",
+        requestId: nextRequestId(),
+        sessionId: session.session_id,
+      });
+      onToast("已请求归档");
+    },
+    onHide: () => {
+      send({
+        type: "meta",
+        requestId: nextRequestId(),
+        sessionId: session.session_id,
+        action: "hide",
+      });
+    },
+    onDelete: () => {
+      if (!window.confirm("确定删除此会话？此操作不可撤销。")) return false;
+      send({
+        type: "meta",
+        requestId: nextRequestId(),
+        sessionId: session.session_id,
+        action: "delete",
+      });
+    },
+    onExport: () => {
+      send({
+        type: "host/export",
+        requestId: nextRequestId(),
+        sessionId: session.session_id,
+      });
+      onToast("已请求导出");
+    },
+    onCopyResume: () => {
+      send({
+        type: "host/resume",
+        requestId: nextRequestId(),
+        sessionId: session.session_id,
+        copyOnly: true,
+        cwd: session.cwd,
+      });
+      onToast("已请求复制 Resume 命令");
+    },
+    onCopyId: () => {
+      send({
+        type: "host/copy-text",
+        requestId: nextRequestId(),
+        text: session.session_id,
+        label: "会话 ID",
+      });
+      onToast("已请求复制会话 ID");
+    },
+  };
+
+  const openMenu = (clientX: number, clientY: number) => {
+    setMenuAt({ x: clientX, y: clientY });
+  };
 
   return (
     <li
       className="session-row"
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        openMenu(e.clientX, e.clientY);
+      }}
     >
       <button type="button" className="session-row-main" onClick={onOpen}>
         <span className="pv-badge">
@@ -523,25 +611,6 @@ function SessionRow({
       </button>
       {hover ? (
         <div className="row-actions">
-          <button type="button" title="在主面板打开" onClick={onOpenPanel}>
-            <IconOpenPanel size={13} />
-          </button>
-          <button
-            type="button"
-            title="复制会话 ID"
-            onClick={(e) => {
-              e.stopPropagation();
-              send({
-                type: "host/copy-text",
-                requestId: nextRequestId(),
-                text: session.session_id,
-                label: "会话 ID",
-              });
-              onToast("已请求复制会话 ID");
-            }}
-          >
-            <IconCopy size={13} />
-          </button>
           <button
             type="button"
             title="Resume"
@@ -560,20 +629,45 @@ function SessionRow({
           </button>
           <button
             type="button"
-            title="置顶"
+            title="在主面板打开"
             onClick={(e) => {
               e.stopPropagation();
-              send({
-                type: "meta",
-                requestId: nextRequestId(),
-                sessionId: session.session_id,
-                action: session.pinned ? "unpin" : "pin",
-              });
+              onOpenPanel();
+            }}
+          >
+            <IconOpenPanel size={13} />
+          </button>
+          <button
+            type="button"
+            title={session.pinned ? "取消置顶" : "置顶"}
+            onClick={(e) => {
+              e.stopPropagation();
+              menuHandlers.onPinToggle();
             }}
           >
             <IconPin size={13} />
           </button>
+          <button
+            type="button"
+            title="更多"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
+              openMenu(rect.left, rect.bottom + 4);
+            }}
+          >
+            <IconMore size={13} />
+          </button>
         </div>
+      ) : null}
+      {menuAt ? (
+        <SessionContextMenu
+          x={menuAt.x}
+          y={menuAt.y}
+          pinned={session.pinned}
+          onClose={() => setMenuAt(null)}
+          handlers={menuHandlers}
+        />
       ) : null}
     </li>
   );

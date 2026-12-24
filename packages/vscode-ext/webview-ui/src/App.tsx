@@ -309,6 +309,22 @@ export function App() {
     [bridge],
   );
 
+  const openDiffForSession = useCallback(
+    (id: SessionId, filePath?: string) => {
+      setSessionId(id);
+      setView("diff");
+      setChanges(null);
+      bridge.send({
+        type: "changes/load",
+        requestId: nextRequestId(),
+        sessionId: id,
+        format: filePath ? "diff" : "summary",
+        file: filePath,
+      });
+    },
+    [bridge],
+  );
+
   const onSearch = useCallback(
     (params: {
       query: string;
@@ -407,6 +423,7 @@ export function App() {
     <div className={`app-shell mode-${layoutMode}`}>
       <Nav
         active={view === "sessions" && sessionsScreen === "history" ? "sessions" : view}
+        layoutMode={layoutMode}
         onChange={(v) => {
           setView(v);
           if (v === "sessions") setSessionsScreen("list");
@@ -437,6 +454,7 @@ export function App() {
             sidebarFilePreview={sidebarFilePreview}
             onLoadAll={loadAllSessions}
             onToast={setToast}
+            onViewDiff={openDiffForSession}
           />
         ) : null}
         {view === "session" ? (
@@ -451,6 +469,9 @@ export function App() {
             send={bridge.send}
             onToast={setToast}
             changeFiles={changes?.session_id === sessionId ? changeFiles : []}
+            onViewDiff={
+              sessionId ? (filePath) => openDiffForSession(sessionId, filePath) : undefined
+            }
           />
         ) : null}
         {view === "search" ? (

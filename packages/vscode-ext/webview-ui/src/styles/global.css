@@ -113,8 +113,10 @@ select {
 .app-main {
   flex: 1;
   overflow: auto;
+  overflow-x: hidden;
   padding: 12px 16px;
   min-height: 0;
+  min-width: 0;
 }
 
 .btn {

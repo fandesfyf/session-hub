@@ -33,6 +33,7 @@ export function SessionDetailView({
   onOpenPanel,
   embedded,
   changeFiles,
+  onViewDiff,
 }: {
   sessionId: SessionId | null;
   title: string;
@@ -47,12 +48,14 @@ export function SessionDetailView({
   onOpenPanel?: () => void;
   embedded?: boolean;
   changeFiles?: FileChangeSummary[];
+  onViewDiff?: (filePath?: string) => void;
 }) {
   const [sortOrder, setSortOrder] = useState<SortOrder>("old");
   const [msgQuery, setMsgQuery] = useState("");
   const [fileFilter, setFileFilter] = useState("");
   const [toolOpen, setToolOpen] = useState<Record<number, boolean>>({});
   const files = changeFiles ?? [];
+  const [changesFooterOpen, setChangesFooterOpen] = useState(false);
   const [scrollFab, setScrollFab] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -98,6 +101,18 @@ export function SessionDetailView({
     return [...paths].sort();
   }, [files]);
 
+  const changeStats = useMemo(() => {
+    let additions = 0;
+    let deletions = 0;
+    for (const f of files) {
+      additions += f.additions;
+      deletions += f.deletions;
+    }
+    return { count: files.length, additions, deletions };
+  }, [files]);
+
+  const hasChangesFooter = files.length > 0;
+
   const onChatScroll = useCallback(() => {
     const el = chatRef.current;
     if (!el) return;
@@ -130,7 +145,9 @@ export function SessionDetailView({
   const durationLabel = durationFromMeta(meta ?? null, totalTurns);
 
   return (
-    <div className={`history-view view-page ${embedded ? "embedded" : ""}`}>
+    <div
+      className={`history-view view-page ${embedded ? "embedded" : ""} ${hasChangesFooter ? "has-changes-footer" : ""}`}
+    >
       <header className="history-header">
         <div className="history-row1">
           {onBack ? (
@@ -318,6 +335,53 @@ export function SessionDetailView({
         <button type="button" className="scroll-fab" title="回到底部" onClick={scrollToEnd}>
           <IconScrollDown size={16} />
         </button>
+      ) : null}
+
+      {hasChangesFooter ? (
+        <footer className="session-changes-footer">
+          <div className="session-changes-bar">
+            <button
+              type="button"
+              className="session-changes-summary"
+              aria-expanded={changesFooterOpen}
+              onClick={() => setChangesFooterOpen((v) => !v)}
+            >
+              <span className="tabular">
+                {changeStats.count} 个文件改动{" "}
+                <span className="add-stat">+{changeStats.additions}</span>{" "}
+                <span className="del-stat">−{changeStats.deletions}</span>
+              </span>
+              <span className="session-changes-chevron">{changesFooterOpen ? "▾" : "▸"}</span>
+            </button>
+            {onViewDiff ? (
+              <button type="button" className="btn primary session-changes-diff-btn" onClick={() => onViewDiff()}>
+                查看改动
+              </button>
+            ) : null}
+          </div>
+          {changesFooterOpen ? (
+            <ul className="session-changes-list">
+              {files.map((f) => (
+                <li key={f.file_path}>
+                  <button
+                    type="button"
+                    className="session-changes-file"
+                    title={f.file_path}
+                    onClick={() => {
+                      if (onViewDiff) onViewDiff(f.file_path);
+                      else setFileFilter(f.file_path);
+                    }}
+                  >
+                    <span className="session-changes-path">{f.file_path}</span>
+                    <span className="tabular muted">
+                      +{f.additions} −{f.deletions}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </footer>
       ) : null}
     </div>
   );
