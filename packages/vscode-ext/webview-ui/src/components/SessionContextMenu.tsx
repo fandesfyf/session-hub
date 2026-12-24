@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export type SessionContextMenuHandlers = {
@@ -6,7 +6,7 @@ export type SessionContextMenuHandlers = {
   onPinToggle: () => void;
   onArchive: () => void;
   onHide: () => void;
-  onDelete: () => void | false;
+  onDelete: () => void;
   onExport: () => void;
   onCopyResume: () => void;
   onCopyId: () => void;
@@ -26,10 +26,16 @@ export function SessionContextMenu({
   handlers: SessionContextMenuHandlers;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (deleteConfirm) {
+        setDeleteConfirm(false);
+      } else {
+        onClose();
+      }
     };
     const onDown = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
@@ -43,7 +49,7 @@ export function SessionContextMenu({
       document.removeEventListener("mousedown", onDown);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [onClose]);
+  }, [onClose, deleteConfirm]);
 
   useEffect(() => {
     const el = ref.current;
@@ -60,14 +66,14 @@ export function SessionContextMenu({
     }
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
-  }, [x, y]);
+  }, [x, y, deleteConfirm]);
 
-  const items: Array<{ label: string; action: () => void | false; danger?: boolean }> = [
+  const items: Array<{ label: string; action: () => void; danger?: boolean }> = [
     { label: "重命名", action: handlers.onRename },
     { label: pinned ? "取消置顶" : "置顶", action: handlers.onPinToggle },
     { label: "归档", action: handlers.onArchive },
     { label: "隐藏", action: handlers.onHide },
-    { label: "删除", action: handlers.onDelete, danger: true },
+    { label: "删除", action: () => setDeleteConfirm(true), danger: true },
     { label: "导出 Markdown", action: handlers.onExport },
     { label: "复制 Resume 命令", action: handlers.onCopyResume },
     { label: "复制会话 ID", action: handlers.onCopyId },
@@ -81,20 +87,45 @@ export function SessionContextMenu({
       role="menu"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {items.map((item) => (
-        <button
-          key={item.label}
-          type="button"
-          role="menuitem"
-          className={item.danger ? "session-ctx-item danger" : "session-ctx-item"}
-          onClick={() => {
-            const keepOpen = item.action() === false;
-            if (!keepOpen) onClose();
-          }}
-        >
-          {item.label}
-        </button>
-      ))}
+      {deleteConfirm ? (
+        <div className="session-ctx-delete-confirm" role="group" aria-label="确认删除">
+          <p className="session-ctx-delete-prompt">确认删除此会话？不可撤销。</p>
+          <div className="session-ctx-delete-actions">
+            <button
+              type="button"
+              className="session-ctx-item danger"
+              onClick={() => {
+                handlers.onDelete();
+                onClose();
+              }}
+            >
+              删除
+            </button>
+            <button
+              type="button"
+              className="session-ctx-item"
+              onClick={() => setDeleteConfirm(false)}
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      ) : (
+        items.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            role="menuitem"
+            className={item.danger ? "session-ctx-item danger" : "session-ctx-item"}
+            onClick={() => {
+              item.action();
+              if (item.label !== "删除") onClose();
+            }}
+          >
+            {item.label}
+          </button>
+        ))
+      )}
     </div>,
     document.body,
   );

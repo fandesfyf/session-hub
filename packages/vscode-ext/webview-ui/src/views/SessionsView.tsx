@@ -542,7 +542,6 @@ function SessionRow({
       });
     },
     onDelete: () => {
-      if (!window.confirm("确定删除此会话？此操作不可撤销。")) return false;
       send({
         type: "meta",
         requestId: nextRequestId(),
