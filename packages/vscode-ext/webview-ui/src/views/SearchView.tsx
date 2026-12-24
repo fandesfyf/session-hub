@@ -145,7 +145,12 @@ export function SearchView({
             </button>
           </form>
           {timelineLoading ? <p className="muted">加载中…</p> : null}
-          <ul className="timeline-list">
+          {!timelineLoading && timelineEntries.length > 0 ? (
+            <p className="muted timeline-result-meta">
+              共 {timelineEntries.length.toLocaleString()} 个会话
+            </p>
+          ) : null}
+          <ul className="timeline-list timeline-list-scroll">
             {timelineEntries.map((e) => (
               <li key={e.session_id + e.last_modified}>
                 <button

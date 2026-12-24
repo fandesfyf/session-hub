@@ -228,6 +228,12 @@ export function SessionsView({
 
   const hasMore = totalCount > loadedCount;
 
+  const filePreviewLoading =
+    isAtFileQuery &&
+    fileStem.length >= 3 &&
+    Boolean(sidebarFilePreview?.loading) &&
+    sidebarFilePreview?.file === fileStem;
+
   if (history) {
     return (
       <SessionDetailView
@@ -348,11 +354,15 @@ export function SessionsView({
 
       <div className="session-groups">
         {groups.length === 0 ? (
-          <p className="muted empty-hint">
-            {sessions.length > 0 || (isAtFileQuery && fileStem.length >= 3)
-              ? "无匹配会话，请调整筛选条件。"
-              : "暂无会话。请确认 daemon 已连接并点击刷新。"}
-          </p>
+          filePreviewLoading ? (
+            <p className="muted empty-hint">正在查找改过「{fileStem}」的会话…</p>
+          ) : (
+            <p className="muted empty-hint">
+              {sessions.length > 0 || (isAtFileQuery && fileStem.length >= 3)
+                ? "无匹配会话，请调整筛选条件。"
+                : "暂无会话。请确认 daemon 已连接并点击刷新。"}
+            </p>
+          )
         ) : (
           groups.map((g) => (
             <ProjectGroupBlock

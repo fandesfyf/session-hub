@@ -98,7 +98,7 @@ export type UiFromWebviewMessage =
       sessionId: SessionId;
       turn?: number;
     }
-  | { type: "timeline/open"; requestId?: string; file: string }
+  | { type: "timeline/open"; requestId?: string; file: string; limit?: number }
   | {
       type: "apply/preview";
       requestId?: string;
