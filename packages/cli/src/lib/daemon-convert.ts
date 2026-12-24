@@ -4,7 +4,7 @@ import nodePath from "node:path";
 import {
   convertClaudeJsonlLinesToCodexLines,
   convertCodexJsonlLinesToClaudeLines,
-  defaultDataDir,
+  resolveDataDir,
   type SessionHubDatabase,
   type SessionId,
 } from "@session-hub/core";
@@ -67,7 +67,7 @@ export function executeConvert(
   const dest =
     body.out_path ??
     nodePath.join(
-      defaultDataDir(),
+      resolveDataDir(),
       "converted",
       `${body.session_id.replace(":", "_")}-${direction}.jsonl`,
     );

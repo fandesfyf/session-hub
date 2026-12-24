@@ -28,7 +28,13 @@ interface TomlSection {
   lines: string[];
 }
 
-function parseTomlSections(content: string): TomlSection[] {
+interface ParsedTomlDocument {
+  preamble: string[];
+  sections: TomlSection[];
+}
+
+function parseTomlDocument(content: string): ParsedTomlDocument {
+  const preamble: string[] = [];
   const sections: TomlSection[] = [];
   let current: TomlSection | null = null;
   for (const line of content.split("\n")) {
@@ -42,12 +48,14 @@ function parseTomlSections(content: string): TomlSection[] {
     }
     if (current) {
       current.lines.push(line);
+    } else {
+      preamble.push(line);
     }
   }
   if (current) {
     sections.push(current);
   }
-  return sections;
+  return { preamble, sections };
 }
 
 const SESSION_HUB_SECTIONS = new Set([
@@ -65,13 +73,20 @@ export function mergeCodexConfigToml(
     return { text: `${block}\n`, changed: true };
   }
 
-  const kept = parseTomlSections(existing).filter(
-    (s) => !SESSION_HUB_SECTIONS.has(s.header),
-  );
-  const prefix = kept
+  const { preamble, sections } = parseTomlDocument(existing);
+  const kept = sections.filter((s) => !SESSION_HUB_SECTIONS.has(s.header));
+  const prefixParts: string[] = [];
+  if (preamble.length > 0) {
+    prefixParts.push(preamble.join("\n").trimEnd());
+  }
+  const sectionText = kept
     .map((s) => `[${s.header}]\n${s.lines.join("\n")}`.trimEnd())
     .filter(Boolean)
     .join("\n\n");
+  if (sectionText) {
+    prefixParts.push(sectionText);
+  }
+  const prefix = prefixParts.filter(Boolean).join("\n\n");
 
   const next = prefix ? `${prefix}\n\n${block}\n` : `${block}\n`;
   return { text: next, changed: next.trimEnd() !== existing.trimEnd() };
