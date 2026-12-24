@@ -159,6 +159,10 @@ export interface SessionAnchor {
   preview?: string | undefined;
   turnCount?: number | undefined;
   model?: string | undefined;
+  userMessages?: number | undefined;
+  aiMessages?: number | undefined;
+  filesChanged?: number | undefined;
+  fileSize?: number | undefined;
 }
 
 /** Index freshness telemetry (disk vs indexed). */

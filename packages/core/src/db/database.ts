@@ -1144,6 +1144,11 @@ export class SessionHubDatabase {
       cwd: row.cwd ?? undefined,
       lastModified: row.last_modified,
       model: models[0],
+      turnCount: row.user_messages + row.ai_messages,
+      userMessages: row.user_messages,
+      aiMessages: row.ai_messages,
+      filesChanged: row.files_changed,
+      fileSize: row.file_size,
     };
   }
 

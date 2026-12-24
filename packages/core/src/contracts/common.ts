@@ -38,6 +38,9 @@ export const SessionAnchorSchema = z.object({
   preview: z.string().optional(),
   turn_count: z.number().int().nonnegative().optional(),
   model: z.string().optional(),
+  message_count: z.number().int().nonnegative().optional(),
+  files_changed: z.number().int().nonnegative().optional(),
+  file_size: z.number().int().nonnegative().optional(),
 });
 
 export const IndexFreshnessSchema = z.object({
