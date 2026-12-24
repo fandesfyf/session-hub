@@ -46,6 +46,17 @@ export const HealthResponseSchema = z.object({
 
 // --- GET /index/status ---
 
+export const BgIndexerStatusSchema = z.object({
+  enabled: z.boolean(),
+  state: z.enum(["idle", "scanning", "paused"]),
+  pause_reason: z.enum(["high_load", "manual_reindex"]).optional(),
+  scanned: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+  indexed: z.number().int().nonnegative(),
+  load_ratio: z.number().nonnegative().optional(),
+  last_completed_at: z.string().optional(),
+});
+
 export const IndexStatusResponseSchema = z.object({
   db_path: z.string(),
   schema_version: z.string(),
@@ -55,6 +66,7 @@ export const IndexStatusResponseSchema = z.object({
   skipped_file_count: z.number().int().nonnegative(),
   index_freshness: IndexFreshnessSchema,
   watcher_enabled: z.boolean(),
+  bg_indexer: BgIndexerStatusSchema.optional(),
 });
 
 // --- POST /sessions/resolve ---
@@ -68,16 +80,32 @@ export const ResolveSessionIdResponseSchema = SessionIdResolutionSchema;
 
 // --- GET /sessions/recent ---
 
+export const SessionFacetsSchema = z.object({
+  total_sessions: z.number().int().nonnegative(),
+  by_provider: z.record(
+    z.string(),
+    z.object({
+      count: z.number().int().nonnegative(),
+      models: z.record(z.string(), z.number().int().nonnegative()),
+    }),
+  ),
+});
+
 export const ListSessionsQuerySchema = z.object({
   cwd: z.string().optional(),
   tool: ProviderIdSchema.optional(),
-  limit: z.coerce.number().int().positive().max(100).default(20),
+  limit: z.coerce.number().int().positive().max(10_000).default(1000),
+  offset: z.coerce.number().int().nonnegative().default(0),
   include_hidden: z.coerce.boolean().default(false),
 });
 
 export const ListSessionsResponseSchema = z.object({
   sessions: z.array(SessionAnchorSchema),
   index_freshness: IndexFreshnessSchema,
+  total_count: z.number().int().nonnegative().optional(),
+  has_more: z.boolean().optional(),
+  next_offset: z.number().int().nonnegative().optional(),
+  facets: SessionFacetsSchema.optional(),
 });
 
 // --- POST /sessions/search ---
@@ -89,7 +117,7 @@ export const SearchSessionsRequestSchema = z.object({
   tool: ProviderIdSchema.optional(),
   cwd: z.string().optional(),
   timeframe: z.string().optional(),
-  limit: z.number().int().positive().max(100).default(10),
+  limit: z.number().int().positive().max(500).default(10),
 });
 
 export const SearchSessionsResponseSchema = SearchSessionsOutputSchema;
@@ -189,6 +217,7 @@ export const UsageResponseSchema = z.object({
   buckets: z.array(UsageBucketSchema),
   provider_buckets: z.array(UsageBucketSchema).optional(),
   model_buckets: z.array(UsageBucketSchema).optional(),
+  daily_buckets: z.array(UsageBucketSchema).optional(),
   quota_snapshots: z
     .array(
       z.object({

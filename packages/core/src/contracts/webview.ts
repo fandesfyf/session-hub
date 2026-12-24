@@ -85,7 +85,9 @@ export const UiListSessionsRequestSchema = BaseMessageSchema.extend({
   type: z.literal("sessions/list"),
   cwd: z.string().optional(),
   tool: ProviderIdSchema.optional(),
-  limit: z.number().int().positive().max(100).default(50),
+  limit: z.number().int().positive().max(10_000).default(1000),
+  offset: z.number().int().nonnegative().optional(),
+  append: z.boolean().optional(),
 });
 
 export const UiSearchRequestSchema = BaseMessageSchema.extend({

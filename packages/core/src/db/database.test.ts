@@ -100,7 +100,7 @@ describe("SessionHubDatabase", () => {
     expect(db.getSessionMessages("cursor:s2").length).toBe(1);
   });
 
-  it("searchQuick uses FTS for 3+ char Chinese and LIKE for 2-char", () => {
+  it("searchQuick uses FTS for 3+ char and sessions-only match for 2-char", () => {
     const cn = makeSession({
       sessionId: "claude:cn",
       title: "中文会话",
@@ -119,12 +119,12 @@ describe("SessionHubDatabase", () => {
 
     const short = makeSession({
       sessionId: "claude:short",
-      title: "短词",
+      title: "修复短词",
       filePath: "/short.jsonl",
     });
     db.upsertSessionBundle(
       short,
-      [{ turnIndex: 0, message: { seq: 0, role: "user", text: "包含修复行为的日志" } }],
+      [{ turnIndex: 0, message: { seq: 0, role: "user", text: "正文不索引两字" } }],
       [],
     );
     const like = db.searchQuick({ query: "修复" });

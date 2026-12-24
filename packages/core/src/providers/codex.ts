@@ -24,6 +24,7 @@ import {
   mergeAssistantText,
   titleFromUserText,
 } from "./utils.js";
+import { buildCodexResumeCommand } from "./resume-commands.js";
 
 export const CODEX_PARSER_VERSION = "1.0.1";
 
@@ -519,9 +520,7 @@ async function parseCodexFile(filePath: string): Promise<ProviderParseResult> {
   };
 }
 
-export function buildCodexResumeCommand(rawId: string): string {
-  return `codex resume ${rawId}`;
-}
+export { buildCodexResumeCommand } from "./resume-commands.js";
 
 export const codexProvider: ProviderAdapter = {
   id: "codex",

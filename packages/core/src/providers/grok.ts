@@ -14,6 +14,7 @@ import {
   type ProviderParseResult,
 } from "./base.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
+import { buildGrokResumeCommand } from "./resume-commands.js";
 
 export const GROK_PARSER_VERSION = "1";
 
@@ -295,11 +296,13 @@ export async function parseGrokFile(
     hidden: false,
     archived: false,
     turns,
-    nativeResumeCommand: `grok resume ${rawId}`,
+    nativeResumeCommand: buildGrokResumeCommand(rawId),
   };
 
   return { session, turns, stats };
 }
+
+export { buildGrokResumeCommand } from "./resume-commands.js";
 
 export const grokAdapter: GrokAdapter = {
   id: "grok",
@@ -326,7 +329,7 @@ export const grokProvider: ProviderAdapter = {
     return { session, turns, stats: grokStatsToJsonl(stats) };
   },
   buildResumeCommand(session) {
-    return `grok resume ${session.rawId}`;
+    return buildGrokResumeCommand(session.rawId);
   },
   extractFileChanges(turns) {
     const all: FileChangeRecord[] = [];

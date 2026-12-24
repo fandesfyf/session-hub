@@ -17,6 +17,8 @@ import {
   fileStatOrThrow,
   streamJsonlFile,
 } from "./base.js";
+import { lookupCursorComposerModel } from "./cursor-composer.js";
+import { buildCursorResumeCommand } from "./resume-commands.js";
 import {
   decodeCursorProjectSlug,
   fileChangesFromToolCalls,
@@ -24,7 +26,7 @@ import {
   titleFromUserText,
 } from "./utils.js";
 
-export const CURSOR_PARSER_VERSION = "1.0.0";
+export const CURSOR_PARSER_VERSION = "1.1.0";
 
 const CURSOR_AGENT_TRANSCRIPTS = "agent-transcripts";
 
@@ -79,6 +81,7 @@ function extractTextFromContent(
   content: string | CursorContentBlock[] | undefined,
   toolCalls: ToolCallRecord[],
   thinkingParts: string[],
+  modelsUsed?: Set<string>,
 ): string {
   if (content == null) {
     return "";
@@ -101,6 +104,12 @@ function extractTextFromContent(
       const name = block.name ?? "tool";
       const args =
         block.input != null ? JSON.stringify(block.input) : undefined;
+      if (block.input != null && typeof block.input === "object") {
+        const toolModel = (block.input as { model?: unknown }).model;
+        if (typeof toolModel === "string" && toolModel.trim()) {
+          modelsUsed?.add(toolModel.trim());
+        }
+      }
       toolCalls.push({
         id: block.id,
         name,
@@ -218,7 +227,12 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
 
     const toolCalls: ToolCallRecord[] = [];
     const thinkingParts: string[] = [];
-    const text = extractTextFromContent(line.message?.content, toolCalls, thinkingParts);
+    const text = extractTextFromContent(
+      line.message?.content,
+      toolCalls,
+      thinkingParts,
+      modelsUsed,
+    );
     const model = line.message?.model;
     if (model) {
       modelsUsed.add(model);
@@ -257,6 +271,11 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
   });
 
   draft = finalizeTurn(turns, draft);
+
+  const composerModel = lookupCursorComposerModel(rawId);
+  if (composerModel) {
+    modelsUsed.add(composerModel);
+  }
 
   if (!title) {
     title = `Cursor ${rawId.slice(0, 8)}`;
@@ -306,10 +325,7 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
   return { session, turns, stats };
 }
 
-export function buildCursorResumeCommand(rawId: string): string {
-  // Cursor has no stable public terminal resume CLI; copy-friendly placeholder.
-  return `# Open this agent transcript in Cursor (session ${rawId})`;
-}
+export { buildCursorResumeCommand } from "./resume-commands.js";
 
 export const cursorProvider: ProviderAdapter = {
   id: "cursor",

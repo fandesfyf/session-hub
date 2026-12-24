@@ -11,6 +11,20 @@ import { normalizeFileMtimeMs } from "./db/mtime.js";
 import { normalizeFilePath } from "./services/paths.js";
 import type { FileChangeRecord, NormalizedTurn, ProviderId } from "./types.js";
 
+export interface ScanCursor {
+  providerId: ProviderId;
+  filePath: string;
+}
+
+export interface ScanProgress {
+  providerId: ProviderId;
+  scanned: number;
+  total: number;
+  indexed: number;
+  skipped: number;
+  filePath: string;
+}
+
 export interface IncrementalScanOptions {
   /** Re-parse every discovered file regardless of mtime / parser_version. */
   full?: boolean | undefined;
@@ -18,6 +32,16 @@ export interface IncrementalScanOptions {
   providers?: ProviderId[] | undefined;
   /** Per-provider discovery root overrides (e.g. fixtures in tests). */
   roots?: Partial<Record<ProviderId, string[]>> | undefined;
+  /** Abort scanning early (e.g. shutdown or manual reindex preemption). */
+  signal?: AbortSignal | undefined;
+  /** Checked between files; returning true pauses cleanly and returns nextCursor. */
+  shouldPause?: (() => boolean | Promise<boolean>) | undefined;
+  /** Resume after this provider/file cursor from a previous paused pass. */
+  resumeCursor?: ScanCursor | undefined;
+  /** Yield to the event loop every N files (default 25 when cooperative mode is used). */
+  yieldEvery?: number | undefined;
+  /** Optional progress callback for background status reporting. */
+  onProgress?: ((progress: ScanProgress) => void) | undefined;
 }
 
 export interface IncrementalScanSummary {
@@ -26,6 +50,8 @@ export interface IncrementalScanSummary {
   skipped: number;
   errors: number;
   durationMs: number;
+  paused?: boolean | undefined;
+  nextCursor?: ScanCursor | undefined;
 }
 
 export function getDefaultProviders(): ProviderAdapter[] {
@@ -91,6 +117,8 @@ function normalizeFileChanges(
   return normalized;
 }
 
+const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 /**
  * Discover provider JSONL files, incrementally parse, and upsert into SQLite.
  */
@@ -108,13 +136,53 @@ export async function runIncrementalScan(
   let skipped = 0;
   let errors = 0;
 
+  const cooperative =
+    options?.signal !== undefined ||
+    options?.shouldPause !== undefined ||
+    options?.yieldEvery !== undefined;
+  const yieldEvery = options?.yieldEvery ?? (cooperative ? 25 : 0);
+
+  // Discover deterministically so pause/resume cursors stay aligned.
+  const discovered: Array<{ adapter: ProviderAdapter; files: string[] }> = [];
+  let totalFiles = 0;
   for (const adapter of adapters) {
     const roots = options?.roots?.[adapter.id];
-    const files = await adapter.discoverFiles(roots);
+    const files = (await adapter.discoverFiles(roots)).slice().sort();
+    discovered.push({ adapter, files });
+    totalFiles += files.length;
+  }
 
+  let skippingResume = options?.resumeCursor !== undefined;
+  let paused = false;
+  let nextCursor: ScanCursor | undefined;
+  let filesSinceYield = 0;
+
+  outer: for (const { adapter, files } of discovered) {
     for (const filePath of files) {
+      if (skippingResume) {
+        if (
+          adapter.id === options!.resumeCursor!.providerId &&
+          filePath === options!.resumeCursor!.filePath
+        ) {
+          skippingResume = false;
+        }
+        scanned += 1;
+        allSeenFilePaths.push(filePath);
+        continue;
+      }
+
+      if (options?.signal?.aborted) {
+        paused = true;
+        break outer;
+      }
+      if (options?.shouldPause && (await options.shouldPause())) {
+        paused = true;
+        break outer;
+      }
+
       scanned += 1;
       allSeenFilePaths.push(filePath);
+      nextCursor = { providerId: adapter.id, filePath };
 
       let fileSize = 0;
       let mtimeMs = 0;
@@ -136,6 +204,18 @@ export async function runIncrementalScan(
 
       if (!shouldParse) {
         skipped += 1;
+        options?.onProgress?.({
+          providerId: adapter.id,
+          scanned,
+          total: totalFiles,
+          indexed,
+          skipped,
+          filePath,
+        });
+        if (yieldEvery > 0 && ++filesSinceYield >= yieldEvery) {
+          filesSinceYield = 0;
+          await yieldToEventLoop();
+        }
         continue;
       }
 
@@ -175,13 +255,30 @@ export async function runIncrementalScan(
         const reason = err instanceof Error ? err.message : String(err);
         db.recordSkip(filePath, mtimeMs, reason, adapter.parserVersion);
       }
+
+      options?.onProgress?.({
+        providerId: adapter.id,
+        scanned,
+        total: totalFiles,
+        indexed,
+        skipped,
+        filePath,
+      });
+
+      if (cooperative) {
+        filesSinceYield = 0;
+        await yieldToEventLoop();
+      }
     }
   }
 
   if (diskLatestMtimeMs > 0) {
     db.setDiskLatestMtimeMs(diskLatestMtimeMs);
   }
-  db.markMissingSources(allSeenFilePaths);
+  // Never mark missing sources on a paused/partial scan.
+  if (!paused && options?.resumeCursor === undefined) {
+    db.markMissingSources(allSeenFilePaths);
+  }
 
   return {
     scanned,
@@ -189,5 +286,6 @@ export async function runIncrementalScan(
     skipped,
     errors,
     durationMs: Date.now() - started,
+    ...(paused ? { paused: true, nextCursor } : {}),
   };
 }

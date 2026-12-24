@@ -44,12 +44,18 @@ export {
 } from "./antigravity.js";
 export {
   GROK_PARSER_VERSION,
+  buildGrokResumeCommand,
   grokAdapter,
   grokProvider,
   decodeGrokEncodedCwd,
   discoverGrokFiles,
   parseGrokFile,
 } from "./grok.js";
+export {
+  extractModelNameFromComposerDataJson,
+  lookupCursorComposerModel,
+  defaultCursorStateVscdbPath,
+} from "./cursor-composer.js";
 
 export const ALL_PROVIDERS: readonly ProviderAdapter[] = [
   cursorProvider,

@@ -12,6 +12,8 @@ export {
   runIncrementalScan,
   type IncrementalScanOptions,
   type IncrementalScanSummary,
+  type ScanCursor,
+  type ScanProgress,
 } from "./indexer.js";
 
 /** Monorepo package marker for smoke tests. */

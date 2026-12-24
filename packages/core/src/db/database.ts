@@ -41,6 +41,7 @@ export interface ListRecentParams {
   cwd?: string | undefined;
   tool?: ProviderId | undefined;
   limit?: number | undefined;
+  offset?: number | undefined;
   includeHidden?: boolean | undefined;
 }
 
@@ -112,6 +113,7 @@ export class SessionHubDatabase {
     const path = options.memory ? ":memory:" : resolveDbPath(options.dbPath);
     this.db = new Database(path);
     this.db.pragma("journal_mode = WAL");
+    this.db.pragma("synchronous = NORMAL");
     this.db.pragma("foreign_keys = ON");
     this.db.pragma("busy_timeout = 5000");
     migrate(this.db);
@@ -386,7 +388,7 @@ export class SessionHubDatabase {
     if (query.length >= 3) {
       return this.searchQuickFts(query, params, limit, offset, sinceIso);
     }
-    return this.searchQuickLike(query, params, limit, offset, sinceIso);
+    return this.searchQuickSessionsOnly(query, params, limit, offset, sinceIso);
   }
 
   resolveSessionId(input: string, toolHint?: ProviderId): SessionIdResolution {
@@ -458,6 +460,7 @@ export class SessionHubDatabase {
 
   listRecentSessions(params: ListRecentParams = {}): SessionAnchor[] {
     const limit = params.limit ?? 20;
+    const offset = params.offset ?? 0;
     const clauses: string[] = ["hidden = 0"];
     const bind: unknown[] = [];
     if (params.tool) {
@@ -473,11 +476,95 @@ export class SessionHubDatabase {
       SELECT * FROM sessions
       WHERE ${clauses.join(" AND ")}
       ORDER BY pinned DESC, last_modified DESC
-      LIMIT ?
+      LIMIT ? OFFSET ?
     `;
-    bind.push(limit);
+    bind.push(limit, offset);
     const rows = this.db.prepare(sql).all(...bind) as SessionRow[];
     return rows.map((r) => this.rowToAnchor(r));
+  }
+
+  countSessions(params: {
+    tool?: ProviderId | undefined;
+    cwd?: string | undefined;
+    includeHidden?: boolean | undefined;
+  } = {}): number {
+    const clauses: string[] = [];
+    const bind: unknown[] = [];
+    if (!params.includeHidden) {
+      clauses.push("hidden = 0");
+    }
+    if (params.tool) {
+      clauses.push("provider = ?");
+      bind.push(params.tool);
+    }
+    if (params.cwd) {
+      clauses.push(
+        "(cwd LIKE ? OR project_path LIKE ? OR canonical_project_path LIKE ?)",
+      );
+      const pat = likePatternContains(params.cwd);
+      bind.push(pat, pat, pat);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const row = this.db
+      .prepare(`SELECT COUNT(*) AS n FROM sessions ${where}`)
+      .get(...bind) as { n: number };
+    return row.n;
+  }
+
+  getDailyActivityBuckets(params: {
+    from?: string | undefined;
+    to?: string | undefined;
+    cwd?: string | undefined;
+  } = {}): Array<{
+    day: string;
+    session_count: number;
+    input_tokens: number;
+    output_tokens: number;
+    cache_read_tokens: number;
+    cache_creation_tokens: number;
+    estimated_cost_usd: number;
+  }> {
+    const clauses = ["hidden = 0"];
+    const bind: unknown[] = [];
+    if (params.from) {
+      clauses.push("last_modified >= ?");
+      bind.push(params.from);
+    }
+    if (params.to) {
+      clauses.push("last_modified < ?");
+      bind.push(params.to);
+    }
+    if (params.cwd) {
+      clauses.push(
+        "(cwd LIKE ? OR project_path LIKE ? OR canonical_project_path LIKE ?)",
+      );
+      const pat = likePatternContains(params.cwd);
+      bind.push(pat, pat, pat);
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT date(last_modified) AS day,
+                COUNT(*) AS session_count,
+                COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+                COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
+                COALESCE(SUM(total_cost), 0) AS estimated_cost_usd
+         FROM sessions
+         WHERE ${clauses.join(" AND ")}
+         GROUP BY day
+         ORDER BY day ASC`,
+      )
+      .all(...bind) as Array<{
+      day: string;
+      session_count: number;
+      input_tokens: number;
+      output_tokens: number;
+      cache_read_tokens: number;
+      cache_creation_tokens: number;
+      estimated_cost_usd: number;
+    }>;
+    return rows;
   }
 
   getSessionById(sessionId: SessionId): NormalizedSession | undefined {
@@ -877,16 +964,16 @@ export class SessionHubDatabase {
          JOIN messages m ON m.id = r.msg_id
          JOIN messages_fts ON messages_fts.rowid = m.id
          JOIN sessions s ON s.session_id = r.session_id
-         WHERE r.rn = 1 AND messages_fts MATCH ?
+         WHERE r.rn = 1
          ORDER BY s.last_modified DESC
          LIMIT ? OFFSET ?`,
       )
-      .all(match, ...bind, match, limit + 1, offset) as SearchRow[];
+      .all(match, ...bind, limit + 1, offset) as SearchRow[];
 
     return this.packageSearchResults(rows, limit, offset);
   }
 
-  private searchQuickLike(
+  private searchQuickSessionsOnly(
     query: string,
     params: SearchQuickParams,
     limit: number,
@@ -897,33 +984,22 @@ export class SessionHubDatabase {
     const { sql, bind } = this.buildSearchSessionFilter(params, sinceIso);
     const rows = this.db
       .prepare(
-        `WITH matched AS (
-           SELECT s.session_id, s.provider, s.title, s.custom_title, s.cwd,
-                  s.last_modified, s.models_used,
-                  substr(m.text, 1, 120) AS preview,
-                  ROW_NUMBER() OVER (
-                    PARTITION BY s.session_id
-                    ORDER BY m.turn_index DESC, m.seq DESC, m.id DESC
-                  ) AS rn
-           FROM messages m
-           JOIN sessions s ON s.session_id = m.session_id
-           WHERE (
-             m.text LIKE ? ESCAPE '\\' OR
+        `SELECT s.session_id, s.provider, s.title, s.custom_title, s.cwd,
+                s.last_modified, s.models_used,
+                substr(COALESCE(s.custom_title, s.title), 1, 120) AS preview
+         FROM sessions s
+         WHERE s.hidden = 0
+           AND (${sql})
+           AND (
              s.title LIKE ? ESCAPE '\\' OR
              COALESCE(s.custom_title, '') LIKE ? ESCAPE '\\' OR
+             COALESCE(s.cwd, '') LIKE ? ESCAPE '\\' OR
              COALESCE(s.project_path, '') LIKE ? ESCAPE '\\'
            )
-             AND (${sql})
-             AND s.hidden = 0
-         )
-         SELECT session_id, provider, title, custom_title, cwd,
-                last_modified, models_used, preview
-         FROM matched
-         WHERE rn = 1
-         ORDER BY last_modified DESC
+         ORDER BY s.last_modified DESC
          LIMIT ? OFFSET ?`,
       )
-      .all(pat, pat, pat, pat, ...bind, limit + 1, offset) as SearchRow[];
+      .all(...bind, pat, pat, pat, pat, limit + 1, offset) as SearchRow[];
 
     return this.packageSearchResults(rows, limit, offset);
   }

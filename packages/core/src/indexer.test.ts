@@ -52,4 +52,28 @@ describe("runIncrementalScan", () => {
     expect(again.skipped).toBeGreaterThan(0);
     db.close();
   });
+
+  it("pauses cleanly on shouldPause and resumes without marking missing sources", async () => {
+    const db = new SessionHubDatabase({ memory: true });
+    const roots = {
+      cursor: [join(repoRoot, "fixtures/cursor")],
+      codex: [join(repoRoot, "fixtures/codex")],
+    };
+
+    let calls = 0;
+    const partial = await runIncrementalScan(db, {
+      roots,
+      shouldPause: () => ++calls >= 2,
+    });
+    expect(partial.paused).toBe(true);
+    expect(partial.nextCursor).toBeDefined();
+
+    const resumed = await runIncrementalScan(db, {
+      roots,
+      resumeCursor: partial.nextCursor,
+    });
+    expect(resumed.paused).toBeUndefined();
+    expect(resumed.scanned).toBeGreaterThanOrEqual(partial.scanned);
+    db.close();
+  });
 });
