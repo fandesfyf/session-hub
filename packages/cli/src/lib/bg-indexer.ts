@@ -184,7 +184,7 @@ export class BackgroundIndexer {
           roots: this.roots,
           signal: ac.signal,
           resumeCursor: this.cursor,
-          yieldEvery: 25,
+          yieldEvery: 5,
           shouldPause: () => {
             if (this.stopped || this.manualActive) {
               return true;
