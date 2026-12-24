@@ -17,6 +17,7 @@ import {
   fileStatOrThrow,
   streamJsonlFile,
 } from "./base.js";
+import { calculateCost } from "../services/pricing.js";
 import {
   lookupCursorComposerModel,
   lookupCursorComposerTokenUsage,
@@ -29,7 +30,7 @@ import {
   titleFromUserText,
 } from "./utils.js";
 
-export const CURSOR_PARSER_VERSION = "1.2.0";
+export const CURSOR_PARSER_VERSION = "1.3.0";
 
 const CURSOR_AGENT_TRANSCRIPTS = "agent-transcripts";
 
@@ -281,6 +282,14 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
   }
 
   const composerTokens = lookupCursorComposerTokenUsage(rawId);
+  const inputTokens = composerTokens?.inputTokens ?? 0;
+  const outputTokens = composerTokens?.outputTokens ?? 0;
+  const primaryModel =
+    (composerModel ?? [...modelsUsed][0] ?? "cursor").trim() || "cursor";
+  const costBreakdown = calculateCost(primaryModel, {
+    inputTokens,
+    outputTokens,
+  });
 
   if (!title) {
     title = `Cursor ${rawId.slice(0, 8)}`;
@@ -307,8 +316,8 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
     sourceMissing: false,
     userMessages: userCount,
     aiMessages: aiCount,
-    inputTokens: composerTokens?.inputTokens ?? 0,
-    outputTokens: composerTokens?.outputTokens ?? 0,
+    inputTokens,
+    outputTokens,
     cacheReadTokens: 0,
     cacheCreationTokens: 0,
     filesChanged: filePathSet.size,
@@ -324,6 +333,7 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
     ...(modelsUsed.size > 0
       ? { modelsUsed: [...modelsUsed] }
       : {}),
+    ...(costBreakdown.totalUsd > 0 ? { totalCost: costBreakdown.totalUsd } : {}),
   };
 
   return { session, turns, stats };

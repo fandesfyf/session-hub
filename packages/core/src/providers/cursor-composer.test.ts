@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   bubbleIdKeyRange,
   extractModelNameFromComposerDataJson,
+  extractTokenUsageFromComposerDataJson,
   extractTokenUsageFromBubbleJson,
   lookupCursorComposerModel,
   lookupCursorComposerTokenUsage,
@@ -67,6 +68,21 @@ describe("cursor composer token extraction", () => {
       JSON.stringify({ tokenCount: { inputTokens: 100, outputTokens: 5 } }),
     );
     expect(u).toEqual({ inputTokens: 100, outputTokens: 5 });
+  });
+
+  it("reads promptTokenBreakdown from composerData JSON", () => {
+    const u = extractTokenUsageFromComposerDataJson(
+      JSON.stringify({
+        promptTokenBreakdown: {
+          totalUsedTokens: 100,
+          categories: [
+            { id: "system_prompt", estimatedTokens: 10 },
+            { id: "conversation", estimatedTokens: 40 },
+          ],
+        },
+      }),
+    );
+    expect(u).toEqual({ inputTokens: 60, outputTokens: 40 });
   });
 
   it("aggregates bubbles from readonly state.vscdb when present", () => {

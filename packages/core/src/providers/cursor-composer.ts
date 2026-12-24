@@ -66,6 +66,43 @@ export function parseTokenCountField(
   return { inputTokens, outputTokens };
 }
 
+/** Token usage from `composerData:<id>` when bubble rows only carry zeros. */
+export function extractTokenUsageFromComposerDataJson(
+  jsonText: string,
+): CursorTokenUsage | undefined {
+  try {
+    const o = JSON.parse(jsonText) as {
+      promptTokenBreakdown?: {
+        totalUsedTokens?: number;
+        categories?: Array<{ id?: string; estimatedTokens?: number }>;
+      };
+      contextTokensUsed?: number;
+    };
+    const breakdown = o.promptTokenBreakdown;
+    if (typeof breakdown?.totalUsedTokens === "number" && breakdown.totalUsedTokens > 0) {
+      let conversation = 0;
+      for (const c of breakdown.categories ?? []) {
+        if (c?.id === "conversation" && typeof c.estimatedTokens === "number") {
+          conversation = c.estimatedTokens;
+        }
+      }
+      const total = breakdown.totalUsedTokens;
+      const inputTokens = Math.max(0, total - conversation);
+      const outputTokens = conversation;
+      if (inputTokens === 0 && outputTokens === 0) {
+        return undefined;
+      }
+      return { inputTokens, outputTokens };
+    }
+    if (typeof o.contextTokensUsed === "number" && o.contextTokensUsed > 0) {
+      return { inputTokens: o.contextTokensUsed, outputTokens: 0 };
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 export function extractTokenUsageFromBubbleJson(
   jsonText: string,
 ): CursorTokenUsage | undefined {
@@ -119,6 +156,20 @@ export function lookupCursorComposerTokenUsage(
     return undefined;
   }
   try {
+    const composerRow = db
+      .prepare("SELECT value FROM cursorDiskKV WHERE key = ?")
+      .get(`composerData:${rawId}`) as { value: Buffer | string } | undefined;
+    if (composerRow?.value) {
+      const composerText =
+        typeof composerRow.value === "string"
+          ? composerRow.value
+          : composerRow.value.toString("utf8");
+      const fromComposer = extractTokenUsageFromComposerDataJson(composerText);
+      if (fromComposer) {
+        return fromComposer;
+      }
+    }
+
     const { lo, hi } = bubbleIdKeyRange(rawId);
     const rows = db
       .prepare(
