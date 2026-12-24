@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   bubbleIdKeyRange,
+  extractModelFromChatStoreSystemText,
   extractModelNameFromComposerDataJson,
   extractTokenUsageFromComposerDataJson,
   extractTokenUsageFromBubbleJson,
@@ -37,6 +38,29 @@ describe("cursor composer model extraction", () => {
     expect(
       lookupCursorComposerModel("00000000-0000-0000-0000-000000000000", "/no/such/state.vscdb"),
     ).toBeUndefined();
+  });
+
+  it("extracts normalized model names from chat store system prompt", () => {
+    expect(
+      extractModelFromChatStoreSystemText(
+        "You are an AI coding assistant, powered by Composer. You are an interactive CLI tool.",
+      ),
+    ).toBe("composer");
+    expect(
+      extractModelFromChatStoreSystemText(
+        "You are an AI coding assistant, powered by Cursor Grok 4.6. You are an interactive CLI tool.",
+      ),
+    ).toBe("cursor-grok-4.6");
+    expect(
+      extractModelFromChatStoreSystemText(
+        "You are an AI coding assistant, powered by Claude Opus 4.8.\n\nYou are an interactive CLI tool.",
+      ),
+    ).toBe("claude-opus-4.8");
+    expect(
+      extractModelFromChatStoreSystemText(
+        "You are an AI coding assistant, powered by Opus 4.6.\n\nYou are an interactive CLI tool.",
+      ),
+    ).toBe("claude-opus-4.6");
   });
 });
 

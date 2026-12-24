@@ -143,6 +143,103 @@ function readonlyCursorDb(dbPath: string): Database.Database | undefined {
   }
 }
 
+const CHAT_STORE_CACHE_TTL_MS = 60_000;
+let chatStoreIndexCache: { root: string; builtAt: number; map: Map<string, string> } | undefined;
+
+export function defaultCursorChatsRoot(): string {
+  return join(homedir(), ".cursor", "chats");
+}
+
+function getCursorChatStorePath(rawId: string, chatsRoot: string): string | undefined {
+  const now = Date.now();
+  if (
+    !chatStoreIndexCache ||
+    chatStoreIndexCache.root !== chatsRoot ||
+    now - chatStoreIndexCache.builtAt > CHAT_STORE_CACHE_TTL_MS
+  ) {
+    const map = new Map<string, string>();
+    try {
+      for (const hashEntry of fs.readdirSync(chatsRoot, { withFileTypes: true })) {
+        if (!hashEntry.isDirectory()) {
+          continue;
+        }
+        const hashDir = join(chatsRoot, hashEntry.name);
+        for (const sessEntry of fs.readdirSync(hashDir, { withFileTypes: true })) {
+          if (!sessEntry.isDirectory()) {
+            continue;
+          }
+          const storeDb = join(hashDir, sessEntry.name, "store.db");
+          if (fs.existsSync(storeDb)) {
+            map.set(sessEntry.name, storeDb);
+          }
+        }
+      }
+    } catch {
+      // Missing or unreadable ~/.cursor/chats directory is fine.
+    }
+    chatStoreIndexCache = { root: chatsRoot, builtAt: now, map };
+  }
+  return chatStoreIndexCache.map.get(rawId);
+}
+
+/** Normalize system prompt `"powered by ..."` labels to model slugs. */
+export function extractModelFromChatStoreSystemText(text: string): string | undefined {
+  const m = text.match(/powered by ([A-Za-z0-9][A-Za-z0-9 ._/-]*?)\.(?:\s|\r|\n|$)/i);
+  const raw = m?.[1]?.trim();
+  if (!raw) {
+    return undefined;
+  }
+  const slug = raw.toLowerCase().replace(/\s+/g, "-");
+  if (slug === "opus-4.6") {
+    return "claude-opus-4.6";
+  }
+  return slug;
+}
+
+/**
+ * Fallback model lookup for headless Cursor CLI sessions that have no `composerData`
+ * row in `state.vscdb`, reading only the first few blobs of `~/.cursor/chats/.../store.db`.
+ */
+export function lookupCursorChatStoreModel(
+  rawId: string,
+  chatsRoot: string = defaultCursorChatsRoot(),
+): string | undefined {
+  if (!rawId || !/^[0-9a-f-]{32,36}$/i.test(rawId)) {
+    return undefined;
+  }
+  const storeDbPath = getCursorChatStorePath(rawId, chatsRoot);
+  if (!storeDbPath) {
+    return undefined;
+  }
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(storeDbPath, { readonly: true, fileMustExist: true });
+    db.pragma("busy_timeout = 100");
+    const rows = db.prepare("SELECT data FROM blobs LIMIT 5").all() as Array<{
+      data: Buffer | string;
+    }>;
+    for (const row of rows) {
+      const text = rowToString(row.data);
+      if (!text) {
+        continue;
+      }
+      const model = extractModelFromChatStoreSystemText(text);
+      if (model) {
+        return model;
+      }
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // ignore close errors
+    }
+  }
+}
+
 /** Sum `tokenCount` across `bubbleId:<composerId>:*` rows (read-only). */
 export function lookupCursorComposerTokenUsage(
   rawId: string,

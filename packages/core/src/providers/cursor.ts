@@ -19,6 +19,7 @@ import {
 } from "./base.js";
 import { calculateCost } from "../services/pricing.js";
 import {
+  lookupCursorChatStoreModel,
   lookupCursorComposerModel,
   lookupCursorComposerTokenUsage,
 } from "./cursor-composer.js";
@@ -279,6 +280,11 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
   const composerModel = lookupCursorComposerModel(rawId);
   if (composerModel) {
     modelsUsed.add(composerModel);
+  } else if (modelsUsed.size === 0) {
+    const chatStoreModel = lookupCursorChatStoreModel(rawId);
+    if (chatStoreModel) {
+      modelsUsed.add(chatStoreModel);
+    }
   }
 
   const composerTokens = lookupCursorComposerTokenUsage(rawId);
