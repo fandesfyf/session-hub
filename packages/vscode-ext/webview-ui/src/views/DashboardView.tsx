@@ -34,7 +34,11 @@ export function DashboardView({
 
   const byModel = useMemo(() => {
     if (!data) return [];
-    return [...data.buckets].sort(
+    const source =
+      data.model_buckets && data.model_buckets.length > 0
+        ? data.model_buckets
+        : data.buckets;
+    return [...source].sort(
       (a, b) =>
         b.input_tokens +
         b.output_tokens -

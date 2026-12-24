@@ -306,6 +306,11 @@ describe("SessionHubDatabase", () => {
 
     const stats = db.getUsageStats();
     expect(stats.some((r) => r.provider === "cursor")).toBe(true);
+
+    const byModel = db.getModelUsageStats();
+    expect(byModel.some((r) => r.model === "unknown" || r.sessionCount > 0)).toBe(
+      true,
+    );
   });
 
   it("reports index freshness from session file mtimes", () => {

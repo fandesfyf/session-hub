@@ -25,6 +25,13 @@ const CONTEXT_UNTRUSTED_PREFIX =
   '<session_history untrusted="true">\n';
 const CONTEXT_UNTRUSTED_SUFFIX = "\n</session_history>";
 
+function assertPositiveLimit(limit: number, label = "limit"): number {
+  if (!Number.isFinite(limit) || limit < 1) {
+    throw new Error(`${label} must be a positive integer`);
+  }
+  return Math.floor(limit);
+}
+
 function truncateText(
   text: string,
   max: number,
@@ -50,7 +57,7 @@ export function listSessions(
   sessions: SearchSessionsOutput["sessions"];
   index_freshness: SearchSessionsOutput["index_freshness"];
 } {
-  const limit = params.limit ?? 20;
+  const limit = assertPositiveLimit(params.limit ?? 20);
   if (!params.includeHidden) {
     return {
       sessions: db
@@ -136,7 +143,7 @@ export function searchSessions(
     cursor?: string | undefined;
   },
 ): SearchSessionsOutput {
-  const limit = params.limit ?? 10;
+  const limit = assertPositiveLimit(params.limit ?? 10);
   const freshness = toWireFreshness(db.getIndexFreshness());
 
   const runQuick = () =>
@@ -192,11 +199,11 @@ function searchDeep(
   sessions: SearchSessionsOutput["sessions"];
   nextCursor?: string | undefined;
 } {
-  const limit = params.limit ?? 10;
+  const limit = assertPositiveLimit(params.limit ?? 10);
   const offset = decodeOffsetCursor(params.cursor);
   const pat = likePatternContains(params.query.trim());
   const clauses: string[] = ["s.hidden = 0"];
-  const bind: unknown[] = [pat, pat];
+  const bind: unknown[] = [];
   if (params.tool) {
     clauses.push("s.provider = ?");
     bind.push(params.tool);
@@ -216,20 +223,33 @@ function searchDeep(
     }
   }
 
+  const matchClause = `(
+    EXISTS (
+      SELECT 1 FROM messages m
+      WHERE m.session_id = s.session_id AND m.text LIKE ? ESCAPE '\\'
+    )
+    OR s.title LIKE ? ESCAPE '\\'
+  )`;
+
   const rows = db
     .getRawDb()
     .prepare(
-      `SELECT DISTINCT s.session_id, s.provider, s.title, s.custom_title, s.cwd,
+      `SELECT s.session_id, s.provider, s.title, s.custom_title, s.cwd,
               s.last_modified, s.models_used,
-              substr(m.text, 1, 120) AS preview
-       FROM messages m
-       JOIN sessions s ON s.session_id = m.session_id
-       WHERE (m.text LIKE ? ESCAPE '\\' OR s.title LIKE ? ESCAPE '\\')
+              COALESCE(
+                (SELECT substr(m2.text, 1, 120) FROM messages m2
+                 WHERE m2.session_id = s.session_id
+                   AND m2.text LIKE ? ESCAPE '\\'
+                 ORDER BY m2.seq ASC LIMIT 1),
+                substr(s.title, 1, 120)
+              ) AS preview
+       FROM sessions s
+       WHERE ${matchClause}
          AND ${clauses.join(" AND ")}
        ORDER BY s.last_modified DESC
        LIMIT ? OFFSET ?`,
     )
-    .all(...bind, limit + 1, offset) as SearchRow[];
+    .all(pat, pat, pat, ...bind, limit + 1, offset) as SearchRow[];
 
   return packageSearch(rows, limit, offset);
 }
@@ -532,7 +552,7 @@ export async function grepSessions(
     limit?: number | undefined;
   },
 ): Promise<GrepSessionsOutput> {
-  const limit = params.limit ?? 50;
+  const limit = assertPositiveLimit(params.limit ?? 50);
   const clauses = ["hidden = 0"];
   const bind: unknown[] = [];
   if (params.tool) {

@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import {
   GetContextInputSchema,
+  GetSessionChangesOutputSchema,
   ListRecentSessionsOutputSchema,
   MCP_TOOL_NAMES,
   McpToolInputSchemas,
@@ -35,6 +36,24 @@ describe("@session-hub/core smoke", () => {
         indexed_latest_turn_time_ms: null,
         possibly_stale: true,
       },
+    });
+
+    const changes = GetSessionChangesOutputSchema.parse({
+      session_id: "cursor:abc",
+      format: "diff",
+      files: [
+        {
+          file_path: "/src/a.ts",
+          operation: "edit",
+          additions: 1,
+          deletions: 0,
+          turn_index: 2,
+          diff: "@@ -1 +1 @@\n-old\n+new",
+        },
+      ],
+    });
+    expect(changes.files[0]).toMatchObject({
+      diff: "@@ -1 +1 @@\n-old\n+new",
     });
   });
 

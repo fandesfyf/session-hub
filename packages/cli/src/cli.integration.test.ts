@@ -146,6 +146,49 @@ describe(
     db.close();
   });
 
+  it("fork rejects invalid --turn", async () => {
+    await runIncrementalScan(new SessionHubDatabase({ dbPath }), {
+      full: true,
+      roots: { codex: [path.join(repoRoot, "fixtures/codex")] },
+    });
+    const db = new SessionHubDatabase({ dbPath });
+    const id = db.listRecentSessions({ limit: 1 })[0]?.sessionId;
+    db.close();
+    expect(id).toBeDefined();
+    expect(await runCli(["fork", id!, "--turn", "0", "--json"])).toBe(1);
+    expect(await runCli(["fork", id!, "--turn", "abc"])).toBe(1);
+  });
+
+  it("convert rejects unsupported provider", async () => {
+    await runIncrementalScan(new SessionHubDatabase({ dbPath }), {
+      full: true,
+      roots: { cursor: [path.join(repoRoot, "fixtures/cursor")] },
+    });
+    const db = new SessionHubDatabase({ dbPath });
+    const id = db.listRecentSessions({ tool: "cursor", limit: 1 })[0]?.sessionId;
+    db.close();
+    expect(id).toBeDefined();
+    expect(await runCli(["convert", id!, "--to", "codex", "--json"])).toBe(1);
+  });
+
+  it("install-mcp rejects invalid --target", async () => {
+    expect(await runCli(["install-mcp", "--target", "nope", "--json"])).toBe(1);
+  });
+
+  it("emits JSON error on failure when --json is set", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const cliEntry = path.join(repoRoot, "packages/cli/dist/index.js");
+    const res = spawnSync(
+      process.execPath,
+      [cliEntry, "no-such-cmd", "--json"],
+      { encoding: "utf8", env: { ...process.env, SESSION_HUB_SKIP_REFRESH: "1" } },
+    );
+    expect(res.status).toBe(1);
+    const parsed = JSON.parse(res.stdout.trim()) as { ok: boolean; error: string };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.error).toMatch(/unknown command/);
+  });
+
   it("archive export path when session file exists", async () => {
     const db = new SessionHubDatabase({ dbPath });
     const fixture = path.join(repoRoot, "fixtures/codex");

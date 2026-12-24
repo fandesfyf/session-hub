@@ -2,6 +2,25 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+function claudeDesktopMcpPath(): string {
+  const home = os.homedir();
+  if (process.platform === "darwin") {
+    return path.join(
+      home,
+      "Library",
+      "Application Support",
+      "Claude",
+      "claude_desktop_config.json",
+    );
+  }
+  if (process.platform === "win32") {
+    const appData =
+      process.env.APPDATA ?? path.join(home, "AppData", "Roaming");
+    return path.join(appData, "Claude", "claude_desktop_config.json");
+  }
+  return path.join(home, ".config", "Claude", "claude_desktop_config.json");
+}
+
 export interface TargetSetupFlags {
   mcpInstalled: boolean;
   mcpPath: string;
@@ -60,7 +79,7 @@ export function collectSetupStatus(): SetupStatusPayload {
   const home = os.homedir();
   const cursorMcpPath = path.join(home, ".cursor", "mcp.json");
   const cursorSkillPath = path.join(home, ".cursor", "skills", "session-hub", "SKILL.md");
-  const claudeMcpPath = path.join(home, ".config", "Claude", "claude_desktop_config.json");
+  const claudeMcpPath = claudeDesktopMcpPath();
   const claudeSkillPath = path.join(home, ".claude", "skills", "session-hub", "SKILL.md");
   const codexMcpPath = path.join(home, ".codex", "config.toml");
   const codexSkillPath = path.join(home, ".codex", "skills", "session-hub", "SKILL.md");

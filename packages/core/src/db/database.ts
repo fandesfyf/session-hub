@@ -74,6 +74,16 @@ export interface UsageStatsRow {
   totalCost: number;
 }
 
+export interface ModelUsageStatsRow {
+  model: string;
+  sessionCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  totalCost: number;
+}
+
 export interface FileSessionHit {
   sessionId: SessionId;
   provider: ProviderId;
@@ -728,6 +738,38 @@ export class SessionHubDatabase {
       .all() as UsageRow[];
     return rows.map((r) => ({
       provider: r.provider as ProviderId,
+      sessionCount: r.session_count,
+      inputTokens: r.input_tokens,
+      outputTokens: r.output_tokens,
+      cacheReadTokens: r.cache_read_tokens,
+      cacheCreationTokens: r.cache_creation_tokens,
+      totalCost: r.total_cost,
+    }));
+  }
+
+  getModelUsageStats(): ModelUsageStatsRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT
+          CASE
+            WHEN models_used IS NULL OR models_used = '' OR models_used = '[]'
+            THEN 'unknown'
+            ELSE COALESCE(json_extract(models_used, '$[0]'), 'unknown')
+          END AS model,
+          COUNT(*) AS session_count,
+          COALESCE(SUM(input_tokens), 0) AS input_tokens,
+          COALESCE(SUM(output_tokens), 0) AS output_tokens,
+          COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+          COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,
+          COALESCE(SUM(total_cost), 0) AS total_cost
+        FROM sessions
+        WHERE hidden = 0
+        GROUP BY model
+        ORDER BY input_tokens + output_tokens DESC`,
+      )
+      .all() as Array<UsageRow & { model: string }>;
+    return rows.map((r) => ({
+      model: r.model,
       sessionCount: r.session_count,
       inputTokens: r.input_tokens,
       outputTokens: r.output_tokens,

@@ -102,6 +102,7 @@ export interface UsageBucket {
 
 export interface UsageDashboardPayload {
   buckets: UsageBucket[];
+  model_buckets?: UsageBucket[];
   quota_snapshots?: Array<{
     provider: ProviderId;
     recorded_at: string;
