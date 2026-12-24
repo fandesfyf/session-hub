@@ -124,7 +124,7 @@ export interface SessionHubMessageHostDeps {
 
 function resolveSessionListLimit(explicit?: number): number {
   const cfg = vscode.workspace.getConfiguration("sessionHub");
-  const pageSize = cfg.get<number>("sessionList.pageSize", 1000);
+  const pageSize = cfg.get<number>("sessionList.pageSize", 0);
   const fromCfg = pageSize === 0 ? 10_000 : Math.min(Math.max(pageSize, 50), 10_000);
   if (explicit === undefined) {
     return fromCfg;
