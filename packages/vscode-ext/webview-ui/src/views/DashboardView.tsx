@@ -324,19 +324,51 @@ function QuotaCard({
     raw_json: string;
   };
 }) {
-  const pct = snapshot.used_pct ?? 0;
+  const pct = resolveQuotaUsedPct(snapshot);
   return (
     <div className="quota-card">
       <div className="quota-head">
         <strong>{snapshot.provider}</strong>
         <span className="muted">{new Date(snapshot.recorded_at).toLocaleString()}</span>
       </div>
-      <div className="quota-bar">
-        <div className="quota-fill" style={{ width: `${Math.min(100, pct)}%` }} />
-      </div>
-      <div className="quota-foot">
-        已用 {pct}% {snapshot.resets_at ? `· 重置 ${new Date(snapshot.resets_at).toLocaleString()}` : ""}
-      </div>
+      {pct !== undefined ? (
+        <>
+          <div className="quota-bar">
+            <div className="quota-fill" style={{ width: `${Math.min(100, pct)}%` }} />
+          </div>
+          <div className="quota-foot">
+            已用 {pct}%{" "}
+            {snapshot.resets_at
+              ? `· 重置 ${new Date(snapshot.resets_at).toLocaleString()}`
+              : ""}
+          </div>
+        </>
+      ) : (
+        <div className="quota-foot muted">已用 —</div>
+      )}
     </div>
   );
+}
+
+function resolveQuotaUsedPct(snapshot: {
+  used_pct?: number;
+  raw_json: string;
+}): number | undefined {
+  if (snapshot.used_pct !== undefined && snapshot.used_pct !== null) {
+    return snapshot.used_pct;
+  }
+  try {
+    const raw = JSON.parse(snapshot.raw_json) as {
+      primary?: { used_percent?: number; usedPercent?: number };
+      rate_limits?: { primary?: { used_percent?: number; usedPercent?: number } };
+    };
+    const primary = raw.primary ?? raw.rate_limits?.primary;
+    const used = primary?.used_percent ?? primary?.usedPercent;
+    if (typeof used === "number" && Number.isFinite(used)) {
+      return used;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
