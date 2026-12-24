@@ -47,7 +47,7 @@ It is a clean-room open-source implementation aligned with CCAssist's core local
 
 ### Quick Start
 
-**Requirements**: Node.js `>=20.11.0 <23.0.0` (20 / 22 LTS), `pnpm` `9.x`.
+**Requirements**: Node.js `>=20.11.0 <23.0.0` (**Node 22 LTS recommended**; Node 24+ may require rebuilding `better-sqlite3`), `pnpm` `9.x`, VS Code `^1.95.0` for the extension. See [Installation Guide](docs/install.md) for native toolchain, Claude Desktop MCP paths per OS, `shub serve` flags, and `SESSION_HUB_DATA_DIR` vs `SESSION_HUB_DB_PATH`.
 
 ```bash
 # 1. Install dependencies and build all packages

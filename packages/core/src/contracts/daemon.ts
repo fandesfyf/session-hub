@@ -187,6 +187,8 @@ export const UsageBucketSchema = z.object({
 
 export const UsageResponseSchema = z.object({
   buckets: z.array(UsageBucketSchema),
+  provider_buckets: z.array(UsageBucketSchema).optional(),
+  model_buckets: z.array(UsageBucketSchema).optional(),
   quota_snapshots: z
     .array(
       z.object({
