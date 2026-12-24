@@ -268,6 +268,19 @@ export function handleMockMessage(
     case "usage/fetch":
       reply({ type: "usage/dashboard", requestId: rid, payloadJson: JSON.stringify(mockUsage) });
       break;
+    case "agents/scan":
+      reply({
+        type: "agents/data",
+        requestId: rid,
+        payload: {
+          skills: [],
+          rules: [],
+          mcp: [],
+          scannedAt: new Date().toISOString(),
+          workspaceFolders: [],
+        },
+      });
+      break;
     case "setup/status":
       reply({ type: "setup/status", requestId: rid, status: { ...mockSetupStatus } });
       break;

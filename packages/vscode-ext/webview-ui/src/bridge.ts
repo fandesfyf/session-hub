@@ -65,7 +65,7 @@ export type WebviewToUiMessage =
   | {
       type: "ui/navigate";
       requestId?: string;
-      view: "detail" | "search" | "timeline" | "diff" | "dashboard" | "setup";
+      view: "detail" | "search" | "timeline" | "diff" | "dashboard" | "setup" | "agents";
       sessionId?: SessionId;
       turn?: number;
     }
@@ -175,6 +175,8 @@ export type UiExtensionMessage =
       type: "setup/install-all";
       requestId?: string;
     }
+  | { type: "agents/scan"; requestId?: string }
+  | { type: "host/open-file"; requestId?: string; path: string }
   | {
       type: "panel/open";
       requestId?: string;
@@ -184,6 +186,11 @@ export type UiExtensionMessage =
     };
 
 export type WebviewExtensionMessage =
+  | {
+      type: "agents/data";
+      requestId?: string;
+      payload: import("./types.js").AgentsScanPayload;
+    }
   | {
       type: "changes/detail";
       requestId?: string;

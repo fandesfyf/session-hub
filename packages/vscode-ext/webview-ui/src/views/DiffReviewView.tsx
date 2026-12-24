@@ -6,11 +6,13 @@ import type { FileChangeDiff, FileChangeSummary, SessionId } from "../types.js";
 import { isFileChangeDiff } from "../types-guards.js";
 
 export function DiffReviewView({
+  onBack,
   sessionId,
   send,
   changesPayload,
   onSelectSession,
 }: {
+  onBack?: () => void;
   sessionId: SessionId | null;
   send: BridgeSend;
   changesPayload: {
@@ -98,6 +100,11 @@ export function DiffReviewView({
 
   return (
     <div className="diff-view view-page">
+      {onBack ? (
+        <button type="button" className="view-back-link" onClick={onBack}>
+          ← 返回会话
+        </button>
+      ) : null}
       <div className="diff-toolbar">
         <span className="badge">{sessionId}</span>
         {changesPayload?.truncated ? <span className="badge warn">diff 已截断</span> : null}

@@ -58,6 +58,17 @@ export function IconChart({ size = 16, className }: IconProps) {
   );
 }
 
+export function IconAgents({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M8 1 10 4.5h3L11 8l2 4.5H9L8 15l-1-2.5H3L5 8 3 4.5h3L8 1Zm0 3.2L7.2 6H5l1.2 2L5 10h2.2L8 12.8 8.8 10H11l-1.2-2L11 6H8.8L8 4.2Z"
+      />
+    </svg>
+  );
+}
+
 export function IconSetup({ size = 16, className }: IconProps) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 16 16" aria-hidden>
@@ -205,6 +216,7 @@ const NAV_ICONS: Record<AppView, (p: IconProps) => ReactElement> = {
   diff: IconDiff,
   timeline: IconTimeline,
   dashboard: IconChart,
+  agents: IconAgents,
   setup: IconSetup,
 };
 

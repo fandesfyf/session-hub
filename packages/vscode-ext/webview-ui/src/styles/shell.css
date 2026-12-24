@@ -1462,3 +1462,150 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+.pill-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pill-nav .pill-tab {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.view-back-link {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--sh-accent);
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.view-back-link:hover {
+  text-decoration: underline;
+}
+
+.agents-view .agents-toolbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+
+.agents-search {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: var(--sh-radius);
+  border: 1px solid var(--sh-border);
+  background: var(--sh-bg);
+  color: var(--sh-fg);
+}
+
+.agents-provider-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.agents-provider-pills .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  border-radius: 999px;
+  border: 1px solid var(--sh-border);
+  background: var(--sh-bg);
+  cursor: pointer;
+}
+
+.agents-provider-pills .pill.active {
+  border-color: var(--sh-accent);
+  background: color-mix(in srgb, var(--sh-accent) 12%, var(--sh-bg));
+}
+
+.pill-count {
+  font-size: 10px;
+  color: var(--sh-muted);
+}
+
+.agents-subtabs {
+  margin-bottom: 8px;
+}
+
+.agents-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agents-card {
+  padding: 8px;
+  border: 1px solid var(--sh-border);
+  border-radius: var(--sh-radius);
+  min-width: 0;
+}
+
+.agents-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.agents-card-title {
+  font-weight: 600;
+  font-size: 12px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scope-badge {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--sh-muted) 20%, transparent);
+  flex-shrink: 0;
+}
+
+.scope-badge.workspace {
+  background: color-mix(in srgb, var(--sh-accent) 15%, transparent);
+}
+
+.agents-card-meta,
+.agents-card-path,
+.agents-card-blurb {
+  margin: 4px 0 0;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agents-empty {
+  padding: 12px 4px;
+  text-align: center;
+}
+
+.btn-sm {
+  margin-top: 6px;
+  font-size: 11px;
+  padding: 3px 10px;
+}

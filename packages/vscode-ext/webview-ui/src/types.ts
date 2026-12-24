@@ -134,7 +134,46 @@ export type AppView =
   | "diff"
   | "timeline"
   | "dashboard"
+  | "agents"
   | "setup";
+
+export type AgentConfigScope = "global" | "workspace";
+
+export interface AgentSkillEntry {
+  provider: ProviderId;
+  scope: AgentConfigScope;
+  name: string;
+  path: string;
+  description?: string;
+}
+
+export interface AgentRuleEntry {
+  provider: ProviderId;
+  scope: AgentConfigScope;
+  name: string;
+  path: string;
+  preview?: string;
+}
+
+export interface AgentMcpEntry {
+  provider: ProviderId;
+  scope: AgentConfigScope;
+  name: string;
+  configPath: string;
+  transport: "stdio" | "http" | "unknown";
+  command?: string;
+  url?: string;
+  envKeys?: string[];
+  enabled?: boolean;
+}
+
+export interface AgentsScanPayload {
+  skills: AgentSkillEntry[];
+  rules: AgentRuleEntry[];
+  mcp: AgentMcpEntry[];
+  scannedAt: string;
+  workspaceFolders: string[];
+}
 
 export type WebviewLayoutMode = "sidebar" | "panel";
 

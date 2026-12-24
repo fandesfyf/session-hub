@@ -16,6 +16,7 @@ import { PRIMARY_PROVIDER_IDS } from "../types.js";
 type SearchPageMode = "fulltext" | "file";
 
 export function SearchView({
+  onBack,
   send,
   results,
   query,
@@ -32,6 +33,7 @@ export function SearchView({
   timelineLoading = false,
   onTimelineQueryStart,
 }: {
+  onBack?: () => void;
   send: BridgeSend;
   results: SessionAnchor[];
   query: string;
@@ -102,6 +104,11 @@ export function SearchView({
 
   return (
     <div className="search-view view-page">
+      {onBack ? (
+        <button type="button" className="view-back-link" onClick={onBack}>
+          ← 返回列表
+        </button>
+      ) : null}
       <div className="segmented search-mode-tabs">
         <button
           type="button"

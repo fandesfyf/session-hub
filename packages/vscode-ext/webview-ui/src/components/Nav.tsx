@@ -1,56 +1,58 @@
 import type { AppView, WebviewLayoutMode } from "../types.js";
 import {
+  IconAgents,
   IconChart,
-  IconDiff,
   IconRefresh,
-  IconSearch,
   IconSessions,
   IconSetup,
 } from "./icons.js";
 
-const PANEL_ICON_VIEWS: AppView[] = ["search", "diff", "dashboard", "setup"];
+type NavTab = "sessions" | "dashboard" | "agents" | "setup";
 
-const SIDEBAR_VIEWS: AppView[] = ["sessions", "search", "diff", "dashboard", "setup"];
+const NAV_TABS: NavTab[] = ["sessions", "dashboard", "agents", "setup"];
 
-const SHORT_LABELS: Record<AppView, string> = {
+const SHORT_LABELS: Record<NavTab, string> = {
   sessions: "列表",
-  session: "详情",
-  search: "搜索",
-  diff: "改动",
-  timeline: "文件",
   dashboard: "用量",
+  agents: "配置",
   setup: "设置",
 };
 
-const TOOLTIPS: Record<AppView, string> = {
-  sessions: "会话列表",
-  session: "会话详情",
-  search: "全文搜索",
-  diff: "变更与 Diff",
-  timeline: "文件时间线",
-  dashboard: "用量与曲线",
-  setup: "MCP 与 Skill 安装",
+const PANEL_LABELS: Record<NavTab, string> = {
+  sessions: "会话",
+  dashboard: "仪表板",
+  agents: "代理",
+  setup: "设置",
 };
 
-function IconForView({ view }: { view: AppView }) {
-  switch (view) {
-    case "search":
-      return <IconSearch size={15} />;
-    case "diff":
-      return <IconDiff size={15} />;
+const TOOLTIPS: Record<NavTab, string> = {
+  sessions: "会话列表",
+  dashboard: "用量仪表板",
+  agents: "各代理的 Skill、规则与 MCP",
+  setup: "Session Hub MCP/Skill 安装",
+};
+
+function tabIdFromView(active: AppView, sessionsScreen: "list" | "history"): NavTab {
+  if (active === "sessions" || active === "session" || sessionsScreen === "history") {
+    return "sessions";
+  }
+  if (active === "dashboard") return "dashboard";
+  if (active === "agents") return "agents";
+  if (active === "setup") return "setup";
+  return "sessions";
+}
+
+function IconForTab({ tab }: { tab: NavTab }) {
+  switch (tab) {
     case "dashboard":
       return <IconChart size={15} />;
+    case "agents":
+      return <IconAgents size={15} />;
     case "setup":
       return <IconSetup size={15} />;
     default:
       return <IconSessions size={15} />;
   }
-}
-
-function viewIsActive(id: AppView, active: AppView, sessionsActive: boolean, searchActive: boolean) {
-  if (id === "sessions") return sessionsActive;
-  if (id === "search") return searchActive;
-  return active === id;
 }
 
 export function Nav({
@@ -59,28 +61,28 @@ export function Nav({
   onRefresh,
   refreshing,
   layoutMode = "sidebar",
+  sessionsScreen = "list",
 }: {
   active: AppView;
   onChange: (v: AppView) => void;
   onRefresh: () => void;
   refreshing?: boolean;
   layoutMode?: WebviewLayoutMode;
+  sessionsScreen?: "list" | "history";
 }) {
-  const sessionsActive = active === "sessions" || active === "session";
-  const searchActive = active === "search" || active === "timeline";
+  const currentTab = tabIdFromView(active, sessionsScreen);
   const isSidebar = layoutMode === "sidebar";
 
-  const onTab = (id: AppView) => {
-    if (id === "search") onChange("search");
-    else onChange(id);
+  const onTab = (id: NavTab) => {
+    onChange(id);
   };
 
   if (isSidebar) {
     return (
       <header className="toolbar toolbar-sidebar">
         <nav className="icon-rail labeled" role="tablist" aria-label="视图">
-          {SIDEBAR_VIEWS.map((id) => {
-            const isActive = viewIsActive(id, active, sessionsActive, searchActive);
+          {NAV_TABS.map((id) => {
+            const isActive = currentTab === id;
             return (
               <button
                 key={id}
@@ -92,7 +94,7 @@ export function Nav({
                 className={isActive ? "icon-tab labeled active" : "icon-tab labeled"}
                 onClick={() => onTab(id)}
               >
-                <IconForView view={id} />
+                <IconForTab tab={id} />
                 <span className="nav-tab-label">{SHORT_LABELS[id]}</span>
               </button>
             );
@@ -113,36 +115,25 @@ export function Nav({
 
   return (
     <header className="toolbar">
-      <div className="toolbar-left">
-        <button
-          type="button"
-          className={sessionsActive ? "pill-tab active" : "pill-tab"}
-          title={TOOLTIPS.sessions}
-          onClick={() => onChange("sessions")}
-        >
-          <IconSessions size={14} />
-          <span>会话</span>
-        </button>
-        <nav className="icon-rail" role="tablist">
-          {PANEL_ICON_VIEWS.map((id) => (
+      <nav className="pill-nav" role="tablist" aria-label="视图">
+        {NAV_TABS.map((id) => {
+          const isActive = currentTab === id;
+          return (
             <button
               key={id}
               type="button"
               role="tab"
               title={TOOLTIPS[id]}
-              aria-selected={id === "search" ? searchActive : active === id}
-              className={
-                (id === "search" ? searchActive : active === id)
-                  ? "icon-tab active"
-                  : "icon-tab"
-              }
+              aria-selected={isActive}
+              className={isActive ? "pill-tab active" : "pill-tab"}
               onClick={() => onTab(id)}
             >
-              <IconForView view={id} />
+              <IconForTab tab={id} />
+              <span>{PANEL_LABELS[id]}</span>
             </button>
-          ))}
-        </nav>
-      </div>
+          );
+        })}
+      </nav>
       <button
         type="button"
         className="icon-tab refresh-btn"

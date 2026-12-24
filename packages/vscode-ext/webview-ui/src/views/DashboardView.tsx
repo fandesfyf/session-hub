@@ -3,7 +3,13 @@ import { ActivityTrendChart } from "../components/ActivityTrendChart.js";
 import { ProviderGlyph } from "../components/icons.js";
 import type { BridgeSend } from "../app-state.js";
 import { formatTokens, formatUsd } from "../lib/format.js";
-import { PRIMARY_PROVIDER_IDS, type ProviderId, type UsageDashboardPayload } from "../types.js";
+import {
+  PRIMARY_PROVIDER_IDS,
+  type ProviderId,
+  type UsageDashboardPayload,
+  type WebviewLayoutMode,
+} from "../types.js";
+import { nextRequestId } from "../bridge.js";
 
 export function DashboardView({
   data,
@@ -11,12 +17,14 @@ export function DashboardView({
   onRefresh,
   timeframe = "all",
   onTimeframeChange,
+  layoutMode = "panel",
 }: {
   data: UsageDashboardPayload | null;
   send: BridgeSend;
   onRefresh: () => void;
   timeframe?: "7d" | "30d" | "all";
   onTimeframeChange?: (tf: "7d" | "30d" | "all") => void;
+  layoutMode?: WebviewLayoutMode;
 }) {
   const noLocalTokens = new Set(data?.providers_without_local_tokens ?? ["grok"]);
   const totals = useMemo(() => {
@@ -105,13 +113,17 @@ export function DashboardView({
         <button type="button" className="btn" onClick={onRefresh}>
           刷新
         </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => send({ type: "usage/fetch", timeframe })}
-        >
-          拉取用量
-        </button>
+        {layoutMode === "sidebar" ? (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() =>
+              send({ type: "panel/open", requestId: nextRequestId(), view: "dashboard" })
+            }
+          >
+            在主面板打开
+          </button>
+        ) : null}
       </div>
 
       {!data ? (

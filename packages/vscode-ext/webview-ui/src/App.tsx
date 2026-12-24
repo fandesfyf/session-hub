@@ -15,6 +15,7 @@ import type {
   UsageDashboardPayload,
   WebviewLayoutMode,
   IndexStatusPayload,
+  AgentsScanPayload,
 } from "./types.js";
 import { SessionDetailView } from "./views/SessionDetailView.js";
 import { SearchView } from "./views/SearchView.js";
@@ -22,6 +23,7 @@ import { DiffReviewView } from "./views/DiffReviewView.js";
 import { DashboardView } from "./views/DashboardView.js";
 import { SessionsView } from "./views/SessionsView.js";
 import { SetupView } from "./views/SetupView.js";
+import { AgentsView } from "./views/AgentsView.js";
 import type { SessionChangesPayload } from "./types.js";
 import { isFileChangeDiff } from "./types-guards.js";
 
@@ -77,8 +79,11 @@ export function App() {
   const [usageTimeframe, setUsageTimeframe] = useState<"7d" | "30d" | "all">("all");
   const [indexStatus, setIndexStatus] = useState<IndexStatusPayload | null>(null);
   const [indexPausedDismissed, setIndexPausedDismissed] = useState(false);
+  const [agentsData, setAgentsData] = useState<AgentsScanPayload | null>(null);
+  const [agentsLoading, setAgentsLoading] = useState(false);
 
   const searchAppendRef = useRef(false);
+  const overlayReturnViewRef = useRef<AppView>("sessions");
   const activeSearchRequestIdRef = useRef<string | undefined>(undefined);
   const searchStartMsRef = useRef<number | undefined>(undefined);
   const sidebarFilePreviewRequestIdRef = useRef<string | undefined>(undefined);
@@ -173,6 +178,10 @@ export function App() {
         setSetupStatus(message.status);
         setSetupLoading(false);
         break;
+      case "agents/data":
+        setAgentsData(message.payload);
+        setAgentsLoading(false);
+        break;
       case "timeline/file":
         if (
           message.requestId &&
@@ -200,6 +209,7 @@ export function App() {
           timeline: "search",
           diff: "diff",
           dashboard: "dashboard",
+          agents: "agents",
           setup: "setup",
         };
         const nextView = viewMap[message.view] ?? "sessions";
@@ -242,6 +252,7 @@ export function App() {
         setDetailLoading(false);
         setRefreshing(false);
         setSetupLoading(false);
+        setAgentsLoading(false);
         setTimelineLoading(false);
         break;
       default:
@@ -284,6 +295,12 @@ export function App() {
       bridge.send({ type: "setup/status", requestId: nextRequestId() });
     }
   }, [view, setupStatus, setupLoading, bridge]);
+
+  useEffect(() => {
+    if (view !== "agents") return;
+    setAgentsLoading(true);
+    bridge.send({ type: "agents/scan", requestId: nextRequestId() });
+  }, [view, bridge]);
 
   useEffect(() => {
     if (!toast) return;
@@ -337,6 +354,8 @@ export function App() {
 
   const openDiffForSession = useCallback(
     (id: SessionId, filePath?: string) => {
+      overlayReturnViewRef.current =
+        view === "session" || sessionsScreen === "history" ? "session" : "sessions";
       setSessionId(id);
       setView("diff");
       setChanges(null);
@@ -348,7 +367,7 @@ export function App() {
         file: filePath,
       });
     },
-    [bridge],
+    [bridge, view, sessionsScreen],
   );
 
   const onSearch = useCallback(
@@ -375,6 +394,7 @@ export function App() {
 
   const runSearchFromSessions = useCallback(
     (query: string, mode: "quick" | "deep") => {
+      overlayReturnViewRef.current = "sessions";
       setSearchPageMode("fulltext");
       setView("search");
       const requestId = nextRequestId();
@@ -406,6 +426,7 @@ export function App() {
 
   const runFileSearchFromSessions = useCallback(
     (file: string) => {
+      overlayReturnViewRef.current = "sessions";
       clearSidebarFilePreview();
       setSearchPageMode("file");
       setView("search");
@@ -448,8 +469,9 @@ export function App() {
   return (
     <div className={`app-shell mode-${layoutMode}`}>
       <Nav
-        active={view === "sessions" && sessionsScreen === "history" ? "sessions" : view}
+        active={view}
         layoutMode={layoutMode}
+        sessionsScreen={sessionsScreen}
         onChange={(v) => {
           setView(v);
           if (v === "sessions") setSessionsScreen("list");
@@ -509,6 +531,12 @@ export function App() {
         ) : null}
         {view === "search" ? (
           <SearchView
+            onBack={() => {
+              setView(overlayReturnViewRef.current);
+              if (overlayReturnViewRef.current === "sessions") {
+                setSessionsScreen("list");
+              }
+            }}
             send={bridge.send}
             results={searchResults}
             query={searchQuery}
@@ -528,6 +556,11 @@ export function App() {
         ) : null}
         {view === "diff" ? (
           <DiffReviewView
+            onBack={() => {
+              const back = overlayReturnViewRef.current;
+              setView(back);
+              if (back === "sessions") setSessionsScreen(sessionId ? "history" : "list");
+            }}
             sessionId={sessionId}
             send={bridge.send}
             changesPayload={changes}
@@ -536,6 +569,7 @@ export function App() {
         ) : null}
         {view === "dashboard" ? (
           <DashboardView
+            layoutMode={layoutMode}
             data={usage}
             timeframe={usageTimeframe}
             onTimeframeChange={(tf) => {
@@ -555,6 +589,17 @@ export function App() {
                 requestId: nextRequestId(),
                 timeframe: usageTimeframe,
               });
+            }}
+          />
+        ) : null}
+        {view === "agents" ? (
+          <AgentsView
+            data={agentsData}
+            loading={agentsLoading}
+            send={bridge.send}
+            onRefresh={() => {
+              setAgentsLoading(true);
+              bridge.send({ type: "agents/scan", requestId: nextRequestId() });
             }}
           />
         ) : null}
