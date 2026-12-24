@@ -87,7 +87,7 @@ export function App() {
     entries: FileTimelineEntry[];
     loading: boolean;
   } | null>(null);
-  const listLimitRef = useRef(1000);
+  const listLimitRef = useRef(10_000);
   const listNextOffsetRef = useRef(0);
   const refreshAllRef = useRef<() => void>(() => undefined);
   const bridgeRef = useRef<ReturnType<typeof createBridge> | null>(null);

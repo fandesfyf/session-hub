@@ -23,15 +23,15 @@ type Block =
   | { kind: "ul"; items: string[] }
   | { kind: "ol"; items: string[] };
 
-function parseBlocks(src: string): Block[] {
+export function parseBlocks(src: string): Block[] {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    const fence = line.match(/^```(\w*)\s*$/);
+    const fence = line.match(/^```(.*)$/);
     if (fence) {
-      const lang = fence[1] ?? "";
+      const lang = (fence[1] ?? "").trim();
       const codeLines: string[] = [];
       i++;
       while (i < lines.length && !lines[i].startsWith("```")) {
@@ -66,6 +66,10 @@ function parseBlocks(src: string): Block[] {
     }
     const para: string[] = [];
     while (i < lines.length && lines[i].trim() !== "" && !lines[i].startsWith("```")) {
+      para.push(lines[i]);
+      i++;
+    }
+    if (para.length === 0) {
       para.push(lines[i]);
       i++;
     }
