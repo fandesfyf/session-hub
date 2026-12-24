@@ -545,7 +545,7 @@ export class SessionHubMessageHost {
       case "timeline/open": {
         const res = await this.deps.daemon.fileTimeline({
           file: msg.file,
-          limit: msg.limit ?? 2_000,
+          limit: msg.limit ?? 5_000,
         });
         this.deps.post({
           type: "timeline/file",
