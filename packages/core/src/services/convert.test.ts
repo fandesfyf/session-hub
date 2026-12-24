@@ -1,4 +1,9 @@
+import fs from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 import type { NormalizedMessage, NormalizedSession } from "../types.js";
 
@@ -77,6 +82,22 @@ describe("convert", () => {
       messages,
     );
     expect(claudeLines[0]).toContain("converted_from");
+  });
+
+  it("converts real Codex fixture JSONL to Claude messages", () => {
+    const fixture = join(repoRoot, "fixtures/codex/minimal-session.jsonl");
+    const lines = fs.readFileSync(fixture, "utf8").split("\n").filter(Boolean);
+    const messages = codexJsonlToMessages(lines);
+    expect(messages.filter((m) => m.role === "user").length).toBeGreaterThanOrEqual(1);
+    expect(messages.filter((m) => m.role === "assistant").length).toBeGreaterThanOrEqual(1);
+    const claude = convertCodexJsonlLinesToClaudeLines(lines, {
+      ...baseSession(),
+      provider: "codex",
+      sessionId: "codex:a1111111-1111-4111-8111-111111111111",
+      rawId: "a1111111-1111-4111-8111-111111111111",
+    });
+    const parsed = claudeJsonlToMessages(claude.filter((l) => l.includes('"message"')));
+    expect(parsed.length).toBeGreaterThanOrEqual(2);
   });
 
   it("parses Claude JSONL lines and round-trips line converters", () => {

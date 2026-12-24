@@ -308,10 +308,10 @@ describe("SessionHubDatabase", () => {
     expect(stats.some((r) => r.provider === "cursor")).toBe(true);
   });
 
-  it("reports index freshness", () => {
-    db.setDiskLatestMtimeMs(999);
+  it("reports index freshness from session file mtimes", () => {
+    const mtime = 1_700_000_123_000;
     db.upsertSessionBundle(
-      makeSession({ sessionId: "grok:f", filePath: "/f.jsonl" }),
+      makeSession({ sessionId: "grok:f", filePath: "/f.jsonl", fileMtimeMs: mtime }),
       [
         {
           turnIndex: 0,
@@ -325,8 +325,50 @@ describe("SessionHubDatabase", () => {
       ],
       [],
     );
-    const fresh = db.getIndexFreshness(500);
-    expect(fresh.diskLatestMtimeMs).toBe(500);
-    expect(fresh.indexedLatestTurnTimeMs).not.toBeNull();
+    db.setDiskLatestMtimeMs(mtime);
+    const fresh = db.getIndexFreshness();
+    expect(fresh.possiblyStale).toBe(false);
+    expect(fresh.indexedLatestTurnTimeMs).toBe(mtime);
+  });
+
+  it("preserves pinned and custom_title on re-index upsert", () => {
+    const session = makeSession({ sessionId: "claude:meta-persist", filePath: "/m.jsonl" });
+    db.upsertSessionBundle(
+      session,
+      [{ turnIndex: 0, message: { seq: 0, role: "user", text: "a" } }],
+      [],
+    );
+    db.updateSessionMeta("claude:meta-persist", {
+      pinned: true,
+      customTitle: "Pinned title",
+    });
+    const reindex = makeSession({
+      sessionId: "claude:meta-persist",
+      filePath: "/m.jsonl",
+      title: "Parser title",
+      fileMtimeMs: session.fileMtimeMs + 1,
+    });
+    db.upsertSessionBundle(
+      reindex,
+      [{ turnIndex: 0, message: { seq: 0, role: "user", text: "b" } }],
+      [],
+    );
+    const row = db.getSessionById("claude:meta-persist");
+    expect(row?.pinned).toBe(true);
+    expect(row?.customTitle).toBe("Pinned title");
+    expect(db.getSessionMessages("claude:meta-persist")[0]?.message.text).toBe("b");
+  });
+
+  it("tombstones deleted sessions so they are not re-imported by path", () => {
+    const session = makeSession({ sessionId: "cursor:gone", filePath: "/gone.jsonl" });
+    db.upsertSessionBundle(
+      session,
+      [{ turnIndex: 0, message: { seq: 0, role: "user", text: "x" } }],
+      [],
+    );
+    expect(db.deleteSession("cursor:gone")).toBe(true);
+    expect(db.getSessionById("cursor:gone")).toBeUndefined();
+    expect(db.isSessionDeleted("cursor:gone")).toBe(true);
+    expect(db.isFilePathTombstoned("/gone.jsonl")).toBe(true);
   });
 });

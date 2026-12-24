@@ -17,9 +17,10 @@ export function parsePanelView(raw: unknown): PanelView | undefined {
     raw === "search" ||
     raw === "diff" ||
     raw === "dashboard" ||
-    raw === "setup"
+    raw === "setup" ||
+    raw === "session"
   ) {
-    return raw;
+    return raw === "session" ? "detail" : raw;
   }
   return undefined;
 }

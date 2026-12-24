@@ -14,6 +14,7 @@ import type { WebviewShellMode } from "./html.js";
 import {
   hostArchiveSession,
   hostExportMarkdown,
+  hostRenameSession,
   hostResumeSession,
 } from "./host-actions.js";
 import {
@@ -33,6 +34,7 @@ import {
   type EnrichedSessionRow,
 } from "./sessions-enrich.js";
 import { collectSetupStatus, type SetupStatusPayload } from "./setup-status.js";
+import { buildUsageDashboardPayload } from "./dashboard-payload.js";
 
 export type SessionListFacetsPayload = {
   totalSessions: number;
@@ -227,6 +229,24 @@ export class SessionHubMessageHost {
       case "host/archive":
         await hostArchiveSession(this.deps.daemon, msg.sessionId);
         break;
+      case "host/rename": {
+        const renamed = await hostRenameSession(
+          this.deps.daemon,
+          msg.sessionId,
+          msg.title,
+          (current) =>
+            vscode.window.showInputBox({
+              title: "重命名会话",
+              prompt: "新标题",
+              value: current,
+            }),
+        );
+        if (renamed) {
+          await this.openSession(msg.sessionId, undefined, msg.requestId);
+          await this.postSessionsList({ type: "sessions/list", limit: 100 });
+        }
+        break;
+      }
       default:
         break;
     }
@@ -506,11 +526,11 @@ export class SessionHubMessageHost {
 
   private async sendDashboard(requestId?: string): Promise<void> {
     const usage = await this.deps.daemon.usage({ group_by: "day" });
-    const index = await this.deps.daemon.indexStatus();
+    const payload = buildUsageDashboardPayload(usage);
     this.deps.post({
       type: "usage/dashboard",
       requestId,
-      payloadJson: JSON.stringify({ usage, index }),
+      payloadJson: JSON.stringify(payload),
     });
   }
 }

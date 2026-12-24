@@ -32,9 +32,7 @@ export function activate(context: vscode.ExtensionContext): void {
     metaStore,
   );
   const timelineTree = new TimelineTreeProvider(daemon);
-  const statusBar = new SessionHubStatusBar(daemon, () => {
-    void vscode.commands.executeCommand("session-hub.openDashboard");
-  });
+  const statusBar = new SessionHubStatusBar(daemon);
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(

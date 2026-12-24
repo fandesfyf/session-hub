@@ -14,6 +14,7 @@ import type {
   SessionIdResolution,
 } from "../types.js";
 import { escapeFts5Match, likePatternContains } from "./fts.js";
+import { normalizeFileMtimeMs } from "./mtime.js";
 import { resolveDbPath } from "./paths.js";
 import { migrate } from "./schema.js";
 
@@ -160,6 +161,7 @@ export class SessionHubDatabase {
     fileSize: number,
     parserVersion: string,
   ): boolean {
+    mtimeMs = normalizeFileMtimeMs(mtimeMs);
     if (this.shouldSkipKnownBad(filePath, mtimeMs, parserVersion)) {
       return false;
     }
@@ -174,7 +176,7 @@ export class SessionHubDatabase {
       return true;
     }
     return (
-      row.file_mtime_ms !== mtimeMs ||
+      normalizeFileMtimeMs(row.file_mtime_ms) !== mtimeMs ||
       row.file_size !== fileSize ||
       row.parser_version !== parserVersion
     );
@@ -206,14 +208,15 @@ export class SessionHubDatabase {
             file_size, file_mtime_ms, parser_version, source_missing, git_branches,
             models_used, user_messages, ai_messages, input_tokens, output_tokens,
             cache_read_tokens, cache_creation_tokens, total_cost, files_changed,
-            total_additions, total_deletions, pinned, hidden, archived
+            total_additions, total_deletions, pinned, hidden, archived, source_file_path
           ) VALUES (
             @sessionId, @provider, @rawId, @projectPath, @canonicalProjectPath, @cwd,
             @title, @customTitle, @startTime, @endTime, @lastModified, @filePath,
             @fileSize, @fileMtimeMs, @parserVersion, 0, @gitBranches,
             @modelsUsed, @userMessages, @aiMessages, @inputTokens, @outputTokens,
             @cacheReadTokens, @cacheCreationTokens, @totalCost, @filesChanged,
-            @totalAdditions, @totalDeletions, @pinned, @hidden, @archived
+            @totalAdditions, @totalDeletions, @pinned, @hidden, @archived,
+            @sourceFilePath
           )
           ON CONFLICT(session_id) DO UPDATE SET
             provider = excluded.provider,
@@ -222,7 +225,7 @@ export class SessionHubDatabase {
             canonical_project_path = excluded.canonical_project_path,
             cwd = excluded.cwd,
             title = excluded.title,
-            custom_title = excluded.custom_title,
+            custom_title = sessions.custom_title,
             start_time = excluded.start_time,
             end_time = excluded.end_time,
             last_modified = excluded.last_modified,
@@ -243,9 +246,10 @@ export class SessionHubDatabase {
             files_changed = excluded.files_changed,
             total_additions = excluded.total_additions,
             total_deletions = excluded.total_deletions,
-            pinned = excluded.pinned,
-            hidden = excluded.hidden,
-            archived = excluded.archived`,
+            pinned = sessions.pinned,
+            hidden = sessions.hidden,
+            archived = sessions.archived,
+            source_file_path = COALESCE(sessions.source_file_path, excluded.source_file_path)`,
         )
         .run({
           sessionId: session.sessionId,
@@ -261,7 +265,7 @@ export class SessionHubDatabase {
           lastModified: session.lastModified,
           filePath: session.filePath,
           fileSize: session.fileSize,
-          fileMtimeMs: session.fileMtimeMs,
+          fileMtimeMs: normalizeFileMtimeMs(session.fileMtimeMs),
           parserVersion: session.parserVersion,
           gitBranches: session.gitBranches ? JSON.stringify(session.gitBranches) : null,
           modelsUsed: session.modelsUsed ? JSON.stringify(session.modelsUsed) : null,
@@ -278,6 +282,7 @@ export class SessionHubDatabase {
           pinned: session.pinned ? 1 : 0,
           hidden: session.hidden ? 1 : 0,
           archived: session.archived ? 1 : 0,
+          sourceFilePath: session.sourceFilePath ?? null,
         });
 
       const insertMsg = this.db.prepare(
@@ -333,7 +338,8 @@ export class SessionHubDatabase {
       );
       this.db.prepare(
         `UPDATE sessions SET source_missing = 1
-         WHERE file_path NOT IN (SELECT value FROM json_each(?))`,
+         WHERE file_path NOT IN (SELECT value FROM json_each(?))
+           AND parser_version != 'import'`,
       ).run(JSON.stringify(paths));
     });
     tx();
@@ -528,11 +534,37 @@ export class SessionHubDatabase {
     return info.changes > 0;
   }
 
+  isSessionDeleted(sessionId: SessionId): boolean {
+    const row = this.db
+      .prepare("SELECT 1 FROM deleted_sessions WHERE session_id = ? LIMIT 1")
+      .get(sessionId);
+    return row !== undefined;
+  }
+
+  isFilePathTombstoned(filePath: string): boolean {
+    const row = this.db
+      .prepare("SELECT 1 FROM deleted_sessions WHERE file_path = ? LIMIT 1")
+      .get(filePath);
+    return row !== undefined;
+  }
+
   deleteSession(sessionId: SessionId): boolean {
+    const existing = this.getSessionRowById(sessionId);
     const ids = this.db
       .prepare("SELECT id FROM messages WHERE session_id = ?")
       .all(sessionId) as { id: number }[];
     const tx = this.db.transaction(() => {
+      if (existing) {
+        this.db
+          .prepare(
+            `INSERT INTO deleted_sessions(session_id, file_path, deleted_at)
+             VALUES (?, ?, ?)
+             ON CONFLICT(session_id) DO UPDATE SET
+               file_path = excluded.file_path,
+               deleted_at = excluded.deleted_at`,
+          )
+          .run(sessionId, existing.file_path, new Date().toISOString());
+      }
       for (const { id } of ids) {
         this.db.prepare("DELETE FROM messages_fts WHERE rowid = ?").run(id);
       }
@@ -707,10 +739,11 @@ export class SessionHubDatabase {
 
   getIndexFreshness(diskLatestMtimeMs?: number): IndexFreshness {
     const diskFromMeta = this.getMeta("disk_latest_mtime_ms");
-    const disk =
+    const disk = normalizeFileMtimeMs(
       diskLatestMtimeMs ??
-      (diskFromMeta !== undefined ? Number.parseInt(diskFromMeta, 10) : 0);
-    const indexedMs = this.getIndexedLatestTurnTimeMs();
+        (diskFromMeta !== undefined ? Number.parseInt(diskFromMeta, 10) : 0),
+    );
+    const indexedMs = this.getIndexedLatestFileMtimeMs();
     const lastScanAt = this.getMeta("last_scan_at");
     return {
       diskLatestMtimeMs: disk,
@@ -721,7 +754,7 @@ export class SessionHubDatabase {
   }
 
   setDiskLatestMtimeMs(ms: number): void {
-    this.setMeta("disk_latest_mtime_ms", String(ms));
+    this.setMeta("disk_latest_mtime_ms", String(normalizeFileMtimeMs(ms)));
   }
 
   exportMetadataSnapshot(): MetadataSnapshotV1 {
@@ -906,15 +939,14 @@ export class SessionHubDatabase {
     }
   }
 
-  private getIndexedLatestTurnTimeMs(): number | null {
+  private getIndexedLatestFileMtimeMs(): number | null {
     const row = this.db
-      .prepare("SELECT MAX(timestamp) AS ts FROM messages WHERE timestamp IS NOT NULL")
-      .get() as { ts: string | null };
-    if (!row?.ts) {
+      .prepare("SELECT MAX(file_mtime_ms) AS ms FROM sessions")
+      .get() as { ms: number | null };
+    if (row?.ms === null || row?.ms === undefined) {
       return null;
     }
-    const ms = Date.parse(row.ts);
-    return Number.isNaN(ms) ? null : ms;
+    return normalizeFileMtimeMs(row.ms);
   }
 
   private getSessionRowById(sessionId: SessionId): SessionRow | undefined {
@@ -962,8 +994,9 @@ export class SessionHubDatabase {
       endTime: row.end_time ?? undefined,
       lastModified: row.last_modified,
       filePath: row.file_path,
+      sourceFilePath: row.source_file_path ?? undefined,
       fileSize: row.file_size,
-      fileMtimeMs: row.file_mtime_ms,
+      fileMtimeMs: normalizeFileMtimeMs(row.file_mtime_ms),
       parserVersion: row.parser_version,
       sourceMissing: row.source_missing === 1,
       gitBranches: parseJsonArray(row.git_branches),
@@ -1063,6 +1096,7 @@ interface SessionRow {
   pinned: number;
   hidden: number;
   archived: number;
+  source_file_path: string | null;
 }
 
 interface MessageRow {

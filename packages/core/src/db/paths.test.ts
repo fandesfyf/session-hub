@@ -1,6 +1,6 @@
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { defaultDataDir, resolveDbPath } from "./paths.js";
+import { defaultDataDir, resolveDataDir, resolveDbPath } from "./paths.js";
 
 describe("resolveDbPath", () => {
   const env = { ...process.env };
@@ -23,5 +23,10 @@ describe("resolveDbPath", () => {
 
   it("defaultDataDir is under .local/share/session-hub", () => {
     expect(defaultDataDir()).toMatch(/\.local[/\\]share[/\\]session-hub$/);
+  });
+
+  it("resolveDataDir honors SESSION_HUB_DATA_DIR", () => {
+    process.env.SESSION_HUB_DATA_DIR = "/custom/hub";
+    expect(resolveDataDir()).toBe("/custom/hub");
   });
 });

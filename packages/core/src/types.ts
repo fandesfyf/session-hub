@@ -82,6 +82,8 @@ export interface NormalizedSession {
   endTime?: string | undefined;
   lastModified: string;
   filePath: string;
+  /** Original JSONL path when `filePath` points at imported Markdown or another derivative. */
+  sourceFilePath?: string | undefined;
   fileSize: number;
   fileMtimeMs: number;
   parserVersion: string;

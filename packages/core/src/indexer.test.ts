@@ -35,4 +35,21 @@ describe("runIncrementalScan", () => {
 
     db.close();
   });
+
+  it("does not re-index sessions deleted via meta tombstone", async () => {
+    const db = new SessionHubDatabase({ memory: true });
+    const codexDir = join(repoRoot, "fixtures/codex");
+  await runIncrementalScan(db, { full: true, roots: { codex: [codexDir] }, providers: ["codex"] });
+    const sessionId = "codex:a1111111-1111-4111-8111-111111111111";
+    expect(db.getSessionById(sessionId)).toBeDefined();
+    db.deleteSession(sessionId);
+    const again = await runIncrementalScan(db, {
+      full: true,
+      roots: { codex: [codexDir] },
+      providers: ["codex"],
+    });
+    expect(db.getSessionById(sessionId)).toBeUndefined();
+    expect(again.skipped).toBeGreaterThan(0);
+    db.close();
+  });
 });
