@@ -286,9 +286,20 @@ export class BackgroundIndexer {
     return [...out];
   }
 
-  private onWatchEvent(): void {
+  private onWatchEvent(filename?: string | Buffer | null): void {
     if (this.stopped || this.manualActive) {
       return;
+    }
+    if (filename) {
+      const rel = String(filename).replace(/\\/g, "/");
+      // Ignore noisy non-transcript subdirs under ~/.cursor/projects (mcps, terminals, assets, staging).
+      if (
+        /(^|\/)(mcps|terminals|assets)(\/|$)/.test(rel) ||
+        rel.includes("~staging") ||
+        /\.(tmp|lock)$/i.test(rel)
+      ) {
+        return;
+      }
     }
     if (this.inFlight) {
       this.pendingWatchRescan = true;
@@ -319,12 +330,19 @@ export class BackgroundIndexer {
         continue;
       }
       try {
-        watchers.push(
-          fs.watch(root, { recursive: true }, () => this.onWatchEvent()),
+        const w = fs.watch(root, { recursive: true }, (_ev, filename) =>
+          this.onWatchEvent(filename),
         );
+        // Transient ENOENT (e.g. MCP staging dirs removed mid-scan) must not crash the daemon.
+        w.on("error", () => {});
+        watchers.push(w);
       } catch {
         try {
-          watchers.push(fs.watch(root, () => this.onWatchEvent()));
+          const w = fs.watch(root, (_ev, filename) =>
+            this.onWatchEvent(filename),
+          );
+          w.on("error", () => {});
+          watchers.push(w);
         } catch {
           /* ignore unreadable roots */
         }
