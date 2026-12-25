@@ -8,6 +8,7 @@ export * from "../../core/src/contracts/webview.js";
 
 export { getProviderAdapter } from "../../core/src/providers/index.js";
 export {
+  buildAntigravityResumeCommand,
   buildCodexResumeCommand,
   buildCursorResumeCommand,
   buildGrokResumeCommand,

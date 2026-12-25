@@ -34,6 +34,12 @@ describe("buildResumeCommandForSession", () => {
       "claude --resume abc",
     );
   });
+
+  it("builds antigravity agy resume", () => {
+    expect(buildResumeCommandForSession("antigravity:20add86b-1319-449d-a01c-d75eeb058411")).toBe(
+      "agy --resume 20add86b-1319-449d-a01c-d75eeb058411",
+    );
+  });
 });
 
 describe("resolveResumeTerminalCwd", () => {

@@ -836,12 +836,6 @@ export class SessionHubMessageHost {
           ? Math.max(...detail.turns.map((t) => t.turn_index)) + 1
           : detail.turns.length);
       const provider = m?.provider ?? providerFromSessionId(sessionId);
-      const contextUsed =
-        (m?.input_tokens ?? 0) +
-        (m?.output_tokens ?? 0) +
-        (m?.cache_read_tokens ?? 0) +
-        (m?.cache_creation_tokens ?? 0);
-
       const turnsJson = JSON.stringify(detail.turns);
       this.deps.post({
         type: "session/detail",
@@ -870,8 +864,6 @@ export class SessionHubMessageHost {
           cacheReadTokens: m?.cache_read_tokens,
           cacheCreationTokens: m?.cache_creation_tokens,
           totalCost: m?.total_cost,
-          contextUsedTokens: contextUsed > 0 ? contextUsed : undefined,
-          contextWindow: contextUsed > 0 ? 1_000_000 : undefined,
         }),
       });
       debugLog(

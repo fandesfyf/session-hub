@@ -1,6 +1,7 @@
 import fs from "node:fs";
 
 import {
+  buildAntigravityResumeCommand,
   buildCodexResumeCommand,
   buildCursorResumeCommand,
   buildGrokResumeCommand,
@@ -48,7 +49,7 @@ export function buildResumeCommandForSession(
     case "claude":
       return `claude --resume ${shellQuote(rawId)}`;
     case "antigravity":
-      return `# Antigravity session ${rawId} (no stable CLI resume)`;
+      return buildAntigravityResumeCommand(rawId);
     default:
       return adapter.buildResumeCommand({ rawId, provider });
   }
