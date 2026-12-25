@@ -4,6 +4,7 @@ import path from "node:path";
 
 import {
   getDefaultProviders,
+  indexSingleSessionFile,
   runIncrementalScan,
   type IncrementalScanSummary,
   type ProviderId,
@@ -89,6 +90,8 @@ export class BackgroundIndexer {
   private manualActive = false;
   private watchCleanup: (() => void) | undefined;
   private watchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+  private dirtyFiles = new Map<string, ProviderId>();
+  private needsFullWatchRescan = false;
 
   constructor(
     private readonly db: SessionHubDatabase,
@@ -100,7 +103,7 @@ export class BackgroundIndexer {
       envPositiveNumber("SESSION_HUB_BG_INITIAL_DELAY_MS", 3_000);
     this.intervalMs =
       options.intervalMs ??
-      envPositiveNumber("SESSION_HUB_BG_INTERVAL_MS", 60_000);
+      envPositiveNumber("SESSION_HUB_BG_INTERVAL_MS", 300_000);
     this.pauseRetryMs =
       options.pauseRetryMs ??
       envPositiveNumber("SESSION_HUB_BG_PAUSE_RETRY_MS", 10_000);
@@ -242,7 +245,12 @@ export class BackgroundIndexer {
         this.inFlight = undefined;
         if (this.pendingWatchRescan && !this.stopped && !this.manualActive) {
           this.pendingWatchRescan = false;
-          this.schedule(500);
+          if (this.dirtyFiles.size > 0 && !this.needsFullWatchRescan) {
+            void this.flushDirtyFiles();
+          } else {
+            this.needsFullWatchRescan = false;
+            this.schedule(500);
+          }
         }
       }
     })();
@@ -271,22 +279,59 @@ export class BackgroundIndexer {
     }
   }
 
-  private providerWatchRoots(): string[] {
-    const out = new Set<string>();
+  private providerWatchRoots(): Array<{ providerId: ProviderId; root: string }> {
+    const out: Array<{ providerId: ProviderId; root: string }> = [];
+    const seen = new Set<string>();
     const adapters = getDefaultProviders();
     for (const adapter of adapters) {
       const override = this.roots?.[adapter.id];
       const roots = override?.length ? override : defaultRootsForAdapter(adapter.id);
       for (const root of roots) {
-        if (root) {
-          out.add(root);
+        if (root && !seen.has(`${adapter.id}:${root}`)) {
+          seen.add(`${adapter.id}:${root}`);
+          out.push({ providerId: adapter.id, root });
         }
       }
     }
-    return [...out];
+    return out;
   }
 
-  private onWatchEvent(filename?: string | Buffer | null): void {
+  private async flushDirtyFiles(): Promise<void> {
+    if (this.stopped || this.manualActive || this.inFlight) {
+      return;
+    }
+    if (this.needsFullWatchRescan) {
+      this.needsFullWatchRescan = false;
+      this.dirtyFiles.clear();
+      this.schedule(500);
+      return;
+    }
+    if (this.dirtyFiles.size === 0) {
+      return;
+    }
+    const batch = [...this.dirtyFiles.entries()];
+    this.dirtyFiles.clear();
+    let indexedNow = 0;
+    for (const [filePath, providerId] of batch) {
+      if (this.stopped || this.manualActive) {
+        return;
+      }
+      const res = await indexSingleSessionFile(this.db, providerId, filePath);
+      if (res === "indexed") {
+        indexedNow += 1;
+      }
+    }
+    if (indexedNow > 0) {
+      this.indexed += indexedNow;
+      this.lastCompletedAt = new Date().toISOString();
+    }
+  }
+
+  private onWatchEvent(
+    providerId: ProviderId,
+    root: string,
+    filename?: string | Buffer | null,
+  ): void {
     if (this.stopped || this.manualActive) {
       return;
     }
@@ -300,6 +345,13 @@ export class BackgroundIndexer {
       ) {
         return;
       }
+      if (/\.(jsonl|pb|txt)$/i.test(rel)) {
+        this.dirtyFiles.set(path.resolve(root, String(filename)), providerId);
+      } else {
+        return;
+      }
+    } else {
+      this.needsFullWatchRescan = true;
     }
     if (this.inFlight) {
       this.pendingWatchRescan = true;
@@ -313,6 +365,11 @@ export class BackgroundIndexer {
       if (this.stopped || this.manualActive || this.inFlight) {
         return;
       }
+      if (this.dirtyFiles.size > 0 && !this.needsFullWatchRescan) {
+        void this.flushDirtyFiles();
+        return;
+      }
+      this.needsFullWatchRescan = false;
       const delay =
         this.state === "paused" ? Math.min(this.pauseRetryMs, 3_000) : 500;
       this.schedule(delay);
@@ -325,13 +382,13 @@ export class BackgroundIndexer {
       return;
     }
     const watchers: fs.FSWatcher[] = [];
-    for (const root of this.providerWatchRoots()) {
+    for (const { providerId, root } of this.providerWatchRoots()) {
       if (!fs.existsSync(root)) {
         continue;
       }
       try {
         const w = fs.watch(root, { recursive: true }, (_ev, filename) =>
-          this.onWatchEvent(filename),
+          this.onWatchEvent(providerId, root, filename),
         );
         // Transient ENOENT (e.g. MCP staging dirs removed mid-scan) must not crash the daemon.
         w.on("error", () => {});
@@ -339,7 +396,7 @@ export class BackgroundIndexer {
       } catch {
         try {
           const w = fs.watch(root, (_ev, filename) =>
-            this.onWatchEvent(filename),
+            this.onWatchEvent(providerId, root, filename),
           );
           w.on("error", () => {});
           watchers.push(w);

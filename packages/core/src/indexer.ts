@@ -122,6 +122,63 @@ const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resol
 /**
  * Discover provider JSONL files, incrementally parse, and upsert into SQLite.
  */
+/**
+ * Incremental fast path: stat and index a single changed session file without
+ * walking the entire provider directory tree.
+ */
+export async function indexSingleSessionFile(
+  db: SessionHubDatabase,
+  providerId: ProviderId,
+  filePath: string,
+): Promise<"indexed" | "skipped" | "error"> {
+  const adapter = getProviderAdapter(providerId);
+  if (!adapter) {
+    return "skipped";
+  }
+  let mtimeMs = 0;
+  let fileSize = 0;
+  try {
+    const st = await stat(filePath);
+    if (!st.isFile()) {
+      return "skipped";
+    }
+    mtimeMs = Math.trunc(st.mtimeMs);
+    fileSize = st.size;
+  } catch {
+    return "skipped";
+  }
+  if (!db.shouldReindex(filePath, mtimeMs, fileSize, adapter.parserVersion)) {
+    return "skipped";
+  }
+  if (db.isFilePathTombstoned(filePath)) {
+    return "skipped";
+  }
+  try {
+    const result = await adapter.parseFile(filePath);
+    if (db.isSessionDeleted(result.session.sessionId)) {
+      return "skipped";
+    }
+    const cwd =
+      result.session.cwd ??
+      result.session.canonicalProjectPath ??
+      result.session.projectPath;
+    const rawChanges = fileChangesFromTurns(adapter, result.turns, cwd ?? undefined);
+    const fileChanges = normalizeFileChanges(rawChanges, cwd ?? undefined);
+    const messages = turnsToIndexedMessages(result.turns);
+    db.upsertSessionBundle(result.session, messages, fileChanges);
+    if (result.quotaSnapshot) {
+      db.recordQuotaSnapshot(result.quotaSnapshot);
+    }
+    return "indexed";
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    if (!/database (?:table )?is locked|SQLITE_BUSY/i.test(reason)) {
+      db.recordSkip(filePath, mtimeMs, reason, adapter.parserVersion);
+    }
+    return "error";
+  }
+}
+
 export async function runIncrementalScan(
   db: SessionHubDatabase,
   options?: IncrementalScanOptions,

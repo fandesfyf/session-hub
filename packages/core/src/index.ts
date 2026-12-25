@@ -11,6 +11,7 @@ export * from "./daemon-endpoint.js";
 export {
   getDefaultProviders,
   runIncrementalScan,
+  indexSingleSessionFile,
   type IncrementalScanOptions,
   type IncrementalScanSummary,
   type ScanCursor,
