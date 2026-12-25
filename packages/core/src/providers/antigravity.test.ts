@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { existsSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   ANTIGRAVITY_PARSER_VERSION,
   antigravityAdapter,
@@ -13,6 +13,14 @@ import {
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const fixture = join(repoRoot, "fixtures/antigravity/sample.jsonl");
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe("antigravity provider", () => {
   it("parses fixture transcript", async () => {
@@ -33,19 +41,18 @@ describe("antigravity provider", () => {
   it("exports adapter metadata", () => {
     expect(antigravityAdapter.id).toBe("antigravity");
     expect(antigravityAdapter.parserVersion).toBe(ANTIGRAVITY_PARSER_VERSION);
-    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.0");
+    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.1");
   });
 
   it("accumulates totalCost per planner turn model", async () => {
-    const dir = join(
-      homedir(),
-      ".gemini",
-      "antigravity",
+    const brainRoot = join(
+      fs.mkdtempSync(join(tmpdir(), "shub-agy-brain-")),
       "brain",
-      `sh-test-${Date.now()}`,
+      "sess-cost-test",
     );
+    tempDirs.push(dirname(dirname(brainRoot)));
     const file = join(
-      dir,
+      brainRoot,
       ".system_generated",
       "logs",
       "transcript_full.jsonl",
@@ -75,7 +82,36 @@ describe("antigravity provider", () => {
     fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join("\n"));
     const { session } = await parseAntigravityFile(file);
     expect(session.totalCost).toBe(1.4);
-    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("does not add cache_read_tokens into offline USD (input/output only)", async () => {
+    const brainRoot = join(
+      fs.mkdtempSync(join(tmpdir(), "shub-agy-cache-")),
+      "brain",
+      "cache-cost-test",
+    );
+    tempDirs.push(dirname(dirname(brainRoot)));
+    const file = join(
+      brainRoot,
+      ".system_generated",
+      "logs",
+      "transcript_full.jsonl",
+    );
+    fs.mkdirSync(dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        type: "PLANNER_RESPONSE",
+        created_at: "2026-01-01T00:00:00Z",
+        model: "gemini-4-hydrogen-medium",
+        input_tokens: 1_000_000,
+        cache_read_tokens: 10_000_000,
+        output_tokens: 0,
+      }),
+    );
+    const { session } = await parseAntigravityFile(file);
+    expect(session.cacheReadTokens).toBe(10_000_000);
+    expect(session.totalCost).toBe(1.25);
   });
 });
 
@@ -87,6 +123,7 @@ describe("antigravity dry-run (local machine)", () => {
     ].filter((r) => existsSync(r));
     if (!roots.length) return;
     const files = await discoverAntigravityFiles(roots);
+    if (files.length === 0) return;
     const sample = files.slice(0, 20);
     for (const file of sample) {
       await parseAntigravityFile(file);
