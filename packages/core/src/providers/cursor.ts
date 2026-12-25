@@ -62,7 +62,13 @@ export function extractCursorTranscriptStartTime(
 }
 
 function parseLooseTimestamp(text: string): string | undefined {
-  const ms = Date.parse(text);
+  // V8 ignores parenthesized offsets like "(UTC+8)" and falls back to local TZ.
+  const normalized = text.replace(
+    /\(\s*(?:UTC|GMT)\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?\s*\)/i,
+    (_m, sign: string, hh: string, mm?: string) =>
+      `GMT${sign}${hh.padStart(2, "0")}${mm ?? "00"}`,
+  );
+  const ms = Date.parse(normalized);
   if (Number.isFinite(ms)) {
     return new Date(ms).toISOString();
   }
