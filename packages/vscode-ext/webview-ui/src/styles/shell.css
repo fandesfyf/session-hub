@@ -247,6 +247,18 @@
   height: 14px;
 }
 
+.daemon-offline-banner {
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.daemon-offline-banner .btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
 .index-status-banner {
   position: fixed;
   right: 8px;
@@ -474,8 +486,16 @@
   margin-bottom: 4px;
 }
 
+.group-header-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+}
+
 .group-header {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -487,8 +507,59 @@
   font-size: 12px;
 }
 
+.group-copy-path {
+  flex-shrink: 0;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sh-muted);
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.group-copy-path:hover {
+  opacity: 1;
+  color: var(--sh-fg);
+  background: color-mix(in srgb, var(--sh-fg) 8%, transparent);
+}
+
+.group-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.group-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
 .group-name {
   font-weight: 600;
+  color: var(--sh-accent, var(--sh-fg));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.group-path {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--sh-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

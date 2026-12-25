@@ -16,13 +16,16 @@ import {
   IconSend,
   IconTerminal,
   IconFilter,
+  IconCopy,
   ProviderGlyph,
 } from "../components/icons.js";
 import { HighlightText } from "../lib/highlight.js";
 import { formatUsd } from "../lib/format.js";
 import type { SessionListPrefs } from "../lib/session-list-prefs.js";
 import {
+  abbreviateHomePath,
   groupByProject,
+  projectFolderName,
   projectKey,
   sortProjectGroups,
   sumSessionCost,
@@ -458,20 +461,52 @@ function ProjectGroupBlock({
   const cost = sumSessionCost(group.sessions);
   const isCurrent = isCurrentWorkspace(group.path, currentWorkspace);
 
+  const folderLabel = projectFolderName(group.path);
+  const pathLabel = group.path ? abbreviateHomePath(group.path) : "";
+
   return (
     <section className="project-group">
-      <button type="button" className="group-header" onClick={onToggleCollapse}>
-        <IconChevron open={!collapsed} />
-        <IconFolder />
-        <span className="group-name-row">
-          <span className="group-name">{group.key}</span>
-          {isCurrent ? <span className="badge-current">当前的</span> : null}
-        </span>
-        <span className="group-meta tabular">
-          <span>{total}</span>
-          {cost > 0 ? <span>{formatUsd(cost)}</span> : null}
-        </span>
-      </button>
+      <div className="group-header-row">
+        <button type="button" className="group-header" onClick={onToggleCollapse}>
+          <IconChevron open={!collapsed} />
+          <IconFolder />
+          <span className="group-name-row">
+            <span className="group-title-block">
+              <span className="group-name">{folderLabel}</span>
+              {pathLabel ? (
+                <span className="group-path" title={group.path}>
+                  {pathLabel}
+                </span>
+              ) : null}
+            </span>
+            {isCurrent ? <span className="badge-current">当前的</span> : null}
+          </span>
+          <span className="group-meta tabular">
+            <span>{total}</span>
+            {cost > 0 ? <span>{formatUsd(cost)}</span> : null}
+          </span>
+        </button>
+        {group.path ? (
+          <button
+            type="button"
+            className="group-copy-path"
+            title="复制工作路径"
+            aria-label="复制工作路径"
+            onClick={(e) => {
+              e.stopPropagation();
+              send({
+                type: "host/copy-text",
+                requestId: nextRequestId(),
+                text: group.path,
+                label: "工作路径",
+              });
+              onToast("已复制工作路径");
+            }}
+          >
+            <IconCopy size={12} />
+          </button>
+        ) : null}
+      </div>
       {!collapsed ? (
         <>
           <ul className={`session-rows ${compactRows ? "compact-rows" : ""}`}>

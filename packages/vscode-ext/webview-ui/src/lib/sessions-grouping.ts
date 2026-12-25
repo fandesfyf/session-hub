@@ -1,16 +1,45 @@
 import type { SessionAnchor } from "../types.js";
-import { isCurrentWorkspace } from "./session-meta.js";
+import { isCurrentWorkspace, normalizePath } from "./session-meta.js";
 import {
   DEFAULT_SESSION_LIST_SORT,
   sortSessionAnchors,
   type SessionListSortKey,
 } from "./session-list-sort.js";
 
+/** Unix home directory path (/home/user or /Users/user). */
+export function isHomeDirectoryPath(path: string): boolean {
+  const n = normalizePath(path);
+  return /^\/(?:home|Users)\/[^/]+$/.test(n);
+}
+
+export function projectFolderName(path: string): string {
+  const cwd = path?.trim();
+  if (!cwd) return "（无项目路径）";
+  if (isHomeDirectoryPath(cwd)) return "~";
+  const parts = cwd.replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? cwd;
+}
+
+export function abbreviateHomePath(path: string, homePrefix?: string): string {
+  const n = normalizePath(path);
+  if (!n) return "";
+  if (homePrefix) {
+    const home = normalizePath(homePrefix);
+    if (n === home) return "~";
+    if (n.startsWith(`${home}/`)) return `~${n.slice(home.length)}`;
+  }
+  const m = n.match(/^\/(?:home|Users)\/[^/]+(\/.*)?$/);
+  if (m) {
+    const rest = m[1] ?? "";
+    return rest ? `~${rest}` : "~";
+  }
+  return n;
+}
+
 export function projectKey(session: SessionAnchor): string {
   const cwd = session.cwd?.trim();
   if (!cwd) return "（无项目路径）";
-  const parts = cwd.replace(/\\/g, "/").split("/").filter(Boolean);
-  return parts[parts.length - 1] ?? cwd;
+  return projectFolderName(cwd);
 }
 
 export function projectPath(session: SessionAnchor): string {
