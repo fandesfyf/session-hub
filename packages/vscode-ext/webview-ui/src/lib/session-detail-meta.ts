@@ -73,14 +73,32 @@ export function sessionContextUsage(meta: SessionDetailMeta | null | undefined):
   pct: number;
 } | null {
   if (!meta) return null;
-  const used =
-    meta.contextUsedTokens ??
-    (meta.inputTokens ?? 0) +
-      (meta.outputTokens ?? 0) +
-      (meta.cacheReadTokens ?? 0) +
-      (meta.cacheCreationTokens ?? 0);
-  if (used <= 0) return null;
-  const window = meta.contextWindow ?? 1_000_000;
+  const used = meta.contextUsedTokens;
+  const window = meta.contextWindow;
+  if (used === undefined || used <= 0 || window === undefined || window <= 0) {
+    return null;
+  }
   const pct = Math.min(100, (used / window) * 100);
   return { used, window, pct };
+}
+
+/** Session-wide token totals (not a context-window snapshot). */
+export function sessionCumulativeUsageLabel(
+  meta: SessionDetailMeta | null | undefined,
+  totalTurns: number,
+): string | null {
+  if (!meta) return totalTurns > 0 ? `${totalTurns} 轮` : null;
+  const total =
+    (meta.inputTokens ?? 0) +
+    (meta.outputTokens ?? 0) +
+    (meta.cacheReadTokens ?? 0) +
+    (meta.cacheCreationTokens ?? 0);
+  const parts: string[] = [];
+  if (total > 0) {
+    parts.push(`累计 ${formatTokens(total)}`);
+  }
+  if (totalTurns > 0) {
+    parts.push(`${totalTurns} 轮`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : null;
 }

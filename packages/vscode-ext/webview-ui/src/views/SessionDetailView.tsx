@@ -9,11 +9,13 @@ import {
   IconRefresh,
   IconScrollDown,
 } from "../components/icons.js";
-import { Markdown } from "../lib/markdown.js";
+import { splitAssistantThinking } from "../lib/assistant-display.js";
 import { formatTokens } from "../lib/format.js";
+import { Markdown } from "../lib/markdown.js";
 import {
   formatSessionDetailMetaLine,
   sessionContextUsage,
+  sessionCumulativeUsageLabel,
 } from "../lib/session-detail-meta.js";
 import { formatWallTime, providerDisplayName } from "../lib/session-meta.js";
 import type { FileChangeSummary, ProviderId, SessionDetailMeta, SessionId, SessionTurn } from "../types.js";
@@ -159,7 +161,9 @@ export function SessionDetailView({
     filesChanged: changeStats.count > 0 ? changeStats.count : meta?.filesChanged,
   });
   const contextUsage = sessionContextUsage(meta);
-  const showContextBar = !contextBarDismissed && contextUsage !== null;
+  const cumulativeLabel = sessionCumulativeUsageLabel(meta, totalTurns);
+  const showContextBar =
+    !contextBarDismissed && (contextUsage !== null || cumulativeLabel !== null);
 
   return (
     <div
@@ -364,15 +368,18 @@ export function SessionDetailView({
           {showContextBar ? (
             <div className="session-context-usage-bar">
               <div className="session-context-usage-main">
-                <div className="session-context-progress" aria-hidden>
-                  <div
-                    className="session-context-progress-fill"
-                    style={{ width: `${contextUsage!.pct}%` }}
-                  />
-                </div>
+                {contextUsage ? (
+                  <div className="session-context-progress" aria-hidden>
+                    <div
+                      className="session-context-progress-fill"
+                      style={{ width: `${contextUsage.pct}%` }}
+                    />
+                  </div>
+                ) : null}
                 <span className="session-context-usage-text tabular">
-                  {formatTokens(contextUsage!.used)} / {formatTokens(contextUsage!.window)} · {totalTurns}{" "}
-                  轮
+                  {contextUsage
+                    ? `${formatTokens(contextUsage.used)} / ${formatTokens(contextUsage.window)} · ${totalTurns} 轮`
+                    : cumulativeLabel}
                 </span>
               </div>
               <button
@@ -504,7 +511,20 @@ function TurnBlock({
       {turn.assistant_text ? (
         <div className="assistant-block">
           <div className="assistant-body">
-            <Markdown source={turn.assistant_text} />
+            {(() => {
+              const { thinking, body } = splitAssistantThinking(turn.assistant_text);
+              return (
+                <>
+                  {thinking ? (
+                    <details className="agy-thinking-fold">
+                      <summary>思考过程</summary>
+                      <Markdown source={thinking} />
+                    </details>
+                  ) : null}
+                  {body.trim() ? <Markdown source={body} /> : null}
+                </>
+              );
+            })()}
           </div>
           <div className="assistant-foot">
             <span className="tabular">

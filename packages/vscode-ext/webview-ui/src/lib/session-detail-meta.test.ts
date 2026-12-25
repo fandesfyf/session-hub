@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatSessionDetailMetaLine,
   sessionContextUsage,
+  sessionCumulativeUsageLabel,
 } from "./session-detail-meta.js";
 
 describe("formatSessionDetailMetaLine", () => {
@@ -36,12 +37,32 @@ describe("formatSessionDetailMetaLine", () => {
 });
 
 describe("sessionContextUsage", () => {
-  it("derives percent from token totals", () => {
+  it("returns null without an explicit context snapshot", () => {
+    expect(
+      sessionContextUsage({
+        inputTokens: 2_300_000,
+        outputTokens: 0,
+        contextWindow: 1_000_000,
+      }),
+    ).toBeNull();
+  });
+
+  it("derives percent only from contextUsedTokens + contextWindow", () => {
     const u = sessionContextUsage({
-      inputTokens: 250_000,
-      outputTokens: 0,
+      contextUsedTokens: 250_000,
       contextWindow: 1_000_000,
     });
     expect(u?.pct).toBeCloseTo(25, 0);
+  });
+});
+
+describe("sessionCumulativeUsageLabel", () => {
+  it("labels session totals without a window denominator", () => {
+    expect(
+      sessionCumulativeUsageLabel(
+        { inputTokens: 2_000_000, outputTokens: 300_000, cacheReadTokens: 0 },
+        40,
+      ),
+    ).toBe("累计 2.3M · 40 轮");
   });
 });
