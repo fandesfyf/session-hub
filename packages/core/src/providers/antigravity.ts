@@ -17,7 +17,7 @@ import { buildAntigravityResumeCommand } from "./resume-commands.js";
 import { calculateCost } from "../services/pricing.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
 
-export const ANTIGRAVITY_PARSER_VERSION = "1.1.2";
+export const ANTIGRAVITY_PARSER_VERSION = "1.1.3";
 
 const TRANSCRIPT_SUFFIX =
   ".system_generated/logs/transcript_full.jsonl";
@@ -292,6 +292,10 @@ export async function parseAntigravityFile(
 
     if (type === "SYSTEM_MESSAGE") {
       const content = typeof rec.content === "string" ? rec.content : "";
+      // ponytail: injected system lines sit between replayed USER_INPUT; don't flush a pending user bubble.
+      if (current?.user?.role === "user" && !current.assistant) {
+        return;
+      }
       if (current) turns.push(current);
       current = {
         index: turns.length,

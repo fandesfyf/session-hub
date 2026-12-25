@@ -43,7 +43,7 @@ describe("antigravity provider", () => {
   it("exports adapter metadata", () => {
     expect(antigravityAdapter.id).toBe("antigravity");
     expect(antigravityAdapter.parserVersion).toBe(ANTIGRAVITY_PARSER_VERSION);
-    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.2");
+    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.3");
   });
 
   it("builds agy resume command from raw brain id", () => {
@@ -86,6 +86,46 @@ describe("antigravity provider", () => {
     fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join("\n"));
     const { session, turns } = await parseAntigravityFile(file);
     expect(session.userMessages).toBe(1);
+    expect(turns.filter((t) => t.user?.text === userMsg)).toHaveLength(1);
+  });
+
+  it("does not flush pending user into a bubble before injected SYSTEM_MESSAGE", async () => {
+    const brainRoot = join(
+      fs.mkdtempSync(join(tmpdir(), "shub-agy-sys-")),
+      "brain",
+      "sys-skip",
+    );
+    tempDirs.push(dirname(dirname(brainRoot)));
+    const file = join(
+      brainRoot,
+      ".system_generated",
+      "logs",
+      "transcript_full.jsonl",
+    );
+    fs.mkdirSync(dirname(file), { recursive: true });
+    const userMsg = "same prompt";
+    fs.writeFileSync(
+      file,
+      [
+        { type: "USER_INPUT", created_at: "2026-01-01T00:00:00Z", content: userMsg },
+        {
+          type: "SYSTEM_MESSAGE",
+          created_at: "2026-01-01T00:00:01Z",
+          content: "retry context",
+        },
+        { type: "USER_INPUT", created_at: "2026-01-01T00:00:02Z", content: userMsg },
+        {
+          type: "PLANNER_RESPONSE",
+          created_at: "2026-01-01T00:00:03Z",
+          model: "gemini-demo",
+          input_tokens: 1,
+          output_tokens: 1,
+        },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+    );
+    const { turns } = await parseAntigravityFile(file);
     expect(turns.filter((t) => t.user?.text === userMsg)).toHaveLength(1);
   });
 
