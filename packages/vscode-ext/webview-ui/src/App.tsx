@@ -78,7 +78,7 @@ export function App() {
   const [timelineEntries, setTimelineEntries] = useState<FileTimelineEntry[]>([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
   const [searchPageMode, setSearchPageMode] = useState<"fulltext" | "file">("fulltext");
-  const [usageTimeframe, setUsageTimeframe] = useState<"7d" | "30d" | "all">("all");
+  const [usageTimeframe, setUsageTimeframe] = useState<"7d" | "30d" | "all">("30d");
   const [indexStatus, setIndexStatus] = useState<IndexStatusPayload | null>(null);
   const [indexPausedDismissed, setIndexPausedDismissed] = useState(false);
   const [agentsData, setAgentsData] = useState<AgentsScanPayload | null>(null);

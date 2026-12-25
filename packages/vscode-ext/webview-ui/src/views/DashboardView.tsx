@@ -22,7 +22,7 @@ export function DashboardView({
   data,
   send,
   onRefresh,
-  timeframe = "all",
+  timeframe = "30d",
   onTimeframeChange,
   layoutMode = "panel",
 }: {
