@@ -180,7 +180,8 @@
 .sessions-sort-menu {
   position: fixed;
   z-index: 50;
-  min-width: 200px;
+  min-width: min(200px, calc(100vw - 12px));
+  max-width: calc(100vw - 12px);
   max-width: min(280px, calc(100vw - 16px));
   max-height: min(420px, calc(100vh - 16px));
   overflow: auto;
@@ -1498,8 +1499,19 @@
   font-size: 10px;
 }
 
-.mode-sidebar .group-meta span:last-child {
+.mode-sidebar .group-meta span + span {
   display: none;
+}
+
+@media (max-width: 240px) {
+  .mode-sidebar .filter-bar-v2 {
+    flex-wrap: wrap;
+  }
+
+  .mode-sidebar .filter-bar-v2 .project-select-wrap {
+    flex: 1 1 100%;
+    min-width: 72px;
+  }
 }
 
 .mode-sidebar .setup-row {

@@ -326,7 +326,7 @@ export function App() {
     setRefreshing(true);
     setSetupLoading(true);
     bridge.send({ type: "sessions/list", requestId: nextRequestId(), limit: listLimitRef.current });
-    sendUsageFetch("all");
+    sendUsageFetch(usageTimeframeRef.current);
     bridge.send({ type: "setup/status", requestId: nextRequestId() });
     return () => bridge.dispose();
   }, [bridge, sendUsageFetch]);
