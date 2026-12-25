@@ -130,6 +130,21 @@ const BUILTIN_MODELS: Record<string, ModelPricingRates> = {
     outputPerMillion: 10,
     cacheReadPerMillion: 0.31,
   },
+  "gemini-4-neon": {
+    inputPerMillion: 1.25,
+    outputPerMillion: 10,
+    cacheReadPerMillion: 0.31,
+  },
+  "gemini-4-carbon": {
+    inputPerMillion: 1.25,
+    outputPerMillion: 10,
+    cacheReadPerMillion: 0.31,
+  },
+  "gemini-3.8-flash": {
+    inputPerMillion: 0.15,
+    outputPerMillion: 0.6,
+    cacheReadPerMillion: 0.04,
+  },
 };
 
 export function getBuiltinPricingTable(): PricingTable {
