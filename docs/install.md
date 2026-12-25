@@ -201,19 +201,22 @@ node packages/mcp-server/dist/index.js --http --port 39217
 
 ### 5.2 方式二：打包 `.vsix` 安装（推荐日常使用）
 
-扩展已配置 `esbuild` 单文件打包（输出零 `better-sqlite3` 的 `dist/extension.cjs`）和 `vsce` 打包脚本：
+扩展已配置 `esbuild` 单文件打包（输出零 `better-sqlite3` 的 `dist/extension.cjs`）和 `vsce` 打包脚本。推荐直接使用根目录一键安装脚本（会自动构建、打包、停掉旧 `shub serve` 进程、清理陈旧 endpoint/lock 并安装）：
 
 ```bash
-# 先构建核心库、CLI 与离线 Webview
+# 完整构建 + 打包 + 清理旧 daemon + 安装到默认 ccc profile
+pnpm install:ext
+
+# 跳过构建，指定其他 IDE 或 profile
+bash scripts/install-vscode-ext.sh --no-build --profile default --cli code
+```
+
+也可以分步执行：
+
+```bash
 pnpm build
-
-# 打包生成 packages/vscode-ext/session-hub-0.0.0.vsix（体积约百余 KB，随构建略有变化）
 pnpm --filter session-hub run package
-
-# 安装到 VS Code 或 Cursor（Grok Build）
-code --install-extension packages/vscode-ext/session-hub-0.0.0.vsix
-# 或
-cursor --install-extension packages/vscode-ext/session-hub-0.0.0.vsix
+cursor --profile ccc --install-extension packages/vscode-ext/session-hub-0.0.0.vsix --force
 ```
 
 安装后在扩展设置中确认 `sessionHub.shubPath`（或确保已将 `shub` 软链到 `~/.local/bin` 并在 `PATH` 中）。
@@ -226,6 +229,9 @@ cursor --install-extension packages/vscode-ext/session-hub-0.0.0.vsix
 | --- | --- | --- |
 | `sessionHub.shubPath` | `""`（自动查找） | `shub` 可执行文件路径（默认依次查找工作区 `packages/cli/bin/shub` 与 `PATH` 中的 `shub`） |
 | `sessionHub.autoRefresh` | `true` | 是否定时刷新状态栏的索引/额度状态 |
+| `sessionHub.backgroundIndex` | `true` | 空闲时后台增量索引（高负载自动暂停、空闲续扫） |
+| `sessionHub.maxLoadRatio` | `0.75` | 1 分钟 `loadavg / CPU 核数` 超过该值时暂停后台索引 |
+| `sessionHub.sessionList.pageSize` | `0` | 侧栏单次拉取条数（`0` 表示一次加载最多 `10000` 条） |
 
 ---
 
@@ -241,7 +247,7 @@ shub serve [--port N] [--token SECRET] [--watch]
 | --- | --- |
 | `--port` | 监听端口（默认 `0` 由系统分配） |
 | `--token` | Bearer 鉴权令牌（默认随机生成；启动时 stdout 打印一行 JSON ready 信息） |
-| `--watch` | 预留文件监听开关（当前实现仍以按需 `reindex` 为主） |
+| `--watch` | 启用后台增量索引与防抖 `fs.watch`（自动忽略 `mcps/`、`terminals/`、`assets/`、`~staging` 等噪声目录；默认 60s 兜底轮询、高负载暂停/续扫） |
 
 排查：确认 `packages/cli/dist/index.js` 存在；扩展设置 `sessionHub.shubPath` 指向 `packages/cli/bin/shub` 或绝对 `dist/index.js`；401 多为 token 不匹配；`curl -H "Authorization: Bearer <token>" http://127.0.0.1:<port>/health`。
 

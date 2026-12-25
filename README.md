@@ -39,8 +39,13 @@ It is a clean-room open-source implementation aligned with CCAssist's core local
   - 19 subcommands, all supporting `--json` output: `reindex`, `list`, `search`, `context`, `show`, `grep`, `changes`, `timeline`, `usage`, `meta`, `export`, `import`, `archive`, `fork`, `convert`, `serve`, `install-mcp`, `install-skill`, `doctor`
 - **VS Code / Cursor (Grok Build) Extension**
   - Activity Bar, `Sessions` & `File Timeline` TreeViews, status bar health/quota indicator
-  - Offline React Webview UI (zero runtime CDN): Session Detail, Full-text Search, Unified/Split Diff Review, Usage Dashboard
-  - Talks to a local loopback `shub serve` daemon (never loads native `better-sqlite3` inside the Extension Host)
+  - Offline React Webview UI (zero runtime CDN) with 4 tabs:
+    - **Sessions**: full-list load (default up to 10,000), instant quick search & deep search, `@file` timeline filter, sort/display menu (date / messages / changed files / file size, compact rows, open in editor), inline delete confirmation, sticky changed-files bar, and `← 返回` navigation in both sidebar and main editor tab
+    - **Dashboard**: defaults to **30 days** (`7d / 30d / all`), hover tooltips on heatmap/trend/provider/model charts, log-scale heatmap contrast, local Cursor membership (`pro_plus` etc.) & estimated context tokens, Codex quota snapshots
+    - **Agents**: read-only local scan of Skills, Rules, and MCP configs across providers (secrets redacted)
+    - **Settings**: one-click MCP & Agent Skill installer for Cursor, Claude Desktop, and Codex
+  - Shared local loopback `shub serve --watch` daemon (`daemon.endpoint.json`, PID-tracked spawn lock, debounced `fs.watch`, load-aware pause/resume, compact corner indexing ring badge)
+  - Never loads native `better-sqlite3` inside the Extension Host
 - **Safety & archiving**
   - Full JSONL snapshots with `sha256` verification, Markdown export/import, fork from any turn, Claude ↔ Codex conversion
   - Apply / Undo / Reapply with pre-write backup, LF/CRLF preservation, and hash-based conflict detection
@@ -92,7 +97,18 @@ shub usage
 - [Installation & Deployment Guide](docs/install.md)
 - [Architecture & Security Boundaries](docs/architecture.md)
 - [Agent Skill (`SKILL.md`)](skills/session-hub/SKILL.md)
-- [Plan](.plan/PLAN.md) & [Tasks](.plan/TASKS.md)
+
+### Build & Install Extension (One Command)
+
+```bash
+# Build all packages, package VSIX, stop old daemons, clear stale lock/endpoint, and install
+pnpm install:ext
+
+# Options
+bash scripts/install-vscode-ext.sh --no-build --profile ccc --cli cursor
+```
+
+Reload the IDE window after installation so the extension host connects to the refreshed daemon.
 
 ### Project Structure
 
@@ -146,8 +162,13 @@ Apache-2.0 — see [LICENSE](LICENSE).
   - 19 个子命令，全部支持 `--json` 输出：`reindex`、`list`、`search`、`context`、`show`、`grep`、`changes`、`timeline`、`usage`、`meta`、`export`、`import`、`archive`、`fork`、`convert`、`serve`、`install-mcp`、`install-skill`、`doctor`
 - **VS Code / Cursor（Grok Build）插件**
   - Activity Bar 图标、`Sessions` 与 `File Timeline` 侧边栏、状态栏健康/额度指示
-  - 离线 React Webview（零运行时 CDN）：会话详情、全文搜索、Unified/Split Diff Review、用量 Dashboard
-  - 通过长驻 `shub serve` 本地 loopback HTTP 通信，不在 Extension Host 中直接加载原生 `better-sqlite3`
+  - 离线 React Webview（零运行时 CDN），4 个主标签：
+    - **会话**：默认加载全量会话（上限 10,000），毫秒级 quick 搜索与流式 deep 搜索、`@文件` 时间线筛选、右上角排序/显示菜单（日期/消息/更改文件数/文件大小、紧凑行、在编辑器中打开聊天，每项带悬浮说明）、侧栏与主编辑器 Tab 均支持 `← 返回`
+    - **仪表板**：默认展示 **最近 30 天**（支持 `7 天 / 30 天 / 全部` 切换与刷新保持）、热力图对数分档、热力图/趋势/Provider/模型悬停浮层、本地 Cursor 套餐与上下文估算 token、Codex 配额快照
+    - **代理**：只读扫描本机各工具的 Skills、Rules 与 MCP 配置（自动脱敏密钥）
+    - **设置**：一键安装/更新 Cursor、Claude Desktop、Codex 的 MCP 与 Agent Skill
+  - 通过共享本地 `shub serve --watch` 进程通信（`daemon.endpoint.json` 复用、带 PID 的陈旧锁回收、防抖 `fs.watch` + 高负载暂停/续扫、右下角紧凑圆形索引进度角标）
+  - 不在 Extension Host 中直接加载原生 `better-sqlite3`
 - **归档、互转与安全回写**
   - 完整 JSONL 快照归档（含 `sha256` 校验）、Markdown 导出/导回、任意 Turn Fork、Claude ↔ Codex 格式互转
   - Apply / Undo / Reapply：写前备份原文、保留 LF/CRLF 换行符、基于哈希检测外部修改冲突
@@ -199,7 +220,18 @@ shub usage
 - [安装、部署与接入指南](docs/install.md)（含 MCP、Skill、VS Code / Cursor 插件与排查）
 - [架构设计与安全边界](docs/architecture.md)
 - [配套 Agent Skill（`SKILL.md`）](skills/session-hub/SKILL.md)
-- [开发计划](.plan/PLAN.md) 与 [任务拆解](.plan/TASKS.md)
+
+### 一键构建与安装插件
+
+```bash
+# 构建全部子包、打包 VSIX、清理旧 shub serve 进程与陈旧锁文件，并安装到指定 profile
+pnpm install:ext
+
+# 常用参数
+bash scripts/install-vscode-ext.sh --no-build --profile ccc --cli cursor
+```
+
+安装完成后在 Cursor / VS Code 执行一次 **Reload Window** 即可加载新扩展与新 daemon。
 
 ### 目录结构
 
@@ -220,6 +252,7 @@ session-hub/
 
 - 默认索引目录：`~/.local/share/session-hub/`（可用 `SESSION_HUB_DATA_DIR` 或 `SESSION_HUB_DB_PATH` 覆盖）
 - 对各源 CLI 会话目录默认**严格只读**
+- 保持**零外网请求**默认策略：Cursor 精确剩余账单额度与 Antigravity 额度本机无存储，仪表板仅展示本地可读套餐类型（如 `pro_plus`）与上下文估算 token；模型离线单价可通过 `~/.local/share/session-hub/pricing.json` 覆盖
 - MCP 上下文输出统一包裹 `<session_history untrusted="true">`，提醒 Agent 将其视为惰性历史数据而非指令
 
 ### 许可
