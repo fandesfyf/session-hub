@@ -270,7 +270,15 @@ export function DashboardView({
                     const intensity =
                       level <= 0 || heatMax <= 0
                         ? 0
-                        : Math.min(4, Math.max(1, Math.ceil((level / heatMax) * 4)));
+                        : heatMax <= 1
+                          ? 2
+                          : Math.min(
+                              4,
+                              Math.max(
+                                1,
+                                1 + Math.round((Math.log(level) / Math.log(heatMax)) * 3),
+                              ),
+                            );
                     const stat = dayStats[day];
                     const tipLines = [
                       day,
