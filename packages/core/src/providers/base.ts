@@ -85,12 +85,14 @@ export interface ProviderAdapter {
 export async function fileStatOrThrow(filePath: string): Promise<{
   size: number;
   mtimeMs: number;
+  birthtimeMs: number;
   mtimeIso: string;
 }> {
   const st = await stat(filePath);
   return {
     size: st.size,
     mtimeMs: st.mtimeMs,
+    birthtimeMs: st.birthtimeMs,
     mtimeIso: st.mtime.toISOString(),
   };
 }

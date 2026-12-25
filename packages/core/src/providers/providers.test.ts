@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { homedir } from "node:os";
+import fs, { existsSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -72,6 +72,26 @@ describe("cursorProvider", () => {
     const root = join(repoRoot, "fixtures/cursor");
     const files = await cursorProvider.discoverFiles([root]);
     expect(files.some((f) => f.endsWith("demo-sess-0001.jsonl"))).toBe(true);
+  });
+
+  it("fills startTime from transcript file stat when metadata is missing", async () => {
+    const id = `sh-start-fallback-${Date.now()}`;
+    const dir = join(tmpdir(), "sh-cursor-fixture", id);
+    fs.mkdirSync(dir, { recursive: true });
+    const file = join(dir, `${id}.jsonl`);
+    fs.writeFileSync(
+      file,
+      '{"role":"user","message":{"role":"user","content":"time fallback"}}\n',
+    );
+    const st = fs.statSync(file);
+    const { session } = await cursorProvider.parseFile(file);
+    const expectedMs = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
+    expect(session.parserVersion).toBe(CURSOR_PARSER_VERSION);
+    expect(session.startTime).toBe(new Date(expectedMs).toISOString());
+    fs.rmSync(join(tmpdir(), "sh-cursor-fixture"), {
+      recursive: true,
+      force: true,
+    });
   });
 });
 

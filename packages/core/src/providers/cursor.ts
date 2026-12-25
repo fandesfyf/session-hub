@@ -33,7 +33,7 @@ import {
   titleFromUserText,
 } from "./utils.js";
 
-export const CURSOR_PARSER_VERSION = "1.3.1";
+export const CURSOR_PARSER_VERSION = "1.3.2";
 
 /** Strip Cursor agent XML wrappers from user bubble text. */
 export function stripCursorUserMessageDecorations(text: string): string {
@@ -313,8 +313,13 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
     inputTokens,
     outputTokens,
   });
-  const startTime =
+  let startTime =
     lookupCursorComposerCreatedAt(rawId) ?? lookupCursorChatStoreCreatedAt(rawId);
+  if (!startTime) {
+    const fallbackMs =
+      fileInfo.birthtimeMs > 0 ? fileInfo.birthtimeMs : fileInfo.mtimeMs;
+    startTime = new Date(fallbackMs).toISOString();
+  }
 
   if (!title) {
     title = `Cursor ${rawId.slice(0, 8)}`;
