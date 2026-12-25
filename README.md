@@ -50,6 +50,24 @@ It is a clean-room open-source implementation aligned with CCAssist's core local
   - Full JSONL snapshots with `sha256` verification, Markdown export/import, fork from any turn, Claude ↔ Codex conversion
   - Apply / Undo / Reapply with pre-write backup, LF/CRLF preservation, and hash-based conflict detection
 
+### Install v0.1.0 (npm)
+
+Published packages (no cloud account required for local indexing):
+
+```bash
+npm i -g @session-hub/cli @session-hub/mcp-server
+shub reindex --full
+shub doctor
+```
+
+Add MCP via `shub install-mcp --target cursor` (or `claude` / `codex`). VS Code extension: install the `.vsix` from [GitHub Releases](https://github.com/fandesfyf/session-hub/releases) or Open VSX after `v0.1.0` is published.
+
+### Privacy
+
+- **Local-only indexing** by default: reads CLI session directories on disk (read-only); no session content upload.
+- **No telemetry** in `shub`, MCP server, or extension; optional dashboard quota calls only hit provider APIs you enable in settings.
+- MCP outputs wrap history in `<session_history untrusted="true">` so agents treat past chat as inert data.
+
 ### Quick Start
 
 **Requirements**: Node.js `>=20.11.0 <23.0.0` (**Node 22 LTS recommended**; Node 24+ may require rebuilding `better-sqlite3`), `pnpm` `9.x`, VS Code `^1.95.0` for the extension. See [Installation Guide](docs/install.md) for native toolchain, Claude Desktop MCP paths per OS, `shub serve` flags, and `SESSION_HUB_DATA_DIR` vs `SESSION_HUB_DB_PATH`.
@@ -172,6 +190,22 @@ Apache-2.0 — see [LICENSE](LICENSE).
 - **归档、互转与安全回写**
   - 完整 JSONL 快照归档（含 `sha256` 校验）、Markdown 导出/导回、任意 Turn Fork、Claude ↔ Codex 格式互转
   - Apply / Undo / Reapply：写前备份原文、保留 LF/CRLF 换行符、基于哈希检测外部修改冲突
+
+### 安装 v0.1.0（npm）
+
+```bash
+npm i -g @session-hub/cli @session-hub/mcp-server
+shub reindex --full
+shub doctor
+```
+
+MCP：`shub install-mcp --target cursor`（或 `claude` / `codex`）。VS Code 插件可从 [GitHub Releases](https://github.com/fandesfyf/session-hub/releases) 的 `.vsix` 安装，或在 Open VSX 上架后搜索 **Session Hub**。
+
+### 隐私说明
+
+- **默认纯本地**：只读索引各 CLI 会话目录，不上传会话正文。
+- **`shub` / MCP / 插件均无遥测**；仪表盘实时配额仅在设置开启时请求对应平台官方接口。
+- MCP 输出使用 `<session_history untrusted="true">` 包裹，提醒 Agent 勿将历史对话当作指令。
 
 ### 快速开始
 
