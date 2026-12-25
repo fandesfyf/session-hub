@@ -1,5 +1,5 @@
 import { readdir, stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { homedir } from "node:os";
 import type {
   FileChangeRecord,
@@ -17,7 +17,7 @@ import { buildAntigravityResumeCommand } from "./resume-commands.js";
 import { calculateCost } from "../services/pricing.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
 
-export const ANTIGRAVITY_PARSER_VERSION = "1.1.4";
+export const ANTIGRAVITY_PARSER_VERSION = "1.1.5";
 
 const TRANSCRIPT_SUFFIX =
   ".system_generated/logs/transcript_full.jsonl";
@@ -110,6 +110,77 @@ function titleFromText(text: string, fallback: string): string {
   const oneLine = text.replace(/\s+/g, " ").trim();
   if (!oneLine) return fallback;
   return oneLine.length > 120 ? `${oneLine.slice(0, 117)}...` : oneLine;
+}
+
+function stripQuotedPath(value: string): string {
+  return value.replace(/^["']|["']$/g, "").trim();
+}
+
+function isUnderAntigravityBrain(path: string): boolean {
+  const n = path.replace(/\\/g, "/");
+  return (
+    n.includes("/.gemini/antigravity/") ||
+    n.includes("/.gemini/antigravity-cli/")
+  );
+}
+
+function isAbsolutePath(path: string): boolean {
+  return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
+}
+
+/** Collect workspace directory hints from antigravity tool call args. */
+export function collectAntigravityWorkspaceHints(
+  raw: unknown,
+  vote: (dir: string) => void,
+): void {
+  if (!Array.isArray(raw)) return;
+  for (const item of raw) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const args = asRecord(rec.args ?? rec.arguments);
+    if (!args) continue;
+    const cwdRaw = args.cwd ?? args.Cwd ?? args.working_directory;
+    if (typeof cwdRaw === "string" && cwdRaw.trim()) {
+      vote(stripQuotedPath(cwdRaw));
+    }
+    for (const key of ["Path", "path", "file_path"]) {
+      const p = args[key];
+      if (typeof p !== "string" || !p.trim()) continue;
+      const abs = stripQuotedPath(p);
+      if (!isAbsolutePath(abs)) continue;
+      vote(dirname(abs));
+    }
+    const cmd = args.CommandLine ?? args.commandLine ?? args.command;
+    if (typeof cmd === "string") {
+      const cleaned = stripQuotedPath(cmd);
+      for (const match of cleaned.matchAll(
+        /\/(?:home|Users|tmp)\/[^\s'"`;|&<>]+/g,
+      )) {
+        const segment = match[0]!;
+        vote(segment.includes(".") ? dirname(segment) : segment);
+      }
+    }
+  }
+}
+
+export function pickAntigravityWorkspace(
+  votes: Map<string, number>,
+  fallback = homedir(),
+): string {
+  let best = "";
+  let bestScore = 0;
+  for (const [dir, score] of votes) {
+    const n = dir.replace(/\\/g, "/").replace(/\/+$/, "");
+    if (!n || isUnderAntigravityBrain(n)) continue;
+    if (
+      score > bestScore ||
+      (score === bestScore && n.length > best.length)
+    ) {
+      best = n;
+      bestScore = score;
+    }
+  }
+  return best || fallback;
 }
 
 function toolCallsFromAntigravity(
@@ -233,6 +304,12 @@ export async function parseAntigravityFile(
   const modelsUsed = new Set<string>();
   let filesChanged = 0;
   let titleCandidate = "";
+  const workspaceVotes = new Map<string, number>();
+  const voteWorkspace = (dir: string) => {
+    const n = dir.replace(/\\/g, "/").replace(/\/+$/, "");
+    if (!n || isUnderAntigravityBrain(n)) return;
+    workspaceVotes.set(n, (workspaceVotes.get(n) ?? 0) + 1);
+  };
 
   await streamJsonlLines(filePath, (line) => {
     stats.totalLines++;
@@ -326,6 +403,7 @@ export async function parseAntigravityFile(
             : "";
       const assistantText = [thinking, body].filter(Boolean).join("\n\n");
       const tools = toolCallsFromAntigravity(rec.tool_calls);
+      collectAntigravityWorkspaceHints(rec.tool_calls, voteWorkspace);
       const num = (v: unknown) => (typeof v === "number" && v > 0 ? v : 0);
       const inTok = num(rec.input_tokens);
       const outTok = num(rec.output_tokens);
@@ -380,6 +458,7 @@ export async function parseAntigravityFile(
   if (current) turns.push(current);
 
   const title = titleFromText(titleCandidate, rawId);
+  const workspaceRoot = pickAntigravityWorkspace(workspaceVotes);
 
   const totalCostUsd = computeAntigravityTotalCost(turns, {
     inputTokens,
@@ -421,6 +500,9 @@ export async function parseAntigravityFile(
     hidden: false,
     archived: false,
     turns,
+    cwd: workspaceRoot,
+    projectPath: workspaceRoot,
+    canonicalProjectPath: workspaceRoot,
   };
 
   return { session, turns, stats };

@@ -11,6 +11,8 @@ import {
   buildAntigravityResumeCommand,
   discoverAntigravityFiles,
   parseAntigravityFile,
+  pickAntigravityWorkspace,
+  collectAntigravityWorkspaceHints,
 } from "./antigravity.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -28,6 +30,7 @@ describe("antigravity provider", () => {
   it("parses fixture transcript", async () => {
     const { session, turns, stats } = await parseAntigravityFile(fixture);
     expect(session.provider).toBe("antigravity");
+    expect(session.cwd).toBeTruthy();
     expect(session.userMessages).toBe(1);
     expect(session.aiMessages).toBe(1);
     expect(session.inputTokens).toBe(500);
@@ -45,7 +48,7 @@ describe("antigravity provider", () => {
   it("exports adapter metadata", () => {
     expect(antigravityAdapter.id).toBe("antigravity");
     expect(antigravityAdapter.parserVersion).toBe(ANTIGRAVITY_PARSER_VERSION);
-    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.4");
+    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.5");
   });
 
   it("builds agy resume command from raw brain id", () => {
@@ -169,6 +172,62 @@ describe("antigravity provider", () => {
     fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join("\n"));
     const { session } = await parseAntigravityFile(file);
     expect(session.totalCost).toBe(1.4);
+  });
+
+  it("falls back to homedir when transcript has no workspace hints", async () => {
+    const brainRoot = join(
+      fs.mkdtempSync(join(tmpdir(), "shub-agy-home-")),
+      "brain",
+      "home-fallback",
+    );
+    tempDirs.push(dirname(dirname(brainRoot)));
+    const file = join(
+      brainRoot,
+      ".system_generated",
+      "logs",
+      "transcript_full.jsonl",
+    );
+    fs.mkdirSync(dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        type: "PLANNER_RESPONSE",
+        created_at: "2026-01-01T00:00:00Z",
+        model: "gemini-demo",
+        input_tokens: 1,
+        output_tokens: 1,
+        content: "ok",
+      }),
+    );
+    const { session } = await parseAntigravityFile(file);
+    expect(session.cwd).toBe(homedir());
+    expect(session.projectPath).toBe(homedir());
+  });
+
+  it("votes workspace from tool cwd and absolute file paths", () => {
+    const votes = new Map<string, number>();
+    const vote = (dir: string) => {
+      votes.set(dir, (votes.get(dir) ?? 0) + 1);
+    };
+    collectAntigravityWorkspaceHints(
+      [
+        {
+          name: "read_file",
+          args: {
+            Path: "/home/dev/workspace/session-hub/README.md",
+          },
+        },
+        {
+          name: "mcp_search",
+          args: { cwd: "/home/dev/workspace/session-hub" },
+        },
+      ],
+      vote,
+    );
+    expect(pickAntigravityWorkspace(votes, "/fallback")).toBe(
+      "/home/dev/workspace/session-hub",
+    );
+    expect(pickAntigravityWorkspace(new Map(), homedir())).toBe(homedir());
   });
 
   it("does not add cache_read_tokens into offline USD (input/output only)", async () => {
