@@ -1333,16 +1333,24 @@
 
 .mode-sidebar .filter-bar-v2 {
   width: 100%;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
 }
 
 .mode-sidebar .filter-bar-v2 .project-select-wrap {
-  flex: 1 1 100%;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .mode-sidebar .filter-bar-v2 .source-dropdown-wrap {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
+}
+
+.filter-bar-v2 .sessions-sort-menu-wrap {
+  flex: 0 0 auto;
 }
 
 .mode-sidebar .select-compact {

@@ -6,6 +6,7 @@ import {
   type SourceFilter,
 } from "../components/SourceModelDropdown.js";
 import { SessionContextMenu } from "../components/SessionContextMenu.js";
+import { SessionsListSortMenu } from "../components/SessionsListSortMenu.js";
 import {
   IconChevron,
   IconFolder,
@@ -65,6 +66,8 @@ export function SessionsView({
   onToast,
   onViewDiff,
   sessionListPrefs,
+  onSessionListPrefsChange,
+  layoutMode = "sidebar",
 }: {
   sessions: SessionAnchor[];
   loadedCount: number;
@@ -106,6 +109,8 @@ export function SessionsView({
   onToast: (msg: string) => void;
   onViewDiff?: (sessionId: SessionId, filePath?: string) => void;
   sessionListPrefs?: SessionListPrefs;
+  onSessionListPrefsChange?: (patch: Partial<SessionListPrefs>) => void;
+  layoutMode?: "sidebar" | "panel";
 }) {
   const sortKey = sessionListPrefs?.sortKey ?? "date-desc";
   const compactRows = sessionListPrefs?.compactRows ?? false;
@@ -299,6 +304,13 @@ export function SessionsView({
           filter={sourceFilter}
           onChange={setSourceFilter}
         />
+        {sessionListPrefs && onSessionListPrefsChange ? (
+          <SessionsListSortMenu
+            prefs={sessionListPrefs}
+            onChange={onSessionListPrefsChange}
+            layoutMode={layoutMode}
+          />
+        ) : null}
       </div>
 
       <div className="stats-row">

@@ -1,6 +1,4 @@
-import type { SessionListPrefs } from "../lib/session-list-prefs.js";
 import type { AppView, WebviewLayoutMode } from "../types.js";
-import { SessionsListSortMenu } from "./SessionsListSortMenu.js";
 import {
   IconAgents,
   IconChart,
@@ -64,8 +62,6 @@ export function Nav({
   refreshing,
   layoutMode = "sidebar",
   sessionsScreen = "list",
-  sessionListPrefs,
-  onSessionListPrefsChange,
 }: {
   active: AppView;
   onChange: (v: AppView) => void;
@@ -73,13 +69,9 @@ export function Nav({
   refreshing?: boolean;
   layoutMode?: WebviewLayoutMode;
   sessionsScreen?: "list" | "history";
-  sessionListPrefs?: SessionListPrefs;
-  onSessionListPrefsChange?: (patch: Partial<SessionListPrefs>) => void;
 }) {
   const currentTab = tabIdFromView(active, sessionsScreen);
   const isSidebar = layoutMode === "sidebar";
-  const showSortMenu =
-    currentTab === "sessions" && sessionListPrefs && onSessionListPrefsChange;
 
   const onTab = (id: NavTab) => {
     onChange(id);
@@ -109,13 +101,6 @@ export function Nav({
           })}
         </nav>
         <div className="toolbar-trailing">
-          {showSortMenu ? (
-            <SessionsListSortMenu
-              prefs={sessionListPrefs}
-              onChange={onSessionListPrefsChange}
-              layoutMode="sidebar"
-            />
-          ) : null}
           <button
             type="button"
             className="icon-tab refresh-btn"
@@ -152,13 +137,6 @@ export function Nav({
         })}
       </nav>
       <div className="toolbar-trailing">
-        {showSortMenu ? (
-          <SessionsListSortMenu
-            prefs={sessionListPrefs}
-            onChange={onSessionListPrefsChange}
-            layoutMode="panel"
-          />
-        ) : null}
         <button
           type="button"
           className="icon-tab refresh-btn"

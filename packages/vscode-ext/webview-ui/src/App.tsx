@@ -520,8 +520,6 @@ export function App() {
         }}
         onRefresh={refreshAll}
         refreshing={refreshing}
-        sessionListPrefs={sessionListPrefs}
-        onSessionListPrefsChange={setSessionListPrefs}
       />
       {indexStatus ? (
         <IndexStatusBanner
@@ -544,6 +542,8 @@ export function App() {
             history={sessionsHistory}
             detailLoading={detailLoading}
             sessionListPrefs={sessionListPrefs}
+            onSessionListPrefsChange={setSessionListPrefs}
+            layoutMode={layoutMode}
             onOpenHistory={(id) =>
               sessionListPrefs.openChatInEditor
                 ? openPanel(id)
