@@ -83,6 +83,7 @@ export function SessionsListSortMenu({
           type="button"
           role="menuitemradio"
           aria-checked={prefs.sortKey === opt.key}
+          title={opt.title}
           className={`sessions-sort-row ${prefs.sortKey === opt.key ? "selected" : ""}`}
           onClick={() => selectSort(opt.key)}
         >

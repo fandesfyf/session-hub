@@ -15,16 +15,57 @@ export const DEFAULT_SESSION_LIST_SORT: SessionListSortKey = "date-desc";
 export const SESSION_LIST_SORT_OPTIONS: Array<{
   key: SessionListSortKey;
   label: string;
+  title: string;
   group: "sort";
 }> = [
-  { key: "date-desc", label: "日期（最新）", group: "sort" },
-  { key: "date-asc", label: "日期（最旧）", group: "sort" },
-  { key: "messages-desc", label: "消息（从高到低）", group: "sort" },
-  { key: "messages-asc", label: "消息（从低到高）", group: "sort" },
-  { key: "changes-desc", label: "更改（从高到低）", group: "sort" },
-  { key: "changes-asc", label: "更改（从低到高）", group: "sort" },
-  { key: "size-desc", label: "文件大小（从大到小）", group: "sort" },
-  { key: "size-asc", label: "文件大小（从小到大）", group: "sort" },
+  {
+    key: "date-desc",
+    label: "日期（最新）",
+    title: "按会话最后修改时间（last_modified），新的在前",
+    group: "sort",
+  },
+  {
+    key: "date-asc",
+    label: "日期（最旧）",
+    title: "按会话最后修改时间（last_modified），旧的在前",
+    group: "sort",
+  },
+  {
+    key: "messages-desc",
+    label: "消息（从高到低）",
+    title: "按会话消息总数（message_count / turn_count），多的在前",
+    group: "sort",
+  },
+  {
+    key: "messages-asc",
+    label: "消息（从低到高）",
+    title: "按会话消息总数（message_count / turn_count），少的在前",
+    group: "sort",
+  },
+  {
+    key: "changes-desc",
+    label: "更改（从高到低）",
+    title: "按改动的文件个数（files_changed），不是代码行数",
+    group: "sort",
+  },
+  {
+    key: "changes-asc",
+    label: "更改（从低到高）",
+    title: "按改动的文件个数（files_changed），不是代码行数",
+    group: "sort",
+  },
+  {
+    key: "size-desc",
+    label: "文件大小（从大到小）",
+    title: "按原始记录文件字节大小（file_size）",
+    group: "sort",
+  },
+  {
+    key: "size-asc",
+    label: "文件大小（从小到大）",
+    title: "按原始记录文件字节大小（file_size）",
+    group: "sort",
+  },
 ];
 
 export function sessionMessageCount(session: SessionAnchor): number {
