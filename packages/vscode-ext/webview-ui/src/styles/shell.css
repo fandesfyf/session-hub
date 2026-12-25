@@ -1130,7 +1130,7 @@
   max-width: 88%;
   margin-left: auto;
   border-radius: 12px;
-  padding: 8px 10px;
+  padding: 10px 14px;
   background: color-mix(in srgb, var(--sh-accent) 18%, var(--sh-bg));
   border: 1px solid color-mix(in srgb, var(--sh-accent) 28%, var(--sh-border));
 }
@@ -1161,15 +1161,62 @@
   color: var(--sh-muted);
 }
 
-.agy-thinking-fold {
-  margin-bottom: 0.5rem;
-  font-size: 0.92em;
+.work-summary-fold {
+  margin: 8px 0 10px;
+  font-size: 12px;
   color: var(--sh-muted);
 }
 
-.agy-thinking-fold summary {
+.work-summary-fold summary {
   cursor: pointer;
   user-select: none;
+  list-style: none;
+  display: block;
+  padding: 4px 0 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sh-border) 55%, transparent);
+}
+
+.work-summary-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.work-summary-fold summary::before {
+  content: "▸ ";
+  opacity: 0.75;
+}
+
+.work-summary-fold[open] summary::before {
+  content: "▾ ";
+}
+
+.work-summary-steps {
+  padding: 6px 0 2px 4px;
+  border-left: 1px solid color-mix(in srgb, var(--sh-border) 45%, transparent);
+  margin-left: 4px;
+}
+
+.work-summary-step {
+  margin-bottom: 8px;
+  padding-left: 8px;
+}
+
+.work-step-label {
+  display: block;
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+.work-step-thinking {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--sh-fg) 82%, var(--sh-muted));
+}
+
+.work-step-provider {
+  font-size: 10px;
+}
+
+.agy-thinking-fold {
+  margin-bottom: 0.5rem;
 }
 
 .assistant-block {

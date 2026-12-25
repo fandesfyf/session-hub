@@ -299,29 +299,125 @@ select {
 }
 
 /* Markdown */
+.history-view .markdown {
+  font-size: 13px;
+  line-height: 1.62;
+}
+
+.history-view.embedded .markdown {
+  font-size: 12.5px;
+}
+
 .markdown p {
-  margin: 0.4em 0;
+  margin: 0 0 8px;
+}
+
+.markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  font-weight: 600;
+  margin: 14px 0 6px;
+  line-height: 1.35;
+}
+
+.markdown h1 {
+  font-size: 16px;
+}
+
+.markdown h2 {
+  font-size: 14.5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sh-border) 70%, transparent);
+}
+
+.markdown h3 {
+  font-size: 13.5px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sh-border) 55%, transparent);
+}
+
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  font-size: 13px;
+}
+
+.markdown ul,
+.markdown ol {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.markdown li {
+  margin: 3px 0;
+}
+
+.markdown ul ul,
+.markdown ul ol,
+.markdown ol ul,
+.markdown ol ol {
+  margin: 2px 0 4px;
+  padding-left: 16px;
 }
 
 .markdown .inline-code,
-.markdown code {
+.markdown code.inline-code {
   font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
-  font-size: 0.92em;
-  background: color-mix(in srgb, var(--sh-fg) 8%, transparent);
-  padding: 1px 4px;
-  border-radius: 3px;
+  font-size: 0.9em;
+  background: color-mix(in srgb, var(--sh-fg) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sh-border) 85%, transparent);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.markdown pre.code-block code {
+  font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
+  font-size: 0.9em;
+  background: transparent;
+  border: none;
+  padding: 0;
 }
 
 .code-block {
   overflow: auto;
   padding: 8px 10px;
+  margin: 8px 0;
   border-radius: 4px;
   border: 1px solid var(--sh-border);
   background: color-mix(in srgb, var(--sh-bg) 90%, #000);
 }
 
+.markdown .md-hr {
+  border: none;
+  border-top: 1px solid color-mix(in srgb, var(--sh-border) 80%, transparent);
+  margin: 12px 0;
+}
+
+.markdown .md-blockquote {
+  margin: 8px 0;
+  padding: 4px 0 4px 12px;
+  border-left: 3px solid color-mix(in srgb, var(--sh-accent) 45%, var(--sh-border));
+  color: color-mix(in srgb, var(--sh-fg) 88%, var(--sh-muted));
+}
+
+.markdown .md-blockquote p {
+  margin: 0 0 4px;
+}
+
 .md-link {
   color: var(--sh-accent);
+  text-decoration: none;
+}
+
+.md-link:hover {
+  text-decoration: underline;
 }
 
 /* Search */
