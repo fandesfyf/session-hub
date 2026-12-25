@@ -10,6 +10,7 @@ import {
   IconScrollDown,
 } from "../components/icons.js";
 import { splitAssistantThinking } from "../lib/assistant-display.js";
+import { buildChatItems, workSummaryLabel } from "../lib/turn-display.js";
 import { formatTokens } from "../lib/format.js";
 import { Markdown } from "../lib/markdown.js";
 import {
@@ -343,19 +344,35 @@ export function SessionDetailView({
       ) : null}
 
       <div className="chat-thread" ref={chatRef} onScroll={onChatScroll}>
-        {filteredTurns.map((turn) => (
-          <TurnBlock
-            key={turn.turn_index}
-            turn={turn}
-            provider={provider}
-            toolOpen={toolOpen[turn.turn_index] ?? false}
-            onToggleTools={() =>
-              setToolOpen((o) => ({ ...o, [turn.turn_index]: !o[turn.turn_index] }))
-            }
-            fileFilter={fileFilter}
-            onCopy={copyText}
-          />
-        ))}
+        {buildChatItems(filteredTurns).map((item, idx) =>
+          item.kind === "work" ? (
+            <WorkSummaryFold
+              key={`work-${item.turns[0]?.turn_index ?? idx}`}
+              turns={item.turns}
+              provider={provider}
+              toolOpen={toolOpen}
+              onToggleTools={(turnIndex) =>
+                setToolOpen((o) => ({ ...o, [turnIndex]: !o[turnIndex] }))
+              }
+            />
+          ) : (
+            <TurnBlock
+              key={item.turn.turn_index}
+              turn={item.turn}
+              provider={provider}
+              toolOpen={toolOpen[item.turn.turn_index] ?? false}
+              onToggleTools={() =>
+                setToolOpen((o) => ({
+                  ...o,
+                  [item.turn.turn_index]: !o[item.turn.turn_index],
+                }))
+              }
+              fileFilter={fileFilter}
+              onCopy={copyText}
+              showFoot
+            />
+          ),
+        )}
         <div ref={bottomRef} />
       </div>
 
@@ -461,6 +478,87 @@ export function SessionDetailView({
   );
 }
 
+function WorkSummaryFold({
+  turns,
+  provider,
+  toolOpen,
+  onToggleTools,
+}: {
+  turns: SessionTurn[];
+  provider?: ProviderId;
+  toolOpen: Record<number, boolean>;
+  onToggleTools: (turnIndex: number) => void;
+}) {
+  const label = workSummaryLabel(turns);
+  return (
+    <details className="work-summary-fold">
+      <summary>{label}</summary>
+      <div className="work-summary-steps">
+        {turns.map((turn, step) => (
+          <div key={turn.turn_index} className="work-summary-step">
+            <span className="work-step-label muted tabular">
+              第 {step + 1} 步
+              {turn.timestamp ? ` · ${formatWallTime(turn.timestamp)}` : ""}
+            </span>
+            <IntermediateStepBody
+              turn={turn}
+              provider={provider}
+              toolOpen={toolOpen[turn.turn_index] ?? false}
+              onToggleTools={() => onToggleTools(turn.turn_index)}
+            />
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function IntermediateStepBody({
+  turn,
+  provider,
+  toolOpen,
+  onToggleTools,
+}: {
+  turn: SessionTurn;
+  provider?: ProviderId;
+  toolOpen: boolean;
+  onToggleTools: () => void;
+}) {
+  const tools = turn.tool_summaries ?? [];
+  const ast = turn.assistant_text ?? "";
+  const { thinking } = splitAssistantThinking(ast);
+
+  return (
+    <>
+      {tools.length > 0 ? (
+        <button type="button" className="tool-inline-fold" onClick={onToggleTools}>
+          运行了 {tools.length} 条命令 {toolOpen ? "∨" : ">"}
+        </button>
+      ) : null}
+      {toolOpen && tools.length > 0 ? (
+        <ul className="tool-inline-list">
+          {tools.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
+      ) : null}
+      {thinking ? (
+        <div className="work-step-thinking">
+          <Markdown source={thinking} />
+        </div>
+      ) : null}
+      {!thinking && !tools.length && ast.trim() ? (
+        <div className="work-step-thinking muted">
+          <Markdown source={ast} />
+        </div>
+      ) : null}
+      {provider ? (
+        <span className="work-step-provider muted">{providerDisplayName(provider)}</span>
+      ) : null}
+    </>
+  );
+}
+
 function TurnBlock({
   turn,
   provider,
@@ -468,6 +566,7 @@ function TurnBlock({
   onToggleTools,
   fileFilter,
   onCopy,
+  showFoot = true,
 }: {
   turn: SessionTurn;
   provider?: ProviderId;
@@ -475,6 +574,7 @@ function TurnBlock({
   onToggleTools: () => void;
   fileFilter: string;
   onCopy: (t: string) => void;
+  showFoot?: boolean;
 }) {
   if (fileFilter) {
     const hay = `${turn.user_text ?? ""} ${turn.assistant_text ?? ""} ${(turn.tool_summaries ?? []).join(" ")}`;
@@ -518,7 +618,7 @@ function TurnBlock({
               return (
                 <>
                   {thinking ? (
-                    <details className="agy-thinking-fold">
+                    <details className="agy-thinking-fold work-summary-fold">
                       <summary>思考过程</summary>
                       <Markdown source={thinking} />
                     </details>
@@ -528,20 +628,22 @@ function TurnBlock({
               );
             })()}
           </div>
-          <div className="assistant-foot">
-            <span className="tabular">
-              {ts}
-              {provider ? ` · ${providerDisplayName(provider)}` : ""}
-            </span>
-            <button
-              type="button"
-              className="copy-msg-btn"
-              title="复制回复"
-              onClick={() => onCopy(turn.assistant_text ?? "")}
-            >
-              <IconCopy size={12} />
-            </button>
-          </div>
+          {showFoot ? (
+            <div className="assistant-foot">
+              <span className="tabular">
+                {ts}
+                {provider ? ` · ${providerDisplayName(provider)}` : ""}
+              </span>
+              <button
+                type="button"
+                className="copy-msg-btn"
+                title="复制回复"
+                onClick={() => onCopy(turn.assistant_text ?? "")}
+              >
+                <IconCopy size={12} />
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
