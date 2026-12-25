@@ -42,6 +42,8 @@ export const HealthResponseSchema = z.object({
   version: z.string(),
   pid: z.number().int().positive(),
   uptime_seconds: z.number().nonnegative(),
+  /** Monotonic counter for cross-window list sync (optional for older daemons). */
+  data_revision: z.number().int().nonnegative().optional(),
 });
 
 // --- GET /index/status ---
@@ -67,6 +69,7 @@ export const IndexStatusResponseSchema = z.object({
   index_freshness: IndexFreshnessSchema,
   watcher_enabled: z.boolean(),
   bg_indexer: BgIndexerStatusSchema.optional(),
+  data_revision: z.number().int().nonnegative().optional(),
 });
 
 // --- POST /sessions/resolve ---
