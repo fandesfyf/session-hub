@@ -1,4 +1,5 @@
 import type { AppView, WebviewLayoutMode } from "../types.js";
+import { t } from "../lib/i18n.js";
 import {
   IconAgents,
   IconChart,
@@ -11,26 +12,17 @@ type NavTab = "sessions" | "dashboard" | "agents" | "setup";
 
 const NAV_TABS: NavTab[] = ["sessions", "dashboard", "agents", "setup"];
 
-const SHORT_LABELS: Record<NavTab, string> = {
-  sessions: "列表",
-  dashboard: "用量",
-  agents: "配置",
-  setup: "设置",
-};
+function shortLabel(id: NavTab): string {
+  return t(`nav.${id}.short`);
+}
 
-const PANEL_LABELS: Record<NavTab, string> = {
-  sessions: "会话",
-  dashboard: "仪表板",
-  agents: "代理",
-  setup: "设置",
-};
+function panelLabel(id: NavTab): string {
+  return t(`nav.${id}.panel`);
+}
 
-const TOOLTIPS: Record<NavTab, string> = {
-  sessions: "会话列表",
-  dashboard: "用量仪表板",
-  agents: "各代理的 Skill、规则与 MCP",
-  setup: "Session Hub MCP/Skill 安装",
-};
+function tooltip(id: NavTab): string {
+  return t(`nav.${id}.tip`);
+}
 
 function tabIdFromView(active: AppView, sessionsScreen: "list" | "history"): NavTab {
   if (active === "sessions" || active === "session" || sessionsScreen === "history") {
@@ -80,7 +72,7 @@ export function Nav({
   if (isSidebar) {
     return (
       <header className="toolbar toolbar-sidebar">
-        <nav className="icon-rail labeled" role="tablist" aria-label="视图">
+        <nav className="icon-rail labeled" role="tablist" aria-label={t("nav.views")}>
           {NAV_TABS.map((id) => {
             const isActive = currentTab === id;
             return (
@@ -88,14 +80,14 @@ export function Nav({
                 key={id}
                 type="button"
                 role="tab"
-                title={TOOLTIPS[id]}
+                title={tooltip(id)}
                 aria-selected={isActive}
-                aria-label={SHORT_LABELS[id]}
+                aria-label={shortLabel(id)}
                 className={isActive ? "icon-tab labeled active" : "icon-tab labeled"}
                 onClick={() => onTab(id)}
               >
                 <IconForTab tab={id} />
-                <span className="nav-tab-label">{SHORT_LABELS[id]}</span>
+                <span className="nav-tab-label">{shortLabel(id)}</span>
               </button>
             );
           })}
@@ -104,7 +96,7 @@ export function Nav({
           <button
             type="button"
             className="icon-tab refresh-btn"
-            title="刷新"
+            title={t("nav.refresh")}
             disabled={refreshing}
             onClick={onRefresh}
           >
@@ -117,7 +109,7 @@ export function Nav({
 
   return (
     <header className="toolbar">
-      <nav className="pill-nav" role="tablist" aria-label="视图">
+      <nav className="pill-nav" role="tablist" aria-label={t("nav.views")}>
         {NAV_TABS.map((id) => {
           const isActive = currentTab === id;
           return (
@@ -125,13 +117,13 @@ export function Nav({
               key={id}
               type="button"
               role="tab"
-              title={TOOLTIPS[id]}
+              title={tooltip(id)}
               aria-selected={isActive}
               className={isActive ? "pill-tab active" : "pill-tab"}
               onClick={() => onTab(id)}
             >
               <IconForTab tab={id} />
-              <span>{PANEL_LABELS[id]}</span>
+              <span>{panelLabel(id)}</span>
             </button>
           );
         })}
@@ -140,7 +132,7 @@ export function Nav({
         <button
           type="button"
           className="icon-tab refresh-btn"
-          title="刷新"
+          title={t("nav.refresh")}
           disabled={refreshing}
           onClick={onRefresh}
         >

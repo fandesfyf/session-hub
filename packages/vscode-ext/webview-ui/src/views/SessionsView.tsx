@@ -43,6 +43,7 @@ import type {
   SessionTurn,
 } from "../types.js";
 import { SessionDetailView } from "./SessionDetailView.js";
+import { t } from "../lib/i18n.js";
 
 const DEFAULT_VISIBLE = 5;
 const PAGE_MORE = 50;
@@ -321,19 +322,21 @@ export function SessionsView({
 
       <div className="stats-row">
         <span>
-          已加载 <strong className="tabular">{loadedCount.toLocaleString()}</strong>
-          {" / "}
-          <span className="tabular">{totalCount.toLocaleString()}</span> 个会话
+          {t("sessions.loaded")}{" "}
+          <strong className="tabular">{loadedCount.toLocaleString()}</strong>
+          {" "}
+          {t("sessions.of")}{" "}
+          <span className="tabular">{totalCount.toLocaleString()}</span> {t("sessions.unit")}
         </span>
         {hasMore ? (
           <button type="button" className="link-btn" onClick={onLoadAll}>
-            加载全部
+            {t("sessions.loadAll")}
           </button>
         ) : null}
         {totalCostUsd !== undefined ? (
           <span className="stats-cost tabular">{formatUsd(totalCostUsd)}</span>
         ) : null}
-        {loading ? <span className="muted">刷新中…</span> : null}
+        {loading ? <span className="muted">{t("sessions.refreshing")}</span> : null}
       </div>
 
       <form
@@ -355,7 +358,7 @@ export function SessionsView({
           className="session-search-input"
           value={localQuery}
           onChange={(e) => setLocalQuery(e.target.value)}
-          placeholder="搜索消息、工具或代码…"
+          placeholder={t("sessions.searchPlaceholder")}
         />
         <button
           type="button"
@@ -389,14 +392,12 @@ export function SessionsView({
           ) : shouldShowSessionsInitialLoading(sessions.length, loading, listEverLoaded) ? (
             <div className="sessions-loading-center" role="status">
               <span className="sessions-loading-spinner" aria-hidden />
-              <span>正在加载会话…</span>
+              <span>{t("sessions.loading")}</span>
             </div>
           ) : shouldShowSessionsEmptyHint(sessions.length, loading, listEverLoaded) ? (
-            <p className="muted empty-hint">
-              暂无会话。请确认 daemon 已连接并点击刷新。
-            </p>
+            <p className="muted empty-hint">{t("sessions.empty")}</p>
           ) : (
-            <p className="muted empty-hint">无匹配会话，请调整筛选条件。</p>
+            <p className="muted empty-hint">{t("sessions.noMatch")}</p>
           )
         ) : (
           groups.map((g) => (

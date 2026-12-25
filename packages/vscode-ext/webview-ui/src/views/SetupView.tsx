@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
 import type { SetupInstallTarget, SetupStatusPayload, SetupTargetStatus } from "../types.js";
+import { t } from "../lib/i18n.js";
 
 const TARGET_LABELS: Record<SetupInstallTarget, string> = {
   cursor: "Cursor (Grok Build)",
@@ -71,7 +72,7 @@ export function SetupView({
   return (
     <div className="setup-view view-page">
       <section className="setup-section">
-        <h2 className="setup-section-title">实时配额拉取</h2>
+        <h2 className="setup-section-title">{t("setup.quotaTitle")}</h2>
         <p className="muted setup-section-desc">
           默认开启：打开用量仪表盘时后台请求各平台官方用量接口（约 5 分钟节流）。关闭后仅显示本地索引快照。
         </p>
@@ -80,7 +81,7 @@ export function SetupView({
         ) : (
           <div className="setup-quota-toggles">
             <QuotaToggle
-              label="启用实时配额拉取"
+              label={t("setup.quotaEnable")}
               checked={qs.enabled}
               onChange={(enabled) => patchQuota({ enabled })}
             />
@@ -106,7 +107,7 @@ export function SetupView({
           )}
           disabled={installing !== null}
         >
-          {installing === "all" ? "安装中…" : "全部一键安装"}
+          {installing === "all" ? t("setup.installing") : t("setup.installAll")}
         </button>
         <button
           type="button"
@@ -117,7 +118,7 @@ export function SetupView({
           }}
           disabled={loading}
         >
-          {loading ? "刷新中…" : "刷新状态"}
+          {loading ? t("setup.refreshing") : t("setup.refreshStatus")}
         </button>
       </div>
 

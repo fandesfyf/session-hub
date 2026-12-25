@@ -20,6 +20,7 @@ import {
   type WebviewLayoutMode,
 } from "../types.js";
 import { nextRequestId } from "../bridge.js";
+import { t } from "../lib/i18n.js";
 
 export function DashboardView({
   data,
@@ -123,25 +124,19 @@ export function DashboardView({
     <div className="dashboard-view view-page">
       <div className="dashboard-toolbar">
         <div className="segmented">
-          {(
-            [
-              ["7d", "7 天"],
-              ["30d", "30 天"],
-              ["all", "全部"],
-            ] as const
-          ).map(([id, label]) => (
+          {(["7d", "30d", "all"] as const).map((id) => (
             <button
               key={id}
               type="button"
               className={timeframe === id ? "seg active" : "seg"}
               onClick={() => onTimeframeChange?.(id)}
             >
-              {label}
+              {t(`dashboard.${id}`)}
             </button>
           ))}
         </div>
         <button type="button" className="btn" onClick={onRefresh}>
-          刷新
+          {t("dashboard.refresh")}
         </button>
         {layoutMode === "sidebar" ? (
           <button
@@ -151,31 +146,31 @@ export function DashboardView({
               send({ type: "panel/open", requestId: nextRequestId(), view: "dashboard" })
             }
           >
-            在主面板打开
+            {t("dashboard.openPanel")}
           </button>
         ) : null}
       </div>
 
       {!data ? (
-        <p className="muted">等待宿主推送 usage/dashboard…</p>
+        <p className="muted">{t("dashboard.waiting")}</p>
       ) : (
         <>
           <div className="stat-cards kpi-grid">
-            <StatCard label="会话数" value={String(totals?.session_count ?? "—")} />
+            <StatCard label={t("dashboard.sessions")} value={String(totals?.session_count ?? "—")} />
             <StatCard
-              label="总 Token"
+              label={t("dashboard.tokens")}
               value={formatTokens(totals?.total_tokens)}
               hint={cursorInMix ? tokenNote : undefined}
             />
-            <StatCard label="估算费用" value={formatUsd(totals?.estimated_cost_usd)} />
+            <StatCard label={t("dashboard.cost")} value={formatUsd(totals?.estimated_cost_usd)} />
             <StatCard
-              label="缓存命中"
+              label={t("dashboard.cacheHit")}
               value={cacheHitPct !== null ? `${cacheHitPct.toFixed(0)}%` : "—"}
             />
           </div>
 
           <section className="chart-section">
-            <h2>活跃趋势</h2>
+            <h2>{t("dashboard.trend")}</h2>
             <ActivityTrendChart data={data} />
           </section>
 
@@ -344,7 +339,7 @@ export function DashboardView({
                   className="btn btn-sm"
                   onClick={() => onQuotaRefresh?.()}
                 >
-                  刷新配额
+                  {t("dashboard.refreshQuota")}
                 </button>
               </div>
             </div>

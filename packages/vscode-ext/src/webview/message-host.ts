@@ -113,6 +113,7 @@ export type HostToWebviewMessage =
       daemonConnected: boolean;
       requestId?: string;
       mode?: WebviewShellMode;
+      locale?: string;
     }
   | {
       type: "index/status";
@@ -704,6 +705,7 @@ export class SessionHubMessageHost {
           daemonConnected: connected,
           requestId: msg.requestId,
           mode: this.deps.mode,
+          locale: vscode.env.language,
         });
         if (connected) {
           void this.pollIndexStatus();

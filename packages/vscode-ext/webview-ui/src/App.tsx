@@ -27,6 +27,7 @@ import { SetupView } from "./views/SetupView.js";
 import { AgentsView } from "./views/AgentsView.js";
 import type { SessionChangesPayload } from "./types.js";
 import { isFileChangeDiff } from "./types-guards.js";
+import { setUiLocale } from "./lib/i18n.js";
 
 function summariesFromChanges(payload: SessionChangesPayload | null): FileChangeSummary[] {
   if (!payload) return [];
@@ -143,6 +144,7 @@ export function App() {
       case "ready":
         setDaemonConnected(message.daemonConnected);
         if (message.mode) setLayoutMode(message.mode);
+        setUiLocale(message.locale);
         if (viewRef.current === "agents") {
           setAgentsLoading(true);
           bridgeRef.current?.send({

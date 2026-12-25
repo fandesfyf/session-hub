@@ -15,6 +15,7 @@ const BaseMessageSchema = z.object({
 export const WebviewReadyEventSchema = BaseMessageSchema.extend({
   type: z.literal("ready"),
   daemonConnected: z.boolean(),
+  locale: z.string().optional(),
 });
 
 export const WebviewSessionsListSchema = BaseMessageSchema.extend({

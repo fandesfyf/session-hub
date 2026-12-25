@@ -17,6 +17,7 @@ import {
 } from "../lib/session-detail-meta.js";
 import { formatWallTime, providerDisplayName } from "../lib/session-meta.js";
 import type { FileChangeSummary, ProviderId, SessionDetailMeta, SessionId, SessionTurn } from "../types.js";
+import { t } from "../lib/i18n.js";
 type SortOrder = "old" | "new";
 
 export function SessionDetailView({
@@ -168,7 +169,7 @@ export function SessionDetailView({
         <div className="history-row1">
           {onBack ? (
             <button type="button" className="pill-tab active back-pill" onClick={onBack}>
-              ← 返回
+              {t("detail.back")}
             </button>
           ) : null}
           <h1 className="history-title" title={title}>
@@ -176,7 +177,12 @@ export function SessionDetailView({
           </h1>
           <span className="history-row-actions">
             {onOpenPanel ? (
-              <button type="button" className="icon-tab" title="在主面板打开" onClick={onOpenPanel}>
+              <button
+                type="button"
+                className="icon-tab"
+                title={t("detail.openInPanel")}
+                onClick={onOpenPanel}
+              >
                 <IconOpenPanel size={14} />
               </button>
             ) : null}
@@ -226,7 +232,7 @@ export function SessionDetailView({
                 onToast("已请求导出");
               }}
             >
-              ⧉ 导出
+              {t("detail.export")}
             </button>
             <button
               type="button"
@@ -241,7 +247,7 @@ export function SessionDetailView({
                 onToast("已请求继续会话");
               }}
             >
-              ▷ 继续
+              {t("detail.resume")}
             </button>
             <button
               type="button"
@@ -257,7 +263,7 @@ export function SessionDetailView({
                 onToast("已请求复制 Resume 命令");
               }}
             >
-              ⎘ 复制
+              {t("detail.copyResume")}
             </button>
           </span>
         </div>

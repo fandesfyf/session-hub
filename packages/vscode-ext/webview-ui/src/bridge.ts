@@ -17,6 +17,7 @@ export type WebviewToUiMessage =
       requestId?: string;
       daemonConnected: boolean;
       mode?: import("./types.js").WebviewLayoutMode;
+      locale?: string;
     }
   | {
       type: "sessions/list";

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { SessionListPrefs } from "../lib/session-list-prefs.js";
+import { sortOptionLabel, t } from "../lib/i18n.js";
 import {
   SESSION_LIST_SORT_OPTIONS,
   type SessionListSortKey,
@@ -74,9 +75,9 @@ export function SessionsListSortMenu({
           : { left: -9999, top: 0, visibility: "hidden" }
       }
       role="menu"
-      aria-label="排序与显示"
+      aria-label={t("sort.menu")}
     >
-      <div className="sessions-sort-section-label">排序</div>
+      <div className="sessions-sort-section-label">{t("sort.section")}</div>
       {SESSION_LIST_SORT_OPTIONS.map((opt) => (
         <button
           key={opt.key}
@@ -90,10 +91,10 @@ export function SessionsListSortMenu({
           <span className="sessions-sort-check" aria-hidden>
             {prefs.sortKey === opt.key ? "✓" : ""}
           </span>
-          <span>{opt.label}</span>
+          <span>{sortOptionLabel(opt.key)}</span>
         </button>
       ))}
-      <div className="sessions-sort-section-label">显示</div>
+      <div className="sessions-sort-section-label">{t("sort.display")}</div>
       <button
         type="button"
         role="menuitemcheckbox"
@@ -104,7 +105,7 @@ export function SessionsListSortMenu({
         <span className="sessions-sort-check" aria-hidden>
           {prefs.compactRows ? "✓" : ""}
         </span>
-        <span>紧凑行</span>
+        <span>{t("sort.compact")}</span>
       </button>
       <button
         type="button"
@@ -112,12 +113,12 @@ export function SessionsListSortMenu({
         aria-checked={prefs.openChatInEditor}
         className={`sessions-sort-row ${prefs.openChatInEditor ? "selected" : ""}`}
         onClick={toggleEditor}
-        title="开启后点击会话行将在编辑器区域的主面板打开（panel/open），而非侧边栏内嵌历史"
+        title={t("sort.openInEditor")}
       >
         <span className="sessions-sort-check" aria-hidden>
           {prefs.openChatInEditor ? "✓" : ""}
         </span>
-        <span>在编辑器中打开聊天</span>
+        <span>{t("sort.openInEditor")}</span>
       </button>
     </div>
   ) : null;
@@ -128,8 +129,8 @@ export function SessionsListSortMenu({
         ref={triggerRef}
         type="button"
         className={`icon-tab sort-menu-btn ${layoutMode === "sidebar" ? "sort-menu-btn-sidebar" : ""} ${open ? "active" : ""}`}
-        title="排序与显示"
-        aria-label="排序与显示"
+        title={t("sort.menu")}
+        aria-label={t("sort.menu")}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
