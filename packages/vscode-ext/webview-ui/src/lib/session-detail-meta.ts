@@ -1,0 +1,86 @@
+import { formatTokens, formatUsd } from "./format.js";
+import {
+  durationFromMeta,
+  formatDurationMs,
+  shortSessionId,
+} from "./session-meta.js";
+import type { SessionDetailMeta, SessionId } from "../types.js";
+
+export function formatSessionDetailMetaLine(input: {
+  sessionId: SessionId;
+  meta: SessionDetailMeta | null | undefined;
+  messageCount: number;
+  filesChanged?: number;
+}): string {
+  const parts: string[] = [shortSessionId(input.sessionId), `${input.messageCount} 条消息`];
+
+  const files =
+    input.filesChanged ??
+    input.meta?.filesChanged;
+  if (files !== undefined && files > 0) {
+    parts.push(`${files} 个文件已更改`);
+  }
+
+  const duration = durationLabelForMeta(input.meta ?? null, input.messageCount);
+  if (duration) {
+    parts.push(duration);
+  }
+
+  const tokenBits = tokenCostBits(input.meta ?? null);
+  if (tokenBits) {
+    parts.push(tokenBits);
+  }
+
+  return parts.join(" · ");
+}
+
+function durationLabelForMeta(meta: SessionDetailMeta | null, messageCount: number): string | undefined {
+  const label = durationFromMeta(meta, messageCount);
+  if (!label || label === "—") return undefined;
+  if (label.endsWith(" turns")) {
+    const n = parseInt(label, 10);
+    return Number.isFinite(n) ? `${n}m` : undefined;
+  }
+  if (/^\d+m$/.test(label) || /^\d+h \d+m$/.test(label)) return label;
+  const ms = meta?.durationMs;
+  if (ms && ms > 0) {
+    const short = formatDurationMs(ms);
+    if (short !== "—") return short;
+  }
+  return undefined;
+}
+
+function tokenCostBits(meta: SessionDetailMeta | null): string | undefined {
+  if (!meta) return undefined;
+  const total =
+    (meta.inputTokens ?? 0) +
+    (meta.outputTokens ?? 0) +
+    (meta.cacheReadTokens ?? 0) +
+    (meta.cacheCreationTokens ?? 0);
+  const bits: string[] = [];
+  if (total > 0) {
+    bits.push(`Token ${formatTokens(total)}`);
+  }
+  if (meta.totalCost !== undefined && meta.totalCost > 0) {
+    bits.push(formatUsd(meta.totalCost));
+  }
+  return bits.length > 0 ? bits.join(" ") : undefined;
+}
+
+export function sessionContextUsage(meta: SessionDetailMeta | null | undefined): {
+  used: number;
+  window: number;
+  pct: number;
+} | null {
+  if (!meta) return null;
+  const used =
+    meta.contextUsedTokens ??
+    (meta.inputTokens ?? 0) +
+      (meta.outputTokens ?? 0) +
+      (meta.cacheReadTokens ?? 0) +
+      (meta.cacheCreationTokens ?? 0);
+  if (used <= 0) return null;
+  const window = meta.contextWindow ?? 1_000_000;
+  const pct = Math.min(100, (used / window) * 100);
+  return { used, window, pct };
+}

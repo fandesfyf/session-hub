@@ -10,12 +10,12 @@ import {
   IconScrollDown,
 } from "../components/icons.js";
 import { Markdown } from "../lib/markdown.js";
+import { formatTokens } from "../lib/format.js";
 import {
-  durationFromMeta,
-  formatWallTime,
-  providerDisplayName,
-  shortSessionId,
-} from "../lib/session-meta.js";
+  formatSessionDetailMetaLine,
+  sessionContextUsage,
+} from "../lib/session-detail-meta.js";
+import { formatWallTime, providerDisplayName } from "../lib/session-meta.js";
 import type { FileChangeSummary, ProviderId, SessionDetailMeta, SessionId, SessionTurn } from "../types.js";
 type SortOrder = "old" | "new";
 
@@ -56,6 +56,7 @@ export function SessionDetailView({
   const [toolOpen, setToolOpen] = useState<Record<number, boolean>>({});
   const files = changeFiles ?? [];
   const [changesFooterOpen, setChangesFooterOpen] = useState(false);
+  const [contextBarDismissed, setContextBarDismissed] = useState(false);
   const [scrollFab, setScrollFab] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -65,6 +66,10 @@ export function SessionDetailView({
 
   const sendRef = useRef(send);
   sendRef.current = send;
+
+  useEffect(() => {
+    setContextBarDismissed(false);
+  }, [sessionId]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -145,11 +150,19 @@ export function SessionDetailView({
   }
 
   const startLabel = formatWallTime(meta?.startTime ?? turns[0]?.timestamp);
-  const durationLabel = durationFromMeta(meta ?? null, totalTurns);
+  const messageCount = meta?.messageCount ?? totalTurns;
+  const metaLine = formatSessionDetailMetaLine({
+    sessionId,
+    meta,
+    messageCount,
+    filesChanged: changeStats.count > 0 ? changeStats.count : meta?.filesChanged,
+  });
+  const contextUsage = sessionContextUsage(meta);
+  const showContextBar = !contextBarDismissed && contextUsage !== null;
 
   return (
     <div
-      className={`history-view view-page ${embedded ? "embedded" : ""} ${hasChangesFooter ? "has-changes-footer" : ""}`}
+      className={`history-view view-page ${embedded ? "embedded" : ""} ${hasChangesFooter || showContextBar ? "has-sticky-footer" : ""} ${hasChangesFooter ? "has-changes-footer" : ""}`}
     >
       <header className="history-header">
         <div className="history-row1">
@@ -251,7 +264,7 @@ export function SessionDetailView({
 
         <div className="history-row3">
           <span className="history-meta muted tabular">
-            {shortSessionId(sessionId)} · {totalTurns} 条消息 · {durationLabel}
+            {metaLine}
             {truncated ? " · 已截断" : ""}
           </span>
           <span className="sort-capsule">
@@ -340,49 +353,92 @@ export function SessionDetailView({
         </button>
       ) : null}
 
-      {hasChangesFooter ? (
-        <footer className="session-changes-footer">
-          <div className="session-changes-bar">
-            <button
-              type="button"
-              className="session-changes-summary"
-              aria-expanded={changesFooterOpen}
-              onClick={() => setChangesFooterOpen((v) => !v)}
-            >
-              <span className="tabular">
-                {changeStats.count} 个文件改动{" "}
-                <span className="add-stat">+{changeStats.additions}</span>{" "}
-                <span className="del-stat">−{changeStats.deletions}</span>
-              </span>
-              <span className="session-changes-chevron">{changesFooterOpen ? "▾" : "▸"}</span>
-            </button>
-            {onViewDiff ? (
-              <button type="button" className="btn primary session-changes-diff-btn" onClick={() => onViewDiff()}>
-                查看改动
+      {showContextBar || hasChangesFooter ? (
+        <footer className="session-sticky-footers">
+          {showContextBar ? (
+            <div className="session-context-usage-bar">
+              <div className="session-context-usage-main">
+                <div className="session-context-progress" aria-hidden>
+                  <div
+                    className="session-context-progress-fill"
+                    style={{ width: `${contextUsage!.pct}%` }}
+                  />
+                </div>
+                <span className="session-context-usage-text tabular">
+                  {formatTokens(contextUsage!.used)} / {formatTokens(contextUsage!.window)} · {totalTurns}{" "}
+                  轮
+                </span>
+              </div>
+              <button
+                type="button"
+                className="session-context-dismiss"
+                title="收起"
+                aria-label="收起上下文用量"
+                onClick={() => setContextBarDismissed(true)}
+              >
+                ×
               </button>
-            ) : null}
-          </div>
-          {changesFooterOpen ? (
-            <ul className="session-changes-list">
-              {files.map((f) => (
-                <li key={f.file_path}>
+            </div>
+          ) : null}
+          {hasChangesFooter ? (
+            <div className="session-changes-footer">
+              <div className="session-changes-bar">
+                <button
+                  type="button"
+                  className="session-changes-summary"
+                  aria-expanded={changesFooterOpen}
+                  onClick={() => setChangesFooterOpen((v) => !v)}
+                >
+                  <span className="tabular session-changes-stats">
+                    {changeStats.count} 个文件已更改{" "}
+                    <span className="add-stat">+{changeStats.additions.toLocaleString()}</span>{" "}
+                    <span className="del-stat">−{changeStats.deletions.toLocaleString()}</span>
+                  </span>
+                </button>
+                <span className="session-changes-actions">
+                  {onViewDiff ? (
+                    <button
+                      type="button"
+                      className="btn primary session-changes-diff-btn"
+                      onClick={() => onViewDiff()}
+                    >
+                      审查更改
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="session-changes-file"
-                    title={f.file_path}
-                    onClick={() => {
-                      if (onViewDiff) onViewDiff(f.file_path);
-                      else setFileFilter(f.file_path);
-                    }}
+                    className="session-changes-expand"
+                    aria-expanded={changesFooterOpen}
+                    title={changesFooterOpen ? "收起文件列表" : "展开文件列表"}
+                    onClick={() => setChangesFooterOpen((v) => !v)}
                   >
-                    <span className="session-changes-path">{f.file_path}</span>
-                    <span className="tabular muted">
-                      +{f.additions} −{f.deletions}
-                    </span>
+                    {changesFooterOpen ? "▾" : "▴"}
                   </button>
-                </li>
-              ))}
-            </ul>
+                </span>
+              </div>
+              {changesFooterOpen ? (
+                <ul className="session-changes-list">
+                  {files.map((f) => (
+                    <li key={f.file_path}>
+                      <button
+                        type="button"
+                        className="session-changes-file"
+                        title={f.file_path}
+                        onClick={() => {
+                          if (onViewDiff) onViewDiff(f.file_path);
+                          else setFileFilter(f.file_path);
+                        }}
+                      >
+                        <span className="session-changes-path">{f.file_path}</span>
+                        <span className="tabular muted">
+                          +{f.additions} −{f.deletions}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           ) : null}
         </footer>
       ) : null}

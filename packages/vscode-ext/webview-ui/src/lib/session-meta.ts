@@ -25,7 +25,7 @@ export function formatDurationMs(ms?: number): string {
   return `${m}m`;
 }
 
-export function durationFromMeta(meta: SessionDetailMeta | null, turnCount: number): string {
+export function durationFromMeta(meta: SessionDetailMeta | null, _turnCount?: number): string {
   if (meta?.durationMs) return formatDurationMs(meta.durationMs);
   if (meta?.startTime && meta?.lastModified) {
     const a = Date.parse(meta.startTime);
@@ -34,7 +34,7 @@ export function durationFromMeta(meta: SessionDetailMeta | null, turnCount: numb
       return formatDurationMs(b - a);
     }
   }
-  return turnCount > 0 ? `${turnCount} turns` : "—";
+  return "—";
 }
 
 export function providerDisplayName(provider?: ProviderId): string {

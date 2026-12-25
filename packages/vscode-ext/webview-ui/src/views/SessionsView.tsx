@@ -29,6 +29,10 @@ import {
   type ProjectGroup,
 } from "../lib/sessions-grouping.js";
 import { isCurrentWorkspace, isRecent } from "../lib/session-meta.js";
+import {
+  shouldShowSessionsEmptyHint,
+  shouldShowSessionsInitialLoading,
+} from "../lib/session-list-loading.js";
 import { timeAgo } from "../lib/time-ago.js";
 import type {
   FileChangeSummary,
@@ -51,6 +55,7 @@ export function SessionsView({
   facets,
   currentWorkspace,
   loading,
+  listEverLoaded = false,
   send,
   history,
   detailLoading,
@@ -76,6 +81,7 @@ export function SessionsView({
   facets?: SessionListFacets;
   currentWorkspace?: string;
   loading: boolean;
+  listEverLoaded?: boolean;
   send: BridgeSend;
   history: {
     sessionId: SessionId;
@@ -380,12 +386,17 @@ export function SessionsView({
         {groups.length === 0 ? (
           filePreviewPending ? (
             <p className="muted empty-hint">正在查找改过「{fileStem}」的会话…</p>
-          ) : (
+          ) : shouldShowSessionsInitialLoading(sessions.length, loading, listEverLoaded) ? (
+            <div className="sessions-loading-center" role="status">
+              <span className="sessions-loading-spinner" aria-hidden />
+              <span>正在加载会话…</span>
+            </div>
+          ) : shouldShowSessionsEmptyHint(sessions.length, loading, listEverLoaded) ? (
             <p className="muted empty-hint">
-              {sessions.length > 0 || (isAtFileQuery && fileStem.length >= 3)
-                ? "无匹配会话，请调整筛选条件。"
-                : "暂无会话。请确认 daemon 已连接并点击刷新。"}
+              暂无会话。请确认 daemon 已连接并点击刷新。
             </p>
+          ) : (
+            <p className="muted empty-hint">无匹配会话，请调整筛选条件。</p>
           )
         ) : (
           groups.map((g) => (

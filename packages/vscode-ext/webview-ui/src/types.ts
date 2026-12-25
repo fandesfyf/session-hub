@@ -49,9 +49,19 @@ export interface SessionDetailMeta {
   cwd?: string;
   provider?: ProviderId;
   startTime?: string;
+  endTime?: string;
   lastModified?: string;
   totalTurns?: number;
   durationMs?: number;
+  filesChanged?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
+  totalCost?: number;
+  contextWindow?: number;
+  contextUsedTokens?: number;
+  messageCount?: number;
 }
 
 export interface SessionListFacets {
