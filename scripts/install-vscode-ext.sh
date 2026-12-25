@@ -36,7 +36,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/session-hub"
-VSIX="$REPO_ROOT/packages/vscode-ext/session-hub-0.0.0.vsix"
+EXT_VERSION="$(node -e "console.log(require('$REPO_ROOT/packages/vscode-ext/package.json').version)")"
+VSIX="$REPO_ROOT/packages/vscode-ext/session-hub-${EXT_VERSION}.vsix"
 
 if [[ "$DO_BUILD" -eq 1 ]]; then
   echo "[install] Building workspace and packaging VSIX..."

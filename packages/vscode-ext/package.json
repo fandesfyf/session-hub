@@ -1,16 +1,36 @@
 {
   "name": "session-hub",
   "displayName": "Session Hub",
-  "description": "本地跨 CLI AI 会话历史中心（离线浏览、搜索、File Timeline）",
-  "version": "0.0.0",
+  "description": "%sessionHub.description%",
+  "version": "0.1.0",
   "publisher": "session-hub",
   "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "homepage": "https://github.com/fandesfyf/session-hub",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fandesfyf/session-hub.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fandesfyf/session-hub/issues"
+  },
+  "keywords": [
+    "ai",
+    "session",
+    "mcp",
+    "cursor",
+    "claude",
+    "codex",
+    "antigravity",
+    "grok",
+    "offline"
+  ],
   "type": "module",
   "main": "./dist/extension.cjs",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "bundle": "node esbuild.mjs",
-    "package": "pnpm run bundle && pnpm exec vsce package --no-dependencies --allow-missing-repository",
+    "package": "pnpm run bundle && pnpm exec vsce package --no-dependencies",
     "test": "vitest run --root ../.. --config ../../vitest.config.ts packages/vscode-ext/src",
     "lint": "eslint src",
     "typecheck": "tsc -p tsconfig.json --noEmit"
@@ -26,7 +46,7 @@
   "engines": {
     "vscode": "^1.95.0"
   },
-  "categories": ["Other"],
+  "categories": ["Other", "Machine Learning"],
   "activationEvents": ["onStartupFinished"],
   "contributes": {
     "configuration": {
@@ -35,59 +55,59 @@
         "sessionHub.shubPath": {
           "type": "string",
           "default": "",
-          "description": "Path to shub CLI (default: workspace packages/cli/bin/shub or shub on PATH)"
+          "description": "%sessionHub.config.shubPath%"
         },
         "sessionHub.autoRefresh": {
           "type": "boolean",
           "default": true,
-          "description": "Periodically refresh status bar index/usage indicators"
+          "description": "%sessionHub.config.autoRefresh%"
         },
         "sessionHub.backgroundIndex": {
           "type": "boolean",
           "default": true,
-          "description": "Run incremental indexing in the background while idle (pauses automatically under high CPU load)"
+          "description": "%sessionHub.config.backgroundIndex%"
         },
         "sessionHub.maxLoadRatio": {
           "type": "number",
           "default": 0.75,
-          "description": "Pause background indexing when 1-minute loadavg / CPU core count exceeds this ratio"
+          "description": "%sessionHub.config.maxLoadRatio%"
         },
         "sessionHub.sessionList.pageSize": {
           "type": "number",
           "default": 0,
           "minimum": 0,
           "maximum": 10000,
-          "description": "Sessions loaded per request in the sidebar (0 = load up to 10000 in one batch)"
+          "description": "%sessionHub.config.sessionList.pageSize%"
         },
         "sessionHub.quotaFetch.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "启用仪表盘实时配额拉取（调用各平台官方用量接口）"
+          "description": "%sessionHub.config.quotaFetch.enabled%"
         },
         "sessionHub.quotaFetch.cursor": {
           "type": "boolean",
           "default": true,
-          "description": "拉取 Cursor 套餐与额度"
+          "description": "%sessionHub.config.quotaFetch.cursor%"
         },
         "sessionHub.quotaFetch.claude": {
           "type": "boolean",
           "default": true,
-          "description": "拉取 Claude Code OAuth 用量"
+          "description": "%sessionHub.config.quotaFetch.claude%"
         },
         "sessionHub.quotaFetch.codex": {
           "type": "boolean",
           "default": true,
-          "description": "拉取 Codex / ChatGPT wham 用量"
+          "description": "%sessionHub.config.quotaFetch.codex%"
         },
         "sessionHub.quotaFetch.antigravity": {
           "type": "boolean",
           "default": true,
-          "description": "尝试拉取 Antigravity 配额（无公开接口时显示状态）"
+          "description": "%sessionHub.config.quotaFetch.antigravity%"
         },
         "sessionHub.quotaFetch.grok": {
           "type": "boolean",
           "default": true,
-          "description": "尝试拉取 Grok 配额（无公开接口时显示状态）"
+          "description": "%sessionHub.config.quotaFetch.grok%"
         }
       }
     },
@@ -95,7 +115,7 @@
       "activitybar": [
         {
           "id": "session-hub",
-          "title": "Session Hub",
+          "title": "%sessionHub.activitybar.title%",
           "icon": "media/icon.svg"
         }
       ]
@@ -104,13 +124,13 @@
       "session-hub": [
         {
           "id": "sessionHub.sessions",
-          "name": "Sessions",
+          "name": "%sessionHub.view.sessions%",
           "type": "webview",
           "contextualTitle": "Session Hub"
         },
         {
           "id": "sessionHub.timeline",
-          "name": "File Timeline",
+          "name": "%sessionHub.view.timeline%",
           "contextualTitle": "File Timeline"
         }
       ]
@@ -118,20 +138,20 @@
     "commands": [
       {
         "command": "session-hub.openPanel",
-        "title": "Open Session Hub",
-        "category": "Session Hub",
+        "title": "%sessionHub.command.openPanel%",
+        "category": "%sessionHub.category%",
         "icon": "$(open-preview)"
       },
       {
         "command": "session-hub.openSearch",
-        "title": "Search Sessions",
-        "category": "Session Hub",
+        "title": "%sessionHub.command.openSearch%",
+        "category": "%sessionHub.category%",
         "icon": "$(search)"
       },
       {
         "command": "session-hub.openDashboard",
-        "title": "Open Usage Dashboard",
-        "category": "Session Hub",
+        "title": "%sessionHub.command.openDashboard%",
+        "category": "%sessionHub.category%",
         "icon": "$(graph)"
       },
       {
@@ -141,14 +161,14 @@
       },
       {
         "command": "session-hub.refreshIndex",
-        "title": "Refresh Index",
-        "category": "Session Hub",
+        "title": "%sessionHub.command.refreshIndex%",
+        "category": "%sessionHub.category%",
         "icon": "$(refresh)"
       },
       {
         "command": "session-hub.refreshViews",
-        "title": "Refresh Views",
-        "category": "Session Hub",
+        "title": "%sessionHub.command.refreshViews%",
+        "category": "%sessionHub.category%",
         "icon": "$(sync)"
       },
       {
@@ -163,8 +183,8 @@
       },
       {
         "command": "session-hub.resumeInTerminal",
-        "title": "Resume in Terminal",
-        "category": "Session Hub",
+        "title": "%sessionHub.command.resumeInTerminal%",
+        "category": "%sessionHub.category%",
         "icon": "$(terminal)"
       },
       {
@@ -214,18 +234,18 @@
       },
       {
         "command": "session-hub.installMcp",
-        "title": "Install MCP Configuration",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.installMcp%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.installSkill",
-        "title": "Install Agent Skill",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.installSkill%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.doctor",
-        "title": "Run Doctor",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.doctor%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.showVersion",

@@ -1,8 +1,26 @@
 {
   "name": "@session-hub/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Session-hub core: types, contracts, indexing (Wave 1+)",
   "license": "Apache-2.0",
+  "homepage": "https://github.com/fandesfyf/session-hub#readme",
+  "bugs": {
+    "url": "https://github.com/fandesfyf/session-hub/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fandesfyf/session-hub.git",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20.11.0 <23.0.0"
+  },
   "type": "module",
   "exports": {
     ".": {
