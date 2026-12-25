@@ -18,6 +18,7 @@ import {
   CURSOR_PARSER_VERSION,
   buildCursorResumeCommand,
   cursorProvider,
+  extractCursorTranscriptStartTime,
 } from "./cursor.js";
 
 const repoRoot = resolve(
@@ -74,7 +75,33 @@ describe("cursorProvider", () => {
     expect(files.some((f) => f.endsWith("demo-sess-0001.jsonl"))).toBe(true);
   });
 
-  it("fills startTime from transcript file stat when metadata is missing", async () => {
+  it("prefers <timestamp> in transcript over file stat when metadata is missing", async () => {
+    const id = `sh-start-tag-${Date.now()}`;
+    const dir = join(tmpdir(), "sh-cursor-fixture", id);
+    fs.mkdirSync(dir, { recursive: true });
+    const file = join(dir, `${id}.jsonl`);
+    const body =
+      "<timestamp>Thursday, Dec 24, 2026, 6:40 PM (UTC+8)</timestamp>\\n<user_query>hello</user_query>";
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        role: "user",
+        message: { role: "user", content: body },
+      }) + "\n",
+    );
+    const { session } = await cursorProvider.parseFile(file);
+    expect(session.parserVersion).toBe(CURSOR_PARSER_VERSION);
+    expect(session.startTime).toBe("2026-12-24T10:40:00.000Z");
+    expect(extractCursorTranscriptStartTime(body)?.startsWith("2026-12-24")).toBe(
+      true,
+    );
+    fs.rmSync(join(tmpdir(), "sh-cursor-fixture"), {
+      recursive: true,
+      force: true,
+    });
+  });
+
+  it("fills startTime from transcript file stat when metadata and body time missing", async () => {
     const id = `sh-start-fallback-${Date.now()}`;
     const dir = join(tmpdir(), "sh-cursor-fixture", id);
     fs.mkdirSync(dir, { recursive: true });
@@ -86,7 +113,6 @@ describe("cursorProvider", () => {
     const st = fs.statSync(file);
     const { session } = await cursorProvider.parseFile(file);
     const expectedMs = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
-    expect(session.parserVersion).toBe(CURSOR_PARSER_VERSION);
     expect(session.startTime).toBe(new Date(expectedMs).toISOString());
     fs.rmSync(join(tmpdir(), "sh-cursor-fixture"), {
       recursive: true,

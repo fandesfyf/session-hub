@@ -33,7 +33,41 @@ import {
   titleFromUserText,
 } from "./utils.js";
 
-export const CURSOR_PARSER_VERSION = "1.3.2";
+export const CURSOR_PARSER_VERSION = "1.3.3";
+
+const CURSOR_TIMESTAMP_TAG_RE =
+  /<\s*timestamp\b[^>]*>([\s\S]*?)<\s*\/\s*timestamp\s*>/i;
+const FIRST_ISO_TIMESTAMP_RE =
+  /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})/;
+
+/** Parse `<timestamp>` body or first ISO string from raw user bubble (before decoration strip). */
+export function extractCursorTranscriptStartTime(
+  rawText: string,
+): string | undefined {
+  const tagMatch = rawText.match(CURSOR_TIMESTAMP_TAG_RE);
+  if (tagMatch?.[1]) {
+    const fromTag = parseLooseTimestamp(tagMatch[1].trim());
+    if (fromTag) {
+      return fromTag;
+    }
+  }
+  const isoMatch = rawText.match(FIRST_ISO_TIMESTAMP_RE);
+  if (isoMatch?.[0]) {
+    const fromIso = parseLooseTimestamp(isoMatch[0]);
+    if (fromIso) {
+      return fromIso;
+    }
+  }
+  return undefined;
+}
+
+function parseLooseTimestamp(text: string): string | undefined {
+  const ms = Date.parse(text);
+  if (Number.isFinite(ms)) {
+    return new Date(ms).toISOString();
+  }
+  return undefined;
+}
 
 /** Strip Cursor agent XML wrappers from user bubble text. */
 export function stripCursorUserMessageDecorations(text: string): string {
@@ -230,6 +264,7 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
   let totalAdds = 0;
   let totalDels = 0;
   const filePathSet = new Set<string>();
+  let transcriptStartTime: string | undefined;
 
   const stats = await streamJsonlFile(filePath, (value) => {
     const line = value as CursorLine;
@@ -246,14 +281,18 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
 
     const toolCalls: ToolCallRecord[] = [];
     const thinkingParts: string[] = [];
-    let text = extractTextFromContent(
+    const rawText = extractTextFromContent(
       line.message?.content,
       toolCalls,
       thinkingParts,
       modelsUsed,
     );
+    let text = rawText;
     if (role === "user") {
-      text = stripCursorUserMessageDecorations(text);
+      if (!transcriptStartTime) {
+        transcriptStartTime = extractCursorTranscriptStartTime(rawText);
+      }
+      text = stripCursorUserMessageDecorations(rawText);
     }
     const model = line.message?.model;
     if (model) {
@@ -315,6 +354,9 @@ async function parseCursorFile(filePath: string): Promise<ProviderParseResult> {
   });
   let startTime =
     lookupCursorComposerCreatedAt(rawId) ?? lookupCursorChatStoreCreatedAt(rawId);
+  if (!startTime) {
+    startTime = transcriptStartTime;
+  }
   if (!startTime) {
     const fallbackMs =
       fileInfo.birthtimeMs > 0 ? fileInfo.birthtimeMs : fileInfo.mtimeMs;
