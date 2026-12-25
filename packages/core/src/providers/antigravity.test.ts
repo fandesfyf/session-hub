@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ANTIGRAVITY_PARSER_VERSION,
   antigravityAdapter,
+  antigravityProvider,
+  buildAntigravityResumeCommand,
   discoverAntigravityFiles,
   parseAntigravityFile,
 } from "./antigravity.js";
@@ -41,7 +43,50 @@ describe("antigravity provider", () => {
   it("exports adapter metadata", () => {
     expect(antigravityAdapter.id).toBe("antigravity");
     expect(antigravityAdapter.parserVersion).toBe(ANTIGRAVITY_PARSER_VERSION);
-    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.1");
+    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.2");
+  });
+
+  it("builds agy resume command from raw brain id", () => {
+    expect(buildAntigravityResumeCommand("sess-1")).toBe("agy --resume sess-1");
+    expect(antigravityProvider.buildResumeCommand({ rawId: "sess-1", provider: "antigravity" })).toBe(
+      "agy --resume sess-1",
+    );
+  });
+
+  it("dedupes replayed USER_INPUT with identical pending text", async () => {
+    const brainRoot = join(
+      fs.mkdtempSync(join(tmpdir(), "shub-agy-dedupe-")),
+      "brain",
+      "dedupe-test",
+    );
+    tempDirs.push(dirname(dirname(brainRoot)));
+    const file = join(
+      brainRoot,
+      ".system_generated",
+      "logs",
+      "transcript_full.jsonl",
+    );
+    fs.mkdirSync(dirname(file), { recursive: true });
+    const userMsg = "帮我先写一份飞书需求文档吧";
+    const records = [
+      { type: "USER_INPUT", created_at: "2026-01-01T00:00:00Z", content: userMsg },
+      { type: "USER_INPUT", created_at: "2026-01-01T00:00:01Z", content: userMsg },
+      { type: "USER_INPUT", created_at: "2026-01-01T00:00:02Z", content: userMsg },
+      { type: "USER_INPUT", created_at: "2026-01-01T00:00:03Z", content: userMsg },
+      { type: "USER_INPUT", created_at: "2026-01-01T00:00:04Z", content: userMsg },
+      {
+        type: "PLANNER_RESPONSE",
+        created_at: "2026-01-01T00:00:05Z",
+        model: "gemini-demo",
+        input_tokens: 100,
+        output_tokens: 10,
+        thinking: "Planning.",
+      },
+    ];
+    fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join("\n"));
+    const { session, turns } = await parseAntigravityFile(file);
+    expect(session.userMessages).toBe(1);
+    expect(turns.filter((t) => t.user?.text === userMsg)).toHaveLength(1);
   });
 
   it("accumulates totalCost per planner turn model", async () => {

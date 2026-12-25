@@ -33,3 +33,12 @@ export function buildGrokResumeCommand(rawId: string, cwd?: string): string {
   }
   return parts.join(" ");
 }
+
+/** `agy --resume` / `--conversation` resume a saved conversation by brain id. */
+export function buildAntigravityResumeCommand(rawId: string): string {
+  const id = rawId.trim();
+  if (!id) {
+    return "# Missing Antigravity conversation id";
+  }
+  return `agy --resume ${shellQuote(id)}`;
+}

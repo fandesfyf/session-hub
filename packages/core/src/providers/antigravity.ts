@@ -13,10 +13,11 @@ import {
   type ProviderAdapter,
   type ProviderParseResult,
 } from "./base.js";
+import { buildAntigravityResumeCommand } from "./resume-commands.js";
 import { calculateCost } from "../services/pricing.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
 
-export const ANTIGRAVITY_PARSER_VERSION = "1.1.1";
+export const ANTIGRAVITY_PARSER_VERSION = "1.1.2";
 
 const TRANSCRIPT_SUFFIX =
   ".system_generated/logs/transcript_full.jsonl";
@@ -261,6 +262,15 @@ export async function parseAntigravityFile(
           ? stripUserRequestWrapper(rec.content)
           : "";
       if (content && !titleCandidate) titleCandidate = content;
+      // ponytail: CLI replays the same USER_INPUT across internal steps; skip duplicate bubbles.
+      if (
+        current?.user?.role === "user" &&
+        current.user.text === content &&
+        !current.assistant
+      ) {
+        current.timestamp = ts ?? current.timestamp;
+        return;
+      }
       if (current) turns.push(current);
       current = {
         index: turns.length,
@@ -405,6 +415,8 @@ export async function parseAntigravityFile(
   return { session, turns, stats };
 }
 
+export { buildAntigravityResumeCommand } from "./resume-commands.js";
+
 export const antigravityAdapter: AntigravityAdapter = {
   id: "antigravity",
   parserVersion: ANTIGRAVITY_PARSER_VERSION,
@@ -439,7 +451,7 @@ export const antigravityProvider: ProviderAdapter = {
     return { session, turns, stats: antigravityStatsToJsonl(stats) };
   },
   buildResumeCommand(session) {
-    return `# Antigravity session ${session.rawId} (no stable CLI resume in Wave 1)`;
+    return buildAntigravityResumeCommand(session.rawId);
   },
   extractFileChanges: extractAntigravityFileChanges,
 };

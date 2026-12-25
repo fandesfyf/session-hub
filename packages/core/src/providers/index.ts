@@ -39,6 +39,7 @@ export {
   ANTIGRAVITY_PARSER_VERSION,
   antigravityAdapter,
   antigravityProvider,
+  buildAntigravityResumeCommand,
   discoverAntigravityFiles,
   parseAntigravityFile,
 } from "./antigravity.js";
