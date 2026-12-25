@@ -38,24 +38,75 @@ export function parseQuotaDisplayMeta(rawJson: string): QuotaDisplayMeta {
       membershipType?: string;
       windows?: QuotaDisplayWindow[];
       primary?: { used_percent?: number; usedPercent?: number } | null;
-      rate_limits?: { primary?: { used_percent?: number; usedPercent?: number } };
+      rate_limits?: {
+        primary?: {
+          used_percent?: number;
+          usedPercent?: number;
+          resets_at?: string;
+          resetsAt?: string;
+          limit_window_seconds?: number;
+        };
+        secondary?: {
+          used_percent?: number;
+          usedPercent?: number;
+          resets_at?: string;
+          resetsAt?: string;
+          limit_window_seconds?: number;
+        };
+      };
     };
     const windows: QuotaDisplayWindow[] = Array.isArray(raw.windows)
       ? raw.windows
       : [];
-    if (windows.length === 0) {
-      const primary = raw.primary ?? raw.rate_limits?.primary;
-      if (primary != null && typeof primary === "object") {
-        const used = primary.used_percent ?? primary.usedPercent;
-        if (typeof used === "number" && Number.isFinite(used)) {
-          windows.push({
-            id: "primary",
-            label: "主窗口",
-            usedPct: used,
-            remainingPct: Math.min(100, Math.max(0, 100 - used)),
-          });
-        }
+    const pushLegacyWindow = (
+      id: string,
+      label: string,
+      entry:
+        | {
+            used_percent?: number;
+            usedPercent?: number;
+            resets_at?: string;
+            resetsAt?: string;
+            limit_window_seconds?: number;
+          }
+        | undefined
+        | null,
+    ) => {
+      if (entry == null || typeof entry !== "object") {
+        return;
       }
+      const used = entry.used_percent ?? entry.usedPercent;
+      if (typeof used !== "number" || !Number.isFinite(used)) {
+        return;
+      }
+      const usedPct = used >= 0 && used <= 1 ? Math.round(used * 1000) / 10 : used;
+      windows.push({
+        id,
+        label,
+        usedPct,
+        remainingPct: Math.min(100, Math.max(0, 100 - usedPct)),
+        ...(entry.resets_at ?? entry.resetsAt
+          ? { resetsAt: entry.resets_at ?? entry.resetsAt }
+          : {}),
+        ...(typeof entry.limit_window_seconds === "number"
+          ? { windowMinutes: Math.round(entry.limit_window_seconds / 60) }
+          : {}),
+      });
+    };
+    if (windows.length === 0) {
+      pushLegacyWindow("primary", "主窗口", raw.primary ?? raw.rate_limits?.primary);
+      const secondaryEntry =
+        raw.rate_limits?.secondary ??
+        (raw as { secondary?: QuotaDisplayWindow }).secondary;
+      pushLegacyWindow("secondary", "次窗口", secondaryEntry as
+        | {
+            used_percent?: number;
+            usedPercent?: number;
+            resets_at?: string;
+            resetsAt?: string;
+            limit_window_seconds?: number;
+          }
+        | undefined);
     }
     const planLabel =
       raw.planLabel ??
