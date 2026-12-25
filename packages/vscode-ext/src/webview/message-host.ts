@@ -825,7 +825,7 @@ export class SessionHubMessageHost {
           turn_limit: 50,
           max_chars: 200_000,
         },
-        { timeoutMs: 45_000 },
+        { timeoutMs: 10_000 },
       );
       const getMs = Date.now() - tGet0;
 

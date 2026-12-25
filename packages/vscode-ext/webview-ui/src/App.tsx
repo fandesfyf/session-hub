@@ -48,6 +48,13 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [listLoading, setListLoading] = useState(false);
+
+  // Safety guard: never leave refresh spinner stuck if a response is dropped.
+  useEffect(() => {
+    if (!refreshing) return;
+    const t = setTimeout(() => setRefreshing(false), 10_000);
+    return () => clearTimeout(t);
+  }, [refreshing]);
   const [sessionListPrefs, setSessionListPrefs] = useSessionListPrefs();
 
   const [listSessions, setListSessions] = useState<SessionAnchor[]>([]);
