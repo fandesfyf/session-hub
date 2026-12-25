@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  codexFallbackFromIndexedSnapshot,
   fetchClaudeQuota,
   fetchCodexQuota,
   providerQuotaResultToSnapshot,
@@ -87,6 +88,42 @@ describe("quota-fetcher", () => {
     withTempHome();
     const result = await fetchCodexQuota(mockFetch({}));
     expect(result.status).toBe("not_logged_in");
+  });
+
+  it("uses local rollout when auth.json missing", async () => {
+    const home = withTempHome();
+    const sessions = path.join(home, ".codex", "sessions", "2026", "12", "01");
+    fs.mkdirSync(sessions, { recursive: true });
+    fs.writeFileSync(
+      path.join(sessions, "rollout-a.jsonl"),
+      `${JSON.stringify({
+        timestamp: "2026-12-01T10:00:00.000Z",
+        type: "event_msg",
+        payload: {
+          type: "token_count",
+          rate_limits: {
+            primary: { used_percent: 61 },
+            secondary: { used_percent: 12 },
+          },
+        },
+      })}\n`,
+    );
+    const result = await fetchCodexQuota(mockFetch({}));
+    expect(result.status).toBe("ok");
+    expect(result.windows.map((w) => w.id)).toEqual(["primary", "secondary"]);
+  });
+
+  it("codexFallbackFromIndexedSnapshot keeps primary+secondary", () => {
+    const fallback = codexFallbackFromIndexedSnapshot({
+      provider: "codex",
+      recordedAt: "2026-12-01T10:00:00.000Z",
+      rawJson: JSON.stringify({
+        primary: { used_percent: 8 },
+        secondary: { used_percent: 55 },
+      }),
+    });
+    expect(fallback?.status).toBe("ok");
+    expect(fallback?.windows).toHaveLength(2);
   });
 
   it("maps disabled and HTTP failures without leaking response secrets", async () => {

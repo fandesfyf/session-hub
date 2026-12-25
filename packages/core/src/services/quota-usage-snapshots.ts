@@ -10,6 +10,46 @@ import {
   QUOTA_PROVIDER_ORDER,
   type ProviderQuotaResult,
 } from "./quota-fetcher.js";
+import { loadLatestCodexRolloutRateLimits } from "./quota-codex-local.js";
+import {
+  providerResultFromCodexRateLimits,
+} from "./quota-codex-rate-limits.js";
+
+function codexFallbackBeforePersist(
+  db: SessionHubDatabase,
+  result: ProviderQuotaResult,
+): ProviderQuotaResult | undefined {
+  if (result.status === "ok") {
+    return undefined;
+  }
+  const local = loadLatestCodexRolloutRateLimits();
+  if (local) {
+    const built = providerResultFromCodexRateLimits({
+      limits: local.limits,
+      recordedAt: local.recordedAt,
+      message: "刷新失败，已保留本机 Codex rollout 额度快照",
+    });
+    if (built.windows.length > 0) {
+      return {
+        provider: "codex",
+        status: "ok",
+        message: "刷新失败，已保留本机 Codex rollout 额度快照",
+        windows: built.windows,
+        recordedAt: local.recordedAt,
+      };
+    }
+  }
+  for (const snap of db.getRecentQuotaSnapshots("codex", 12)) {
+    const fallback = codexFallbackFromIndexedSnapshot(snap);
+    if (fallback) {
+      return {
+        ...fallback,
+        message: fallback.message ?? "刷新失败，已保留最近有效 Codex 快照",
+      };
+    }
+  }
+  return undefined;
+}
 
 export function recordQuotaRefreshResults(
   db: SessionHubDatabase,
@@ -17,8 +57,7 @@ export function recordQuotaRefreshResults(
 ): void {
   for (const result of results) {
     if (result.provider === "codex" && result.status !== "ok") {
-      const indexed = db.getLatestQuota("codex");
-      const fallback = codexFallbackFromIndexedSnapshot(indexed);
+      const fallback = codexFallbackBeforePersist(db, result);
       if (fallback) {
         db.recordQuotaSnapshot(providerQuotaResultToSnapshot(fallback));
         continue;

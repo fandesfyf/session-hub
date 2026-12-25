@@ -745,16 +745,7 @@ export class SessionHubDatabase {
     return Number(info.lastInsertRowid);
   }
 
-  getLatestQuota(provider: ProviderId): QuotaSnapshot | undefined {
-    const row = this.db
-      .prepare(
-        `SELECT * FROM quota_snapshots WHERE provider = ?
-         ORDER BY recorded_at DESC LIMIT 1`,
-      )
-      .get(provider) as QuotaRow | undefined;
-    if (!row) {
-      return undefined;
-    }
+  private quotaRowToSnapshot(row: QuotaRow): QuotaSnapshot {
     let usedPct = row.used_pct ?? undefined;
     let resetsAt = row.resets_at ?? undefined;
     if (usedPct == null && row.raw_json) {
@@ -778,6 +769,32 @@ export class SessionHubDatabase {
       resetsAt: resetsAt ?? undefined,
       rawJson: row.raw_json,
     };
+  }
+
+  getRecentQuotaSnapshots(
+    provider: ProviderId,
+    limit: number,
+  ): QuotaSnapshot[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM quota_snapshots WHERE provider = ?
+         ORDER BY recorded_at DESC LIMIT ?`,
+      )
+      .all(provider, limit) as QuotaRow[];
+    return rows.map((row) => this.quotaRowToSnapshot(row));
+  }
+
+  getLatestQuota(provider: ProviderId): QuotaSnapshot | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM quota_snapshots WHERE provider = ?
+         ORDER BY recorded_at DESC LIMIT 1`,
+      )
+      .get(provider) as QuotaRow | undefined;
+    if (!row) {
+      return undefined;
+    }
+    return this.quotaRowToSnapshot(row);
   }
 
   recordApplyHistory(record: ApplyHistoryRecord): number {

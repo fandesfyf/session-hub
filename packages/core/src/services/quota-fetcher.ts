@@ -21,6 +21,14 @@ import {
   type QuotaWindowSnapshot,
 } from "./quota-fetch-types.js";
 import {
+  providerResultFromCodexRateLimits,
+  windowsFromCodexRateLimits,
+  codexRateLimitsHasUsableWindow,
+  unwrapCodexRateLimits,
+} from "./quota-codex-rate-limits.js";
+import { loadLatestCodexRolloutRateLimits } from "./quota-codex-local.js";
+import {
+  createQuotaFetch,
   isCursorEncryptedCredential,
   looksLikeJwt,
   quotaFetchInit,
@@ -304,13 +312,40 @@ export function providerQuotaResultToSnapshot(result: ProviderQuotaResult): Quot
     windows: result.windows,
   };
 
-  if (result.provider === "codex" && primary?.usedPct !== undefined) {
-    payload.primary = { used_percent: primary.usedPct };
+  if (result.provider === "codex" && result.windows.length > 0) {
+    const primaryW = result.windows.find((w) => w.id === "primary") ?? primary;
+    const secondaryW = result.windows.find((w) => w.id === "secondary");
+    if (primaryW?.usedPct !== undefined) {
+      payload.primary = {
+        used_percent: primaryW.usedPct,
+        ...(primaryW.resetsAt ? { resets_at: primaryW.resetsAt } : {}),
+      };
+    }
     payload.rate_limits = {
-      primary: {
-        used_percent: primary.usedPct,
-        resets_at: primary.resetsAt,
-      },
+      ...(primaryW
+        ? {
+            primary: {
+              ...(primaryW.usedPct !== undefined ? { used_percent: primaryW.usedPct } : {}),
+              ...(primaryW.resetsAt ? { resets_at: primaryW.resetsAt } : {}),
+              ...(primaryW.windowMinutes != null
+                ? { limit_window_seconds: primaryW.windowMinutes * 60 }
+                : {}),
+            },
+          }
+        : {}),
+      ...(secondaryW
+        ? {
+            secondary: {
+              ...(secondaryW.usedPct !== undefined
+                ? { used_percent: secondaryW.usedPct }
+                : {}),
+              ...(secondaryW.resetsAt ? { resets_at: secondaryW.resetsAt } : {}),
+              ...(secondaryW.windowMinutes != null
+                ? { limit_window_seconds: secondaryW.windowMinutes * 60 }
+                : {}),
+            },
+          }
+        : {}),
     };
   }
   if (result.provider === "cursor" && result.planLabel) {
@@ -344,7 +379,17 @@ export async function fetchCursorQuota(
     });
   }
 
-  if (!access || isCursorEncryptedCredential(access)) {
+  const envBearer =
+    process.env.CURSOR_API_KEY?.trim() ||
+    process.env.CURSOR_SESSION_TOKEN?.trim();
+  const usableAccess =
+    access && !isCursorEncryptedCredential(access)
+      ? access
+      : envBearer && (looksLikeJwt(envBearer) || envBearer.length > 20)
+        ? envBearer
+        : undefined;
+
+  if (!usableAccess) {
     return {
       provider: "cursor",
       status: planLabel ? "error" : "not_logged_in",
@@ -352,17 +397,19 @@ export async function fetchCursorQuota(
       planLabel,
       windows: [],
       message: planLabel
-        ? "本机套餐可读，但访问令牌已加密，暂无法拉取远程用量"
+        ? access && isCursorEncryptedCredential(access)
+          ? "本机套餐可读，但 Cursor 令牌经 Electron safeStorage 加密，守护进程无法解密；可设置 CURSOR_API_KEY 后重试"
+          : "本机套餐可读，但缺少可拉取用量的访问令牌"
         : "未登录 Cursor",
       recordedAt: nowIso(),
     };
   }
 
   const headers: Record<string, string> = {};
-  if (looksLikeJwt(access)) {
-    headers.Authorization = `Bearer ${access}`;
+  if (looksLikeJwt(usableAccess)) {
+    headers.Authorization = `Bearer ${usableAccess}`;
   } else {
-    headers.Cookie = `WorkosCursorSessionToken=${encodeURIComponent(access)}`;
+    headers.Cookie = `WorkosCursorSessionToken=${encodeURIComponent(usableAccess)}`;
   }
 
   const urls = [
@@ -404,8 +451,16 @@ function claudeCredentialsPath(): string | undefined {
   const candidates = [
     join(homedir(), ".claude", ".credentials.json"),
     join(homedir(), ".claude", "credentials.json"),
+    join(homedir(), ".config", "claude", "credentials.json"),
+    join(homedir(), ".config", "claude", ".credentials.json"),
   ];
-  return candidates.find((p) => fs.existsSync(p));
+  return candidates.find((p) => {
+    try {
+      return fs.existsSync(p) && fs.statSync(p).isFile();
+    } catch {
+      return false;
+    }
+  });
 }
 
 export async function fetchClaudeQuota(
@@ -467,10 +522,37 @@ export async function fetchClaudeQuota(
 }
 
 function codexAuthPaths(): string[] {
+  const home =
+    process.env.CODEX_HOME?.trim() || join(homedir(), ".codex");
   return [
-    join(homedir(), ".codex", "auth.json"),
-    join(homedir(), ".codex", "sessions", "auth.json"),
+    join(home, "auth.json"),
+    join(home, "sessions", "auth.json"),
+    join(homedir(), ".config", "codex", "auth.json"),
   ];
+}
+
+function codexOkFromLocalRollout(message: string): ProviderQuotaResult | undefined {
+  const local = loadLatestCodexRolloutRateLimits();
+  if (!local) {
+    return undefined;
+  }
+  const { windows, usedPct, resetsAt } = providerResultFromCodexRateLimits({
+    limits: local.limits,
+    recordedAt: local.recordedAt,
+    message,
+  });
+  if (windows.length === 0) {
+    return undefined;
+  }
+  void usedPct;
+  void resetsAt;
+  return {
+    provider: "codex",
+    status: "ok",
+    message,
+    windows,
+    recordedAt: local.recordedAt,
+  };
 }
 
 export async function fetchCodexQuota(
@@ -497,7 +579,11 @@ export async function fetchCodexQuota(
   }
 
   if (!token) {
-    return failResult("codex", "not_logged_in", "Codex CLI 未登录（无 auth.json）", {
+    const local = codexOkFromLocalRollout("来自本机 Codex rollout 的额度快照（无 auth.json）");
+    if (local) {
+      return local;
+    }
+    return failResult("codex", "not_logged_in", "Codex CLI 未登录（无 auth.json），且未找到含 rate_limits 的 rollout", {
       reason: "missing_credentials",
     });
   }
@@ -510,6 +596,12 @@ export async function fetchCodexQuota(
     }),
   );
   if (!res.ok) {
+    const local = codexOkFromLocalRollout(
+      "远程用量不可用，已回退本机 Codex rollout 快照",
+    );
+    if (local) {
+      return local;
+    }
     return failResult("codex", res.status === 401 ? "not_logged_in" : "error", res.error, {
       reason: res.status === 401 ? "missing_credentials" : "http_error",
     });
@@ -642,7 +734,7 @@ export async function refreshProviderQuotas(options: {
   fetchImpl?: QuotaFetchFn;
 }): Promise<ProviderQuotaResult[]> {
   const config = options.config ?? DEFAULT_QUOTA_FETCH_PROVIDERS;
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  const fetchImpl = options.fetchImpl ?? createQuotaFetch();
   const list = resolveProvidersToFetch(config, options.providers);
   const tasks = list.map(async (provider) => {
     try {
@@ -668,33 +760,56 @@ export function codexFallbackFromIndexedSnapshot(
   } catch {
     return undefined;
   }
-  if (
-    parsed != null &&
-    typeof parsed === "object" &&
-    (parsed as { source?: string }).source === "quota_fetch"
-  ) {
+  if (parsed != null && typeof parsed === "object") {
+    const source = (parsed as { source?: string }).source;
+    const windowsArr = (parsed as { windows?: unknown }).windows;
+    const hasFetchWindows =
+      source === "quota_fetch" &&
+      Array.isArray(windowsArr) &&
+      windowsArr.some(
+        (w) =>
+          w != null &&
+          typeof w === "object" &&
+          (w as { usedPct?: number }).usedPct !== undefined,
+      );
+    if (source === "quota_fetch" && !hasFetchWindows) {
+      const rl = unwrapCodexRateLimits(parsed);
+      if (!rl || !codexRateLimitsHasUsableWindow(rl)) {
+        return undefined;
+      }
+      parsed = rl;
+    } else if (source === "quota_fetch" && hasFetchWindows) {
+      return {
+        provider: "codex",
+        status: "ok",
+        message:
+          (parsed as { message?: string }).message ??
+          "来自上次额度拉取结果的快照",
+        windows: windowsArr as QuotaWindowSnapshot[],
+        recordedAt: latest.recordedAt,
+        ...((parsed as { planLabel?: string }).planLabel
+          ? { planLabel: (parsed as { planLabel?: string }).planLabel }
+          : {}),
+      };
+    }
+  }
+  const limits = unwrapCodexRateLimits(parsed) ?? parsed;
+  if (!codexRateLimitsHasUsableWindow(limits)) {
+    const used = quotaUsedPctFromRateLimits(limits);
+    const resetsAt = quotaResetsAtFromRateLimits(limits, latest.recordedAt);
+    if (used === undefined && !resetsAt) {
+      return undefined;
+    }
+  }
+  const windows = windowsFromCodexRateLimits(limits, latest.recordedAt);
+  if (windows.length === 0) {
     return undefined;
   }
-  const used = quotaUsedPctFromRateLimits(parsed);
-  const resetsAt = quotaResetsAtFromRateLimits(parsed, latest.recordedAt);
-  if (used === undefined && !resetsAt) {
-    return undefined;
-  }
-  const usedPct = used ?? undefined;
   return {
     provider: "codex",
     status: "ok",
     message: "来自会话索引的 Codex 额度快照",
-    windows: [
-      {
-        id: "indexed",
-        label: "索引快照",
-        ...(usedPct !== undefined
-          ? { usedPct, remainingPct: remainingFromUsedPct(usedPct) }
-          : {}),
-        ...(resetsAt ? { resetsAt } : {}),
-      },
-    ],
+    windows,
     recordedAt: latest.recordedAt,
   };
 }

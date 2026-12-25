@@ -7,4 +7,6 @@ export * from "./apply.js";
 export * from "./quota-fetch-types.js";
 export * from "./quota-fetch-http.js";
 export * from "./quota-fetcher.js";
+export * from "./quota-codex-local.js";
+export * from "./quota-codex-rate-limits.js";
 export * from "./quota-usage-snapshots.js";
