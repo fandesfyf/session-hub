@@ -312,9 +312,20 @@ export class DaemonClient {
     return this.withLifecycle(async () => {
       if (this.http && !this.stopping) {
         try {
-          await this.health(2_000);
+          await this.health(5_000);
           return this.http;
-        } catch {
+        } catch (err) {
+          // Do not SIGTERM a live daemon just because /health timed out during a heavy scan.
+          const isTimeout =
+            err instanceof Error &&
+            (err.name === "AbortError" || /timeout|timed out|abort/i.test(err.message));
+          const alive =
+            (this.child && this.child.exitCode === null && this.child.pid !== undefined && isProcessAlive(this.child.pid)) ||
+            (this.ready?.pid !== undefined && isProcessAlive(this.ready.pid));
+          if (isTimeout && alive) {
+            debugLog(`daemon health timeout while alive pid=${this.ready?.pid ?? this.child?.pid ?? "?"}; keeping daemon`);
+            return this.http;
+          }
           await this.stopInternal();
         }
       }
@@ -400,8 +411,12 @@ export class DaemonClient {
       proc.kill("SIGTERM");
       await new Promise<void>((resolve) => {
         const t = setTimeout(() => {
-          if (!proc.killed) {
-            proc.kill("SIGKILL");
+          try {
+            if (proc.exitCode === null && proc.signalCode === null) {
+              proc.kill("SIGKILL");
+            }
+          } catch {
+            /* ignore */
           }
           resolve();
         }, 2_000);
