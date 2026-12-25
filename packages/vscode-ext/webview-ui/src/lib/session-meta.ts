@@ -16,6 +16,13 @@ export function formatWallTime(iso?: string): string {
   }
 }
 
+/** Wall-clock label for UI; omits placeholder when missing. */
+export function formatWallTimeLabel(iso?: string): string | undefined {
+  if (!iso?.trim()) return undefined;
+  const label = formatWallTime(iso);
+  return label === "—" ? undefined : label;
+}
+
 export function formatDurationMs(ms?: number): string {
   if (!ms || ms < 0) return "—";
   const totalMin = Math.floor(ms / 60_000);

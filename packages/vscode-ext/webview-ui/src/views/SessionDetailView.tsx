@@ -17,9 +17,10 @@ import {
   formatSessionDetailMetaLine,
   sessionContextUsage,
   sessionCumulativeUsageLabel,
+  sessionDetailMetaTooltip,
 } from "../lib/session-detail-meta.js";
-import { formatWallTime, providerDisplayName } from "../lib/session-meta.js";
-import type { FileChangeSummary, ProviderId, SessionDetailMeta, SessionId, SessionTurn } from "../types.js";
+import { formatWallTime, formatWallTimeLabel } from "../lib/session-meta.js";
+import type { FileChangeSummary, SessionDetailMeta, SessionId, SessionTurn } from "../types.js";
 import { t } from "../lib/i18n.js";
 type SortOrder = "old" | "new";
 
@@ -65,7 +66,6 @@ export function SessionDetailView({
   const chatRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const provider = meta?.provider ?? (sessionId?.split(":")[0] as ProviderId | undefined);
   const totalTurns = meta?.totalTurns ?? turns.length;
 
   const sendRef = useRef(send);
@@ -161,6 +161,12 @@ export function SessionDetailView({
     messageCount,
     filesChanged: changeStats.count > 0 ? changeStats.count : meta?.filesChanged,
   });
+  const metaTooltip = sessionDetailMetaTooltip({
+    sessionId,
+    meta,
+    messageCount,
+    filesChanged: changeStats.count > 0 ? changeStats.count : meta?.filesChanged,
+  });
   const contextUsage = sessionContextUsage(meta);
   const cumulativeLabel = sessionCumulativeUsageLabel(meta, totalTurns);
   const showContextBar =
@@ -232,6 +238,7 @@ export function SessionDetailView({
             <button
               type="button"
               className="capsule-btn"
+              title={t("detail.exportTip")}
               onClick={() => {
                 send({ type: "host/export", requestId: nextRequestId(), sessionId });
                 onToast("已请求导出");
@@ -242,6 +249,7 @@ export function SessionDetailView({
             <button
               type="button"
               className="capsule-btn"
+              title={t("detail.resumeTip")}
               onClick={() => {
                 send({
                   type: "host/resume",
@@ -257,6 +265,7 @@ export function SessionDetailView({
             <button
               type="button"
               className="capsule-btn"
+              title={t("detail.copyResumeTip")}
               onClick={() => {
                 send({
                   type: "host/resume",
@@ -274,7 +283,7 @@ export function SessionDetailView({
         </div>
 
         <div className="history-row3">
-          <span className="history-meta muted tabular">
+          <span className="history-meta muted tabular" title={metaTooltip}>
             {metaLine}
             {truncated ? " · 已截断" : ""}
           </span>
@@ -349,7 +358,6 @@ export function SessionDetailView({
             <WorkSummaryFold
               key={`work-${item.turns[0]?.turn_index ?? idx}`}
               turns={item.turns}
-              provider={provider}
               toolOpen={toolOpen}
               onToggleTools={(turnIndex) =>
                 setToolOpen((o) => ({ ...o, [turnIndex]: !o[turnIndex] }))
@@ -359,7 +367,6 @@ export function SessionDetailView({
             <TurnBlock
               key={item.turn.turn_index}
               turn={item.turn}
-              provider={provider}
               toolOpen={toolOpen[item.turn.turn_index] ?? false}
               onToggleTools={() =>
                 setToolOpen((o) => ({
@@ -480,12 +487,10 @@ export function SessionDetailView({
 
 function WorkSummaryFold({
   turns,
-  provider,
   toolOpen,
   onToggleTools,
 }: {
   turns: SessionTurn[];
-  provider?: ProviderId;
   toolOpen: Record<number, boolean>;
   onToggleTools: (turnIndex: number) => void;
 }) {
@@ -502,7 +507,6 @@ function WorkSummaryFold({
             </span>
             <IntermediateStepBody
               turn={turn}
-              provider={provider}
               toolOpen={toolOpen[turn.turn_index] ?? false}
               onToggleTools={() => onToggleTools(turn.turn_index)}
             />
@@ -515,12 +519,10 @@ function WorkSummaryFold({
 
 function IntermediateStepBody({
   turn,
-  provider,
   toolOpen,
   onToggleTools,
 }: {
   turn: SessionTurn;
-  provider?: ProviderId;
   toolOpen: boolean;
   onToggleTools: () => void;
 }) {
@@ -552,16 +554,12 @@ function IntermediateStepBody({
           <Markdown source={ast} />
         </div>
       ) : null}
-      {provider ? (
-        <span className="work-step-provider muted">{providerDisplayName(provider)}</span>
-      ) : null}
     </>
   );
 }
 
 function TurnBlock({
   turn,
-  provider,
   toolOpen,
   onToggleTools,
   fileFilter,
@@ -569,7 +567,6 @@ function TurnBlock({
   showFoot = true,
 }: {
   turn: SessionTurn;
-  provider?: ProviderId;
   toolOpen: boolean;
   onToggleTools: () => void;
   fileFilter: string;
@@ -583,7 +580,9 @@ function TurnBlock({
     }
   }
 
-  const ts = formatWallTime(turn.timestamp);
+  const userTs = formatWallTimeLabel(turn.timestamp);
+  const footTs = formatWallTimeLabel(turn.timestamp);
+  const footModel = turn.model?.trim();
   const tools = turn.tool_summaries ?? [];
 
   return (
@@ -593,7 +592,7 @@ function TurnBlock({
           <div className="bubble-body">
             <Markdown source={turn.user_text} />
           </div>
-          <div className="bubble-meta tabular">{ts}</div>
+          {userTs ? <div className="bubble-meta tabular">{userTs}</div> : null}
         </div>
       ) : null}
 
@@ -630,10 +629,11 @@ function TurnBlock({
           </div>
           {showFoot ? (
             <div className="assistant-foot">
-              <span className="tabular">
-                {ts}
-                {provider ? ` · ${providerDisplayName(provider)}` : ""}
-              </span>
+              {footTs || footModel ? (
+                <span className="tabular">
+                  {[footTs, footModel].filter(Boolean).join(" · ")}
+                </span>
+              ) : null}
               <button
                 type="button"
                 className="copy-msg-btn"

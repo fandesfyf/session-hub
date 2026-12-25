@@ -1,16 +1,22 @@
 import { splitAssistantThinking } from "./assistant-display.js";
 import type { SessionTurn } from "../types.js";
 
-/** Assistant turn with no user message and no visible reply body (thinking/tools only). */
-export function isIntermediateTurn(turn: SessionTurn): boolean {
-  if (turn.user_text?.trim()) return false;
+export function visibleAssistantBody(turn: SessionTurn): string {
+  const { body } = splitAssistantThinking(turn.assistant_text ?? "");
+  return body.trim();
+}
+
+/** Turn with no visible reply body — thinking, tools, or empty assistant only. */
+export function isWorkStepTurn(turn: SessionTurn): boolean {
+  if (visibleAssistantBody(turn)) return false;
   const tools = turn.tool_summaries ?? [];
-  const raw = turn.assistant_text ?? "";
-  const { body } = splitAssistantThinking(raw);
-  if (body.trim()) return false;
-  if (tools.length > 0) return true;
-  if (raw.trim()) return true;
-  return false;
+  const raw = (turn.assistant_text ?? "").trim();
+  return tools.length > 0 || raw.length > 0;
+}
+
+/** @deprecated use isWorkStepTurn */
+export function isIntermediateTurn(turn: SessionTurn): boolean {
+  return isWorkStepTurn(turn);
 }
 
 export type ChatItem =
@@ -26,9 +32,24 @@ export function buildChatItems(turns: SessionTurn[]): ChatItem[] {
       batch = [];
     }
   };
+  const withoutUser = (turn: SessionTurn): SessionTurn => ({
+    ...turn,
+    user_text: undefined,
+  });
+
   for (const turn of turns) {
-    if (isIntermediateTurn(turn)) {
-      batch.push(turn);
+    if (isWorkStepTurn(turn)) {
+      if (turn.user_text?.trim() && batch.length === 0) {
+        out.push({
+          kind: "turn",
+          turn: {
+            ...turn,
+            assistant_text: undefined,
+            tool_summaries: undefined,
+          },
+        });
+      }
+      batch.push(withoutUser(turn));
     } else {
       flush();
       out.push({ kind: "turn", turn });
@@ -49,11 +70,19 @@ export function workSpanSeconds(turns: SessionTurn[]): number | null {
   return span > 0 ? Math.round(span) : null;
 }
 
+export function formatWorkSpanLabel(seconds: number): string {
+  if (seconds >= 3600) {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.round((seconds % 3600) / 60);
+    return m > 0 ? `工作了 ${h}h ${m}m` : `工作了 ${h}h`;
+  }
+  if (seconds >= 60) return `工作了 ${Math.round(seconds / 60)}m`;
+  return `工作了 ${seconds}s`;
+}
+
 export function workSummaryLabel(turns: SessionTurn[]): string {
   const steps = turns.length;
   const secs = workSpanSeconds(turns);
-  if (secs !== null) {
-    return `工作了 ${secs}s · ${steps} 步`;
-  }
+  if (secs !== null) return formatWorkSpanLabel(secs);
   return `思考与执行 · ${steps} 步`;
 }

@@ -41,6 +41,53 @@ export function formatSessionDetailMetaLine(input: {
   return parts.join(" · ");
 }
 
+export function sessionDetailMetaTooltip(input: {
+  sessionId: SessionId;
+  meta: SessionDetailMeta | null | undefined;
+  messageCount: number;
+  filesChanged?: number;
+}): string {
+  const lines: string[] = [`会话 ID：${input.sessionId}`];
+  const models = input.meta?.modelsUsed?.filter(Boolean) ?? [];
+  if (models.length > 0) {
+    lines.push(`模型：${[...new Set(models)].join(", ")}`);
+  }
+  lines.push(`消息：${input.messageCount} 条`);
+  const files =
+    input.filesChanged ?? input.meta?.filesChanged;
+  if (files !== undefined && files > 0) {
+    lines.push(`更改文件：${files}`);
+  }
+  const meta = input.meta ?? null;
+  const total =
+    (meta?.inputTokens ?? 0) +
+    (meta?.outputTokens ?? 0) +
+    (meta?.cacheReadTokens ?? 0) +
+    (meta?.cacheCreationTokens ?? 0);
+  if (total > 0) {
+    const bits = [`Token 合计 ${formatTokens(total)}`];
+    if (meta?.inputTokens) bits.push(`输入 ${formatTokens(meta.inputTokens)}`);
+    if (meta?.outputTokens) bits.push(`输出 ${formatTokens(meta.outputTokens)}`);
+    if (meta?.cacheReadTokens) {
+      bits.push(`缓存读 ${formatTokens(meta.cacheReadTokens)}`);
+    }
+    if (meta?.cacheCreationTokens) {
+      bits.push(`缓存写 ${formatTokens(meta.cacheCreationTokens)}`);
+    }
+    lines.push(bits.join(" · "));
+  }
+  if (meta?.totalCost !== undefined && meta.totalCost > 0) {
+    lines.push(`费用：${formatUsd(meta.totalCost)}`);
+  }
+  if (meta?.startTime) {
+    lines.push(`开始：${meta.startTime}`);
+  }
+  if (meta?.endTime) {
+    lines.push(`结束：${meta.endTime}`);
+  }
+  return lines.join("\n");
+}
+
 function formatModelsLabel(models: string[] | undefined): string | undefined {
   if (!models?.length) return undefined;
   const unique = [...new Set(models.map((m) => m.trim()).filter(Boolean))];
