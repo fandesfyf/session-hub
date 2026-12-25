@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
+import { ProjectSelectDropdown } from "../components/ProjectSelectDropdown.js";
 import {
   SourceModelDropdown,
   type SourceFilter,
 } from "../components/SourceModelDropdown.js";
+import { sortProjectSelectItems } from "../lib/project-select-filter.js";
 import { SessionContextMenu } from "../components/SessionContextMenu.js";
 import { SessionsListSortMenu } from "../components/SessionsListSortMenu.js";
 import {
@@ -132,40 +134,23 @@ export function SessionsView({
   const [visibleCount, setVisibleCount] = useState<Record<string, number>>({});
 
   const projects = useMemo(() => {
+    let rows: { key: string; path: string; count: number }[];
     if (facets?.byProject && facets.byProject.length > 0) {
-      const rows = facets.byProject.map((p) => ({
-        name: p.key,
-        count: p.count,
+      rows = facets.byProject.map((p) => ({
+        key: p.key,
         path: p.path,
+        count: p.count,
       }));
-      rows.sort((a, b) => {
-        if (currentWorkspace) {
-          const aCur = isCurrentWorkspace(a.path, currentWorkspace);
-          const bCur = isCurrentWorkspace(b.path, currentWorkspace);
-          if (aCur && !bCur) return -1;
-          if (!aCur && bCur) return 1;
-        }
-        return a.name.localeCompare(b.name);
-      });
-      return rows;
-    }
-    const keys = new Map<string, { count: number; path: string }>();
-    for (const s of sessions) {
-      const k = projectKey(s);
-      const prev = keys.get(k);
-      keys.set(k, { count: (prev?.count ?? 0) + 1, path: s.cwd ?? prev?.path ?? "" });
-    }
-    const rows = [...keys.entries()].map(([name, v]) => ({ name, ...v }));
-    rows.sort((a, b) => {
-      if (currentWorkspace) {
-        const aCur = isCurrentWorkspace(a.path, currentWorkspace);
-        const bCur = isCurrentWorkspace(b.path, currentWorkspace);
-        if (aCur && !bCur) return -1;
-        if (!aCur && bCur) return 1;
+    } else {
+      const keys = new Map<string, { count: number; path: string }>();
+      for (const s of sessions) {
+        const k = projectKey(s);
+        const prev = keys.get(k);
+        keys.set(k, { count: (prev?.count ?? 0) + 1, path: s.cwd ?? prev?.path ?? "" });
       }
-      return a.name.localeCompare(b.name);
-    });
-    return rows;
+      rows = [...keys.entries()].map(([key, v]) => ({ key, ...v }));
+    }
+    return sortProjectSelectItems(rows, currentWorkspace);
   }, [sessions, currentWorkspace, facets?.byProject]);
 
   const rawLocalQuery = localQuery.trim();
@@ -285,29 +270,13 @@ export function SessionsView({
   return (
     <div className="sessions-view view-page">
       <div className="filter-bar filter-bar-v2">
-        <label className="project-select-wrap">
-          <span className="globe" aria-hidden>
-            🌐
-          </span>
-          <select
-            className="select-compact project-select"
-            value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-            aria-label="项目"
-          >
-            <option value="">所有项目</option>
-            {projects.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-                {currentWorkspace && isCurrentWorkspace(p.path, currentWorkspace) ? " (当前)" : ""}{" "}
-                ({p.count})
-              </option>
-            ))}
-          </select>
-          <span className="select-caret" aria-hidden>
-            v
-          </span>
-        </label>
+        <ProjectSelectDropdown
+          projects={projects}
+          totalCount={totalCount}
+          value={projectFilter}
+          onChange={setProjectFilter}
+          currentWorkspace={currentWorkspace}
+        />
         <SourceModelDropdown
           sessions={sessions}
           totalCount={totalCount}

@@ -36,6 +36,9 @@ export function abbreviateHomePath(path: string, homePrefix?: string): string {
   return n;
 }
 
+/** Display path with `$HOME` abbreviated as `~`. */
+export const shortenPathForDisplay = abbreviateHomePath;
+
 export function projectKey(session: SessionAnchor): string {
   const cwd = session.cwd?.trim();
   if (!cwd) return "（无项目路径）";
