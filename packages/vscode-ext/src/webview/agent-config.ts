@@ -47,6 +47,7 @@ export interface AgentsScanPayload {
   mcp: AgentMcpEntry[];
   scannedAt: string;
   workspaceFolders: string[];
+  scanError?: string;
 }
 
 export function collectAgentOpenPaths(payload: AgentsScanPayload): Set<string> {
@@ -145,10 +146,19 @@ function rulePreview(text: string): string | undefined {
   return undefined;
 }
 
-function walkSkillMd(root: string, out: string[]): void {
+const SKILL_WALK_SKIP_DIRS = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  "cache",
+  ".cache",
+]);
+
+function walkSkillMd(root: string, out: string[], maxFiles = 8000): void {
   if (!dirExists(root)) return;
   const stack = [root];
   while (stack.length > 0) {
+    if (out.length >= maxFiles) return;
     const dir = stack.pop()!;
     let entries: fs.Dirent[];
     try {
@@ -157,6 +167,8 @@ function walkSkillMd(root: string, out: string[]): void {
       continue;
     }
     for (const ent of entries) {
+      if (out.length >= maxFiles) return;
+      if (ent.isDirectory() && SKILL_WALK_SKIP_DIRS.has(ent.name)) continue;
       const full = path.join(dir, ent.name);
       if (ent.isDirectory()) {
         stack.push(full);

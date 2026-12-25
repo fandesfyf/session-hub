@@ -47,6 +47,7 @@ import {
   scanAgentConfigs,
   type AgentsScanPayload,
 } from "./agent-config.js";
+import { usageRangeForTimeframe } from "./usage-range.js";
 
 export type SessionListFacetsPayload = {
   totalSessions: number;
@@ -145,17 +146,6 @@ function resolveSessionListLimit(explicit?: number): number {
     return fromCfg;
   }
   return Math.min(Math.max(explicit, 1), 10_000);
-}
-
-function usageRangeForTimeframe(
-  timeframe?: "7d" | "30d" | "all",
-): { from?: string; to?: string } {
-  if (!timeframe || timeframe === "all") {
-    return {};
-  }
-  const days = timeframe === "7d" ? 7 : 30;
-  const from = new Date(Date.now() - days * 86_400_000).toISOString();
-  return { from };
 }
 
 function summarizeInstallMcpOutput(output: string): string {
@@ -259,7 +249,21 @@ export class SessionHubMessageHost {
     const workspaceFolders =
       vscode.workspace.workspaceFolders?.map((f) => f.uri.fsPath) ?? [];
     const roots = [os.homedir(), ...workspaceFolders];
-    const payload = scanAgentConfigs({ workspaceFolders });
+    let payload: AgentsScanPayload;
+    try {
+      payload = scanAgentConfigs({ workspaceFolders });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      debugLog(`agents/scan failed: ${message}`);
+      payload = {
+        skills: [],
+        rules: [],
+        mcp: [],
+        scannedAt: new Date().toISOString(),
+        workspaceFolders,
+        scanError: message,
+      };
+    }
     this.agentPathRoots = roots;
     this.agentOpenPaths = collectAgentOpenPaths(payload);
     this.deps.post({

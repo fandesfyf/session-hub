@@ -134,6 +134,10 @@ export function AgentsView({
 
       {loading && !data ? <p className="muted">正在扫描本地配置…</p> : null}
 
+      {data?.scanError ? (
+        <p className="agents-empty muted">扫描未完成：{data.scanError}</p>
+      ) : null}
+
       {data && items.length === 0 ? (
         <p className="agents-empty muted">
           {provider === "all"

@@ -178,6 +178,7 @@ export interface AgentsScanPayload {
   mcp: AgentMcpEntry[];
   scannedAt: string;
   workspaceFolders: string[];
+  scanError?: string;
 }
 
 export type WebviewLayoutMode = "sidebar" | "panel";

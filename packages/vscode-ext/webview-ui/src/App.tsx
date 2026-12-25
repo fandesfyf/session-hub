@@ -96,14 +96,40 @@ export function App() {
   } | null>(null);
   const listLimitRef = useRef(10_000);
   const listNextOffsetRef = useRef(0);
+  const usageTimeframeRef = useRef(usageTimeframe);
+  usageTimeframeRef.current = usageTimeframe;
+  const usageFetchRequestIdRef = useRef<string | undefined>(undefined);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const refreshAllRef = useRef<() => void>(() => undefined);
   const bridgeRef = useRef<ReturnType<typeof createBridge> | null>(null);
+
+  const sendUsageFetch = useCallback(
+    (timeframe: "7d" | "30d" | "all" = usageTimeframeRef.current) => {
+      const requestId = nextRequestId();
+      usageFetchRequestIdRef.current = requestId;
+      setRefreshing(true);
+      bridgeRef.current?.send({
+        type: "usage/fetch",
+        requestId,
+        timeframe,
+      });
+    },
+    [],
+  );
 
   const handleMessage = useCallback((message: InboundMessage) => {
     switch (message.type) {
       case "ready":
         setDaemonConnected(message.daemonConnected);
         if (message.mode) setLayoutMode(message.mode);
+        if (viewRef.current === "agents") {
+          setAgentsLoading(true);
+          bridgeRef.current?.send({
+            type: "agents/scan",
+            requestId: nextRequestId(),
+          });
+        }
         break;
       case "sessions/list":
         setListSessions((prev) =>
@@ -169,6 +195,13 @@ export function App() {
         }
         break;
       case "usage/dashboard":
+        if (
+          message.requestId &&
+          usageFetchRequestIdRef.current &&
+          message.requestId !== usageFetchRequestIdRef.current
+        ) {
+          break;
+        }
         try {
           setUsage(JSON.parse(message.payloadJson) as UsageDashboardPayload);
         } catch {
@@ -218,6 +251,13 @@ export function App() {
         setView(nextView);
         if (message.view === "timeline") {
           setSearchPageMode("file");
+        }
+        if (nextView === "agents") {
+          setAgentsLoading(true);
+          bridgeRef.current?.send({
+            type: "agents/scan",
+            requestId: nextRequestId(),
+          });
         }
         if (message.sessionId) {
           setSessionId(message.sessionId);
@@ -272,12 +312,12 @@ export function App() {
       requestId: nextRequestId(),
       limit: listLimitRef.current,
     });
-    bridge.send({ type: "usage/fetch", requestId: nextRequestId() });
+    sendUsageFetch(usageTimeframeRef.current);
     if (view === "setup" || setupStatus === null) {
       setSetupLoading(true);
       bridge.send({ type: "setup/status", requestId: nextRequestId() });
     }
-  }, [bridge, view, setupStatus]);
+  }, [bridge, view, setupStatus, sendUsageFetch]);
 
   refreshAllRef.current = refreshAll;
 
@@ -286,10 +326,10 @@ export function App() {
     setRefreshing(true);
     setSetupLoading(true);
     bridge.send({ type: "sessions/list", requestId: nextRequestId(), limit: listLimitRef.current });
-    bridge.send({ type: "usage/fetch", requestId: nextRequestId() });
+    sendUsageFetch("all");
     bridge.send({ type: "setup/status", requestId: nextRequestId() });
     return () => bridge.dispose();
-  }, [bridge]);
+  }, [bridge, sendUsageFetch]);
 
   useEffect(() => {
     if (view === "setup" && !setupStatus && !setupLoading) {
@@ -587,22 +627,10 @@ export function App() {
             timeframe={usageTimeframe}
             onTimeframeChange={(tf) => {
               setUsageTimeframe(tf);
-              setRefreshing(true);
-              bridge.send({
-                type: "usage/fetch",
-                requestId: nextRequestId(),
-                timeframe: tf,
-              });
+              sendUsageFetch(tf);
             }}
             send={bridge.send}
-            onRefresh={() => {
-              setRefreshing(true);
-              bridge.send({
-                type: "usage/fetch",
-                requestId: nextRequestId(),
-                timeframe: usageTimeframe,
-              });
-            }}
+            onRefresh={() => sendUsageFetch(usageTimeframe)}
           />
         ) : null}
         {view === "agents" ? (

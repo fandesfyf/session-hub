@@ -129,6 +129,8 @@ export class SessionHubPanel {
       void this.host.openSession(options.sessionId, options.turn);
     } else if (options.page === "dashboard" || nav.view === "dashboard") {
       void this.host.handleMessage({ type: "usage/fetch" });
+    } else if (options.page === "agents" || nav.view === "agents") {
+      void this.host.handleMessage({ type: "agents/scan" });
     }
   }
 }

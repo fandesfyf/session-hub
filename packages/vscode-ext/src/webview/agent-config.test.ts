@@ -64,6 +64,15 @@ describe("scanAgentConfigs", () => {
     expect(isPathUnderRoots(mcp!.configPath, [home, ws])).toBe(true);
   });
 
+  it("returns partial results when a skill root is unreadable", () => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shub-agent-"));
+    const home = path.join(tmp, "home");
+    fs.mkdirSync(path.join(home, ".cursor", "skills"), { recursive: true });
+    const payload = scanAgentConfigs({ homeDir: home, workspaceFolders: [] });
+    expect(payload.skills).toEqual([]);
+    expect(payload.scanError).toBeUndefined();
+  });
+
   it("parses codex config.toml mcp_servers", () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shub-agent-"));
     const home = path.join(tmp, "home");
