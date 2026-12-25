@@ -1,21 +1,35 @@
-import {
-  DEFAULT_QUOTA_FETCH_PROVIDERS,
-  type QuotaFetchProvidersConfig,
-} from "@session-hub/core";
 import * as vscode from "vscode";
+
+export type QuotaFetchProvidersConfig = {
+  enabled: boolean;
+  cursor: boolean;
+  claude: boolean;
+  codex: boolean;
+  antigravity: boolean;
+  grok: boolean;
+};
+
+const DEFAULT_QUOTA_FETCH: QuotaFetchProvidersConfig = {
+  enabled: true,
+  cursor: true,
+  claude: true,
+  codex: true,
+  antigravity: true,
+  grok: true,
+};
 
 export function readQuotaFetchConfig(): QuotaFetchProvidersConfig {
   const cfg = vscode.workspace.getConfiguration("sessionHub");
   return {
-    enabled: cfg.get<boolean>("quotaFetch.enabled", DEFAULT_QUOTA_FETCH_PROVIDERS.enabled),
-    cursor: cfg.get<boolean>("quotaFetch.cursor", DEFAULT_QUOTA_FETCH_PROVIDERS.cursor),
-    claude: cfg.get<boolean>("quotaFetch.claude", DEFAULT_QUOTA_FETCH_PROVIDERS.claude),
-    codex: cfg.get<boolean>("quotaFetch.codex", DEFAULT_QUOTA_FETCH_PROVIDERS.codex),
+    enabled: cfg.get<boolean>("quotaFetch.enabled", DEFAULT_QUOTA_FETCH.enabled),
+    cursor: cfg.get<boolean>("quotaFetch.cursor", DEFAULT_QUOTA_FETCH.cursor),
+    claude: cfg.get<boolean>("quotaFetch.claude", DEFAULT_QUOTA_FETCH.claude),
+    codex: cfg.get<boolean>("quotaFetch.codex", DEFAULT_QUOTA_FETCH.codex),
     antigravity: cfg.get<boolean>(
       "quotaFetch.antigravity",
-      DEFAULT_QUOTA_FETCH_PROVIDERS.antigravity,
+      DEFAULT_QUOTA_FETCH.antigravity,
     ),
-    grok: cfg.get<boolean>("quotaFetch.grok", DEFAULT_QUOTA_FETCH_PROVIDERS.grok),
+    grok: cfg.get<boolean>("quotaFetch.grok", DEFAULT_QUOTA_FETCH.grok),
   };
 }
 
