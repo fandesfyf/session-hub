@@ -505,6 +505,7 @@
   color: var(--sh-fg);
   cursor: pointer;
   font-size: 12px;
+  text-align: left;
 }
 
 .group-copy-path {
@@ -541,29 +542,35 @@
 
 .group-title-block {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 6px;
   min-width: 0;
   flex: 1;
+  overflow: hidden;
+  text-align: left;
 }
 
 .group-name {
   font-weight: 600;
-  color: var(--sh-accent, var(--sh-fg));
+  color: var(--sh-fg);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
+  flex-shrink: 0;
+  max-width: 48%;
 }
 
 .group-path {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.2;
   color: var(--sh-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+  flex: 1;
 }
 
 .group-meta {

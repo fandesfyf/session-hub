@@ -442,7 +442,7 @@ function ProjectGroupBlock({
           <span className="group-name-row">
             <span className="group-title-block">
               <span className="group-name">{folderLabel}</span>
-              {pathLabel ? (
+              {pathLabel && pathLabel !== folderLabel ? (
                 <span className="group-path" title={group.path}>
                   {pathLabel}
                 </span>
