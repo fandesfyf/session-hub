@@ -54,7 +54,7 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          pnpm -r publish --access public --no-git-checks
+          pnpm --filter @session-hub/core --filter @session-hub/cli --filter @session-hub/mcp-server publish --access public --no-git-checks
 
       # Requires VSCE_PAT (Visual Studio Marketplace personal access token).
       - name: Publish VS Code Marketplace
