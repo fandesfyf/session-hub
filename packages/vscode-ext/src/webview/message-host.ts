@@ -711,6 +711,9 @@ export class SessionHubMessageHost {
   private async dispatchOfficial(msg: UiFromWebviewMessage): Promise<void> {
     switch (msg.type) {
       case "init": {
+        // Push local VS Code settings immediately so Settings never stalls on daemon startup.
+        this.postQuotaSettings(msg.requestId);
+        this.postSetupStatus(msg.requestId);
         let connected = false;
         try {
           await this.deps.daemon.ensureStarted();
