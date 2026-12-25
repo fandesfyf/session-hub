@@ -46,6 +46,7 @@ export function App() {
   const [, setDaemonConnected] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [listLoading, setListLoading] = useState(false);
   const [sessionListPrefs, setSessionListPrefs] = useSessionListPrefs();
 
   const [listSessions, setListSessions] = useState<SessionAnchor[]>([]);
@@ -73,6 +74,14 @@ export function App() {
   const [usage, setUsage] = useState<UsageDashboardPayload | null>(null);
   const [setupStatus, setSetupStatus] = useState<SetupStatusPayload | null>(null);
   const [setupLoading, setSetupLoading] = useState(false);
+  const [quotaSettings, setQuotaSettings] = useState<{
+    enabled: boolean;
+    cursor: boolean;
+    claude: boolean;
+    codex: boolean;
+    antigravity: boolean;
+    grok: boolean;
+  } | null>(null);
 
   const [timelineFile, setTimelineFile] = useState("");
   const [timelineEntries, setTimelineEntries] = useState<FileTimelineEntry[]>([]);
@@ -96,6 +105,9 @@ export function App() {
   } | null>(null);
   const listLimitRef = useRef(10_000);
   const listNextOffsetRef = useRef(0);
+  const [listEverLoaded, setListEverLoaded] = useState(false);
+  const listEverLoadedRef = useRef(false);
+  const listRequestIdRef = useRef<string | undefined>(undefined);
   const usageTimeframeRef = useRef(usageTimeframe);
   usageTimeframeRef.current = usageTimeframe;
   const usageFetchRequestIdRef = useRef<string | undefined>(undefined);
@@ -103,6 +115,14 @@ export function App() {
   viewRef.current = view;
   const refreshAllRef = useRef<() => void>(() => undefined);
   const bridgeRef = useRef<ReturnType<typeof createBridge> | null>(null);
+
+  const sendQuotaRefresh = useCallback((force = true) => {
+    bridgeRef.current?.send({
+      type: "quota/refresh",
+      requestId: nextRequestId(),
+      force,
+    });
+  }, []);
 
   const sendUsageFetch = useCallback(
     (timeframe: "7d" | "30d" | "all" = usageTimeframeRef.current) => {
@@ -132,15 +152,35 @@ export function App() {
         }
         break;
       case "sessions/list":
-        setListSessions((prev) =>
-          message.append ? [...prev, ...message.sessions] : message.sessions,
-        );
-        setTotalCount(message.totalCount ?? message.sessions.length);
+        if (
+          message.requestId &&
+          listRequestIdRef.current &&
+          message.requestId !== listRequestIdRef.current
+        ) {
+          break;
+        }
+        setListSessions((prev) => {
+          if (message.append) {
+            return [...prev, ...message.sessions];
+          }
+          if (message.sessions.length === 0 && prev.length > 0 && listEverLoadedRef.current) {
+            return prev;
+          }
+          return message.sessions;
+        });
+        if (!message.append) {
+          setTotalCount(message.totalCount ?? message.sessions.length);
+          listEverLoadedRef.current = true;
+          setListEverLoaded(true);
+        } else if (message.sessions.length > 0) {
+          setTotalCount(message.totalCount ?? message.sessions.length);
+        }
         setListFacets(message.facets);
         if (message.currentWorkspace) setCurrentWorkspace(message.currentWorkspace);
         if (typeof message.nextOffset === "number") {
           listNextOffsetRef.current = message.nextOffset;
         }
+        setListLoading(false);
         setRefreshing(false);
         break;
       case "session/detail": {
@@ -213,6 +253,13 @@ export function App() {
         setSetupStatus(message.status);
         setSetupLoading(false);
         break;
+      case "settings/quota":
+        try {
+          setQuotaSettings(JSON.parse(message.payloadJson));
+        } catch {
+          setQuotaSettings(null);
+        }
+        break;
       case "agents/data":
         setAgentsData(message.payload);
         setAgentsLoading(false);
@@ -273,7 +320,9 @@ export function App() {
         break;
       }
       case "host/refresh":
-        refreshAllRef.current();
+        if (!listEverLoadedRef.current) {
+          refreshAllRef.current();
+        }
         break;
       case "index/status":
         setIndexStatus({
@@ -293,6 +342,7 @@ export function App() {
         setSearchLoading(false);
         setDetailLoading(false);
         setRefreshing(false);
+        setListLoading(false);
         setSetupLoading(false);
         setAgentsLoading(false);
         setTimelineLoading(false);
@@ -305,31 +355,37 @@ export function App() {
   const bridge = useMemo(() => createBridge({ onMessage: handleMessage }), [handleMessage]);
   bridgeRef.current = bridge;
 
-  const refreshAll = useCallback(() => {
+  const fetchSessionsList = useCallback(() => {
+    const requestId = nextRequestId();
+    listRequestIdRef.current = requestId;
+    setListLoading(true);
     setRefreshing(true);
     bridge.send({
       type: "sessions/list",
-      requestId: nextRequestId(),
+      requestId,
       limit: listLimitRef.current,
     });
+  }, [bridge]);
+
+  const refreshAll = useCallback(() => {
+    fetchSessionsList();
     sendUsageFetch(usageTimeframeRef.current);
     if (view === "setup" || setupStatus === null) {
       setSetupLoading(true);
       bridge.send({ type: "setup/status", requestId: nextRequestId() });
     }
-  }, [bridge, view, setupStatus, sendUsageFetch]);
+  }, [bridge, view, setupStatus, sendUsageFetch, fetchSessionsList]);
 
   refreshAllRef.current = refreshAll;
 
   useEffect(() => {
     bridge.send({ type: "init", requestId: nextRequestId() });
-    setRefreshing(true);
     setSetupLoading(true);
-    bridge.send({ type: "sessions/list", requestId: nextRequestId(), limit: listLimitRef.current });
+    fetchSessionsList();
     sendUsageFetch(usageTimeframeRef.current);
     bridge.send({ type: "setup/status", requestId: nextRequestId() });
     return () => bridge.dispose();
-  }, [bridge, sendUsageFetch]);
+  }, [bridge, sendUsageFetch, fetchSessionsList]);
 
   useEffect(() => {
     if (view === "setup" && !setupStatus && !setupLoading) {
@@ -484,13 +540,8 @@ export function App() {
   const loadAllSessions = useCallback(() => {
     listLimitRef.current = 10_000;
     listNextOffsetRef.current = 0;
-    setRefreshing(true);
-    bridge.send({
-      type: "sessions/list",
-      requestId: nextRequestId(),
-      limit: 10_000,
-    });
-  }, [bridge]);
+    fetchSessionsList();
+  }, [fetchSessionsList]);
 
   const totalCost = usage?.totals?.estimated_cost_usd;
   const changeFiles = summariesFromChanges(changes);
@@ -537,7 +588,8 @@ export function App() {
             totalCostUsd={totalCost}
             facets={listFacets}
             currentWorkspace={currentWorkspace}
-            loading={refreshing}
+            loading={listLoading}
+            listEverLoaded={listEverLoaded}
             send={bridge.send}
             history={sessionsHistory}
             detailLoading={detailLoading}
@@ -631,6 +683,7 @@ export function App() {
             }}
             send={bridge.send}
             onRefresh={() => sendUsageFetch(usageTimeframe)}
+            onQuotaRefresh={() => sendQuotaRefresh(true)}
           />
         ) : null}
         {view === "agents" ? (
@@ -646,6 +699,7 @@ export function App() {
         ) : null}
         {view === "setup" ? (
           <SetupView
+            quotaSettings={quotaSettings}
             status={setupStatus}
             loading={setupLoading}
             send={bridge.send}

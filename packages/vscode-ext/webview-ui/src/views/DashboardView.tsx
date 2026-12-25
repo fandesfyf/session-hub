@@ -1,12 +1,15 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ActivityTrendChart } from "../components/ActivityTrendChart.js";
 import { ChartTooltipPortal, useChartTooltip } from "../components/ChartTooltip.js";
 import { ProviderGlyph } from "../components/icons.js";
 import type { BridgeSend } from "../app-state.js";
 import { bucketTokenTotal, dayStatsFromDashboard } from "../lib/dashboard-day-stats.js";
 import {
-  codexQuotaMissingPctNote,
-  quotaUsedPctFromSnapshot,
+  countdownToReset,
+  formatQuotaAge,
+  parseQuotaDisplayMeta,
+  paceMarkerPct,
+  type QuotaDisplayMeta,
 } from "../lib/dashboard-quota.js";
 import { formatTokens, formatUsd } from "../lib/format.js";
 import {
@@ -22,6 +25,7 @@ export function DashboardView({
   data,
   send,
   onRefresh,
+  onQuotaRefresh,
   timeframe = "30d",
   onTimeframeChange,
   layoutMode = "panel",
@@ -29,10 +33,12 @@ export function DashboardView({
   data: UsageDashboardPayload | null;
   send: BridgeSend;
   onRefresh: () => void;
+  onQuotaRefresh?: () => void;
   timeframe?: "7d" | "30d" | "all";
   onTimeframeChange?: (tf: "7d" | "30d" | "all") => void;
   layoutMode?: WebviewLayoutMode;
 }) {
+  const [showRemaining, setShowRemaining] = useState(false);
   const chartTip = useChartTooltip();
   const dayStats = useMemo(() => dayStatsFromDashboard(data), [data]);
   const noLocalTokens = new Set(data?.providers_without_local_tokens ?? ["grok"]);
@@ -99,7 +105,17 @@ export function DashboardView({
     ) || 1;
 
   const cursorInMix = Boolean(data?.by_provider?.cursor?.session_count);
-  const antigravityInMix = Boolean(data?.by_provider?.antigravity?.session_count);
+  const quotaByProvider = useMemo(() => {
+    const map = new Map<
+      ProviderId,
+      NonNullable<UsageDashboardPayload["quota_snapshots"]>[number]
+    >();
+    for (const q of data?.quota_snapshots ?? []) {
+      map.set(q.provider, q);
+    }
+    return map;
+  }, [data?.quota_snapshots]);
+
   const tokenNote =
     "Cursor 等来源的 token 来自本机 composerData 上下文占用估算快照，拆成输入/输出仅为展示，不是官方账单累计值。";
 
@@ -304,36 +320,50 @@ export function DashboardView({
           </section>
 
           <section className="quota-section">
-            <h2>套餐与额度</h2>
-            <div className="quota-cards">
-              {(data.quota_snapshots ?? [])
-                .filter((q) => q.provider === "cursor")
-                .map((q) => (
-                  <CursorPlanCard key={q.recorded_at} snapshot={q} />
-                ))}
-              {(data.quota_snapshots ?? [])
-                .filter((q) => q.provider === "codex")
-                .map((q) => (
-                  <QuotaCard key={q.recorded_at} snapshot={q} />
-                ))}
-              {(data.quota_snapshots ?? []).length === 0 ? (
-                <p className="muted">本机暂无套餐/额度快照</p>
-              ) : null}
-              {antigravityInMix ? (
-                <div className="quota-card quota-card-note">
-                  <span className="quota-provider">
-                    <ProviderGlyph provider="antigravity" size={14} /> Antigravity
-                  </span>
-                  <p className="muted quota-note">
-                    本地 <code>~/.gemini/antigravity*</code> 未索引套餐或剩余额度，仅有会话 brain
-                    与状态文件；此处用量来自会话索引统计。
-                  </p>
+            <div className="quota-section-head">
+              <h2>套餐与额度</h2>
+              <div className="quota-toolbar">
+                <div className="segmented">
+                  <button
+                    type="button"
+                    className={!showRemaining ? "seg active" : "seg"}
+                    onClick={() => setShowRemaining(false)}
+                  >
+                    已用
+                  </button>
+                  <button
+                    type="button"
+                    className={showRemaining ? "seg active" : "seg"}
+                    onClick={() => setShowRemaining(true)}
+                  >
+                    剩余
+                  </button>
                 </div>
-              ) : null}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onQuotaRefresh?.()}
+                >
+                  刷新配额
+                </button>
+              </div>
+            </div>
+            <div className="quota-cards">
+              {PRIMARY_PROVIDER_IDS.map((provider) => {
+                const snapshot = quotaByProvider.get(provider);
+                return (
+                  <ProviderQuotaCard
+                    key={provider}
+                    provider={provider}
+                    snapshot={snapshot}
+                    showRemaining={showRemaining}
+                  />
+                );
+              })}
             </div>
             <p className="muted quota-hint">
-              Cursor 剩余账单额度默认不在本地库；此处仅展示本机可读套餐类型。精确用量需用户另行授权远程
-              API。
+              数据来自本机登录态与各平台官方用量接口；失败时显示状态提示，不会展示虚假的 0%。打开仪表盘时后台自动刷新（约
+              5 分钟节流），可在「设置」中关闭。
             </p>
           </section>
           <ChartTooltipPortal tip={chartTip.tip} />
@@ -365,76 +395,109 @@ function StatCard({
   );
 }
 
-function CursorPlanCard({
+const PROVIDER_LABELS: Partial<Record<ProviderId, string>> = {
+  cursor: "Cursor",
+  claude: "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+  grok: "Grok",
+};
+
+function ProviderQuotaCard({
+  provider,
   snapshot,
+  showRemaining,
 }: {
-  snapshot: NonNullable<UsageDashboardPayload["quota_snapshots"]>[number];
+  provider: ProviderId;
+  snapshot?: NonNullable<UsageDashboardPayload["quota_snapshots"]>[number];
+  showRemaining: boolean;
 }) {
-  let membership = "—";
-  let note = "";
-  try {
-    const raw = JSON.parse(snapshot.raw_json) as {
-      membershipType?: string;
-      subscriptionStatus?: string;
-      note?: string;
-    };
-    membership = raw.membershipType ?? "—";
-    if (raw.subscriptionStatus) {
-      membership += ` (${raw.subscriptionStatus})`;
-    }
-    note = raw.note ?? "";
-  } catch {
-    membership = snapshot.raw_json.slice(0, 80);
-  }
+  const meta: QuotaDisplayMeta = snapshot
+    ? parseQuotaDisplayMeta(snapshot.raw_json)
+    : { windows: [] };
+  const status = meta.status ?? (snapshot ? "ok" : "not_logged_in");
+  const hasWindows = meta.windows.some((w) => w.usedPct !== undefined);
+  const planLine = meta.planLabel
+    ? meta.planLabel
+    : status === "ok" && hasWindows
+      ? "—"
+      : null;
+
   return (
     <div className="quota-card">
-      <span className="quota-provider">
-        <ProviderGlyph provider="cursor" size={14} /> Cursor 套餐
-      </span>
-      <div className="quota-value">{membership}</div>
-      {note ? <p className="muted quota-note">{note}</p> : null}
+      <div className="quota-head">
+        <span className="quota-provider">
+          <ProviderGlyph provider={provider} size={14} />
+          {PROVIDER_LABELS[provider] ?? provider}
+        </span>
+        <span className="muted tabular">
+          {snapshot ? formatQuotaAge(snapshot.recorded_at) : "尚无快照"}
+        </span>
+      </div>
+      {planLine ? <div className="quota-plan">{planLine}</div> : null}
+      {!snapshot || (!hasWindows && status !== "ok") ? (
+        <p className="muted quota-note">
+          {meta.message ?? statusMessage(status, provider)}
+        </p>
+      ) : (
+        <div className="quota-window-list">
+          {meta.windows.map((w) => (
+            <QuotaWindowRow key={w.id} window={w} showRemaining={showRemaining} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function QuotaCard({
-  snapshot,
+function statusMessage(status: string, provider: ProviderId): string {
+  switch (status) {
+    case "not_logged_in":
+      return `${PROVIDER_LABELS[provider] ?? provider}：未登录或本机无凭据`;
+    case "unsupported":
+      return "暂无稳定公开配额接口";
+    case "disabled":
+      return "已在设置中关闭该平台拉取";
+    case "error":
+      return "拉取失败或接口暂不可用";
+    default:
+      return "暂无额度数据";
+  }
+}
+
+function QuotaWindowRow({
+  window: w,
+  showRemaining,
 }: {
-  snapshot: {
-    provider: ProviderId;
-    recorded_at: string;
-    used_pct?: number;
-    resets_at?: string;
-    raw_json: string;
-  };
+  window: QuotaDisplayMeta["windows"][number];
+  showRemaining: boolean;
 }) {
-  const pct = quotaUsedPctFromSnapshot(snapshot);
-  const missingNote =
-    snapshot.provider === "codex" ? codexQuotaMissingPctNote(snapshot.raw_json) : undefined;
+  const used = w.usedPct;
+  const remaining = w.remainingPct ?? (used !== undefined ? 100 - used : undefined);
+  const display =
+    showRemaining && remaining !== undefined ? remaining : used;
+  const pace = paceMarkerPct(w);
   return (
-    <div className="quota-card">
-      <div className="quota-head">
-        <strong>{snapshot.provider}</strong>
-        <span className="muted">{new Date(snapshot.recorded_at).toLocaleString()}</span>
+    <div className="quota-window-row">
+      <div className="quota-window-label">
+        <span>{w.label}</span>
+        {display !== undefined ? (
+          <span className="tabular">{Math.round(display)}%</span>
+        ) : (
+          <span className="muted">—</span>
+        )}
       </div>
-      {pct !== undefined ? (
-        <>
-          <div className="quota-bar">
-            <div className="quota-fill" style={{ width: `${Math.min(100, pct)}%` }} />
-          </div>
-          <div className="quota-foot">
-            已用 {pct}%{" "}
-            {snapshot.resets_at
-              ? `· 重置 ${new Date(snapshot.resets_at).toLocaleString()}`
-              : ""}
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="quota-foot muted">已用 —</div>
-          {missingNote ? <p className="muted quota-note">{missingNote}</p> : null}
-        </>
-      )}
+      {display !== undefined ? (
+        <div className="quota-bar">
+          <div className="quota-fill" style={{ width: `${Math.min(100, display)}%` }} />
+          {pace !== undefined ? (
+            <span className="quota-pace" style={{ left: `${Math.min(100, pace)}%` }} />
+          ) : null}
+        </div>
+      ) : null}
+      {w.resetsAt ? (
+        <div className="quota-foot muted">{countdownToReset(w.resetsAt)}</div>
+      ) : null}
     </div>
   );
 }

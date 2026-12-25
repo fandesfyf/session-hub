@@ -9,18 +9,42 @@ const TARGET_LABELS: Record<SetupInstallTarget, string> = {
   codex: "Codex",
 };
 
+export type QuotaSettingsPayload = {
+  enabled: boolean;
+  cursor: boolean;
+  claude: boolean;
+  codex: boolean;
+  antigravity: boolean;
+  grok: boolean;
+};
+
+const QUOTA_ROWS: Array<{ key: keyof Omit<QuotaSettingsPayload, "enabled">; label: string }> =
+  [
+    { key: "cursor", label: "Cursor" },
+    { key: "claude", label: "Claude Code" },
+    { key: "codex", label: "Codex" },
+    { key: "antigravity", label: "Antigravity" },
+    { key: "grok", label: "Grok" },
+  ];
+
 export function SetupView({
   status,
   loading,
+  quotaSettings,
   send,
   onRefresh,
 }: {
   status: SetupStatusPayload | null;
   loading: boolean;
+  quotaSettings: QuotaSettingsPayload | null;
   send: BridgeSend;
   onRefresh: () => void;
 }) {
   const [installing, setInstalling] = useState<string | null>(null);
+
+  useEffect(() => {
+    send({ type: "settings/quota/fetch", requestId: nextRequestId() });
+  }, [send]);
 
   useEffect(() => {
     if (status) {
@@ -34,9 +58,46 @@ export function SetupView({
       fn();
     };
 
+  const patchQuota = (patch: Partial<QuotaSettingsPayload>) => {
+    send({
+      type: "settings/quota/update",
+      requestId: nextRequestId(),
+      patch,
+    });
+  };
+
+  const qs = quotaSettings;
+
   return (
     <div className="setup-view view-page">
-      <div className="inline-toolbar">
+      <section className="setup-section">
+        <h2 className="setup-section-title">实时配额拉取</h2>
+        <p className="muted setup-section-desc">
+          默认开启：打开用量仪表盘时后台请求各平台官方用量接口（约 5 分钟节流）。关闭后仅显示本地索引快照。
+        </p>
+        {!qs ? (
+          <p className="muted">正在读取 VS Code 设置…</p>
+        ) : (
+          <div className="setup-quota-toggles">
+            <QuotaToggle
+              label="启用实时配额拉取"
+              checked={qs.enabled}
+              onChange={(enabled) => patchQuota({ enabled })}
+            />
+            {QUOTA_ROWS.map((row) => (
+              <QuotaToggle
+                key={row.key}
+                label={row.label}
+                checked={qs[row.key]}
+                disabled={!qs.enabled}
+                onChange={(v) => patchQuota({ [row.key]: v })}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="inline-toolbar" style={{ marginTop: 16 }}>
         <button
           type="button"
           className="btn btn-sm primary"
@@ -77,6 +138,30 @@ export function SetupView({
         </div>
       )}
     </div>
+  );
+}
+
+function QuotaToggle({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <label className="setup-quota-row">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
   );
 }
 

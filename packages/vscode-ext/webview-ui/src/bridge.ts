@@ -177,6 +177,20 @@ export type UiExtensionMessage =
     }
   | { type: "agents/scan"; requestId?: string }
   | { type: "host/open-file"; requestId?: string; path: string }
+  | { type: "quota/refresh"; requestId?: string; force?: boolean }
+  | { type: "settings/quota/fetch"; requestId?: string }
+  | {
+      type: "settings/quota/update";
+      requestId?: string;
+      patch: {
+        enabled?: boolean;
+        cursor?: boolean;
+        claude?: boolean;
+        codex?: boolean;
+        antigravity?: boolean;
+        grok?: boolean;
+      };
+    }
   | {
       type: "panel/open";
       requestId?: string;
@@ -201,6 +215,11 @@ export type WebviewExtensionMessage =
       type: "setup/status";
       requestId?: string;
       status: import("./types.js").SetupStatusPayload;
+    }
+  | {
+      type: "settings/quota";
+      requestId?: string;
+      payloadJson: string;
     };
 
 export type OutboundMessage = UiFromWebviewMessage | UiExtensionMessage;
