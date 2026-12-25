@@ -18,6 +18,7 @@ function withTempHome(): string {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "shub-home-"));
   tempHomes.push(home);
   vi.stubEnv("HOME", home);
+  vi.spyOn(os, "homedir").mockReturnValue(home);
   return home;
 }
 
@@ -25,6 +26,7 @@ afterEach(() => {
   for (const home of tempHomes.splice(0)) {
     fs.rmSync(home, { recursive: true, force: true });
   }
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 
