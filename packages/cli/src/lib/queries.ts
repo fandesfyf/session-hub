@@ -663,11 +663,47 @@ export function getSessionPage(
     });
   }
 
+  const totalTurns = turnIndices.length;
+  let durationMs: number | undefined;
+  if (session.startTime && session.endTime) {
+    const a = Date.parse(session.startTime);
+    const b = Date.parse(session.endTime);
+    if (!Number.isNaN(a) && !Number.isNaN(b) && b >= a) {
+      durationMs = b - a;
+    }
+  } else if (session.startTime && session.lastModified) {
+    const a = Date.parse(session.startTime);
+    const b = Date.parse(session.lastModified);
+    if (!Number.isNaN(a) && !Number.isNaN(b) && b >= a) {
+      durationMs = b - a;
+    }
+  }
+
+  const messageCount = (session.userMessages ?? 0) + (session.aiMessages ?? 0);
+
   const out: GetSessionOutput = {
     session_id: sessionId,
     title: session.customTitle ?? session.title,
     turns,
     truncated: truncated || undefined,
+    meta: {
+      cwd: session.cwd,
+      provider: session.provider,
+      start_time: session.startTime,
+      end_time: session.endTime,
+      last_modified: session.lastModified,
+      total_turns: totalTurns > 0 ? totalTurns : undefined,
+      duration_ms: durationMs,
+      files_changed: session.filesChanged > 0 ? session.filesChanged : undefined,
+      message_count: messageCount > 0 ? messageCount : undefined,
+      input_tokens: session.inputTokens > 0 ? session.inputTokens : undefined,
+      output_tokens: session.outputTokens > 0 ? session.outputTokens : undefined,
+      cache_read_tokens:
+        session.cacheReadTokens > 0 ? session.cacheReadTokens : undefined,
+      cache_creation_tokens:
+        session.cacheCreationTokens > 0 ? session.cacheCreationTokens : undefined,
+      total_cost: session.totalCost,
+    },
   };
   if (hasMore) {
     out.next_cursor = encodeOffsetCursor(offset + turnLimit);

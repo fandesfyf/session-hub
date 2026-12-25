@@ -116,10 +116,28 @@ export const SessionTurnPageSchema = z.object({
   truncated: z.boolean().optional(),
 });
 
+export const SessionPageMetaSchema = z.object({
+  cwd: z.string().optional(),
+  provider: ProviderIdSchema.optional(),
+  start_time: z.string().optional(),
+  end_time: z.string().optional(),
+  last_modified: z.string().optional(),
+  total_turns: z.number().int().nonnegative().optional(),
+  duration_ms: z.number().int().nonnegative().optional(),
+  files_changed: z.number().int().nonnegative().optional(),
+  message_count: z.number().int().nonnegative().optional(),
+  input_tokens: z.number().int().nonnegative().optional(),
+  output_tokens: z.number().int().nonnegative().optional(),
+  cache_read_tokens: z.number().int().nonnegative().optional(),
+  cache_creation_tokens: z.number().int().nonnegative().optional(),
+  total_cost: z.number().nonnegative().optional(),
+});
+
 export const GetSessionOutputSchema = z.object({
   session_id: SessionIdSchema,
   title: z.string(),
   turns: z.array(SessionTurnPageSchema),
+  meta: SessionPageMetaSchema.optional(),
   next_cursor: z.string().optional(),
   truncated: z.boolean().optional(),
 });
