@@ -176,6 +176,7 @@ export type UiExtensionMessage =
       type: "setup/install-all";
       requestId?: string;
     }
+  | { type: "daemon/restart"; requestId?: string }
   | { type: "agents/scan"; requestId?: string }
   | { type: "host/open-file"; requestId?: string; path: string }
   | { type: "quota/refresh"; requestId?: string; force?: boolean }

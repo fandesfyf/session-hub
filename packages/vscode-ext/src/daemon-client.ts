@@ -333,6 +333,21 @@ export class DaemonClient {
 
   async restart(): Promise<void> {
     await this.withLifecycle(async () => {
+      // Also stop an adopted or orphaned daemon recorded in daemon.endpoint.json.
+      const ep = readDaemonEndpoint();
+      const ownsEp = this.child?.pid !== undefined && ep?.pid === this.child.pid;
+      if (ep && !ownsEp && isProcessAlive(ep.pid)) {
+        try {
+          process.kill(ep.pid, "SIGTERM");
+          await new Promise<void>((r) => setTimeout(r, 400));
+          if (isProcessAlive(ep.pid)) {
+            process.kill(ep.pid, "SIGKILL");
+          }
+        } catch {
+          // ignore if already gone
+        }
+        clearDaemonEndpointIfPid(ep.pid);
+      }
       await this.stopInternal();
       if (!this.startPromise) {
         this.startPromise = this.start().finally(() => {

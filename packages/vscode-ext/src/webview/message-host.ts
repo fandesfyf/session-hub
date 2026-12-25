@@ -351,6 +351,24 @@ export class SessionHubMessageHost {
         this.postSetupStatus(msg.requestId);
         break;
       }
+      case "daemon/restart": {
+        try {
+          await this.deps.daemon.restart();
+          this.deps.post({
+            type: "ui/toast",
+            requestId: msg.requestId,
+            message: "已清理残留并重启后台守护进程",
+          });
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          this.deps.post({
+            type: "error",
+            message: `重启守护进程失败：${message}`,
+            requestId: msg.requestId,
+          });
+        }
+        break;
+      }
       case "panel/open":
         this.openMainPanel(msg.view, msg.sessionId, msg.turn);
         break;

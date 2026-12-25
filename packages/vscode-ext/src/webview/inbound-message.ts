@@ -66,6 +66,7 @@ export type UiExtensionMessage =
       target: "cursor" | "claude" | "codex" | "all";
     }
   | { type: "setup/install-all"; requestId?: string }
+  | { type: "daemon/restart"; requestId?: string }
   | {
       type: "panel/open";
       requestId?: string;
@@ -180,6 +181,8 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
       }
       case "setup/install-all":
         return { kind: "extension", message: { type: "setup/install-all", requestId } };
+      case "daemon/restart":
+        return { kind: "extension", message: { type: "daemon/restart", requestId } };
       case "panel/open": {
         const view = parsePanelView(o.view);
         if (view) {

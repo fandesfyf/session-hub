@@ -120,6 +120,21 @@ export function SetupView({
         >
           {loading ? t("setup.refreshing") : t("setup.refreshStatus")}
         </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          title="停止旧的后台 shub serve 进程、清理陈旧锁文件并重新拉起"
+          onClick={() => {
+            setInstalling("daemon-restart");
+            send({ type: "daemon/restart", requestId: nextRequestId() });
+            window.setTimeout(() => {
+              setInstalling((cur) => (cur === "daemon-restart" ? null : cur));
+            }, 6_000);
+          }}
+          disabled={installing === "daemon-restart"}
+        >
+          {installing === "daemon-restart" ? "重启中…" : "重启后台守护进程"}
+        </button>
       </div>
 
       {!status ? (
