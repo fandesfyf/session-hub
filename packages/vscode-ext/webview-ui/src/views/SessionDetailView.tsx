@@ -155,7 +155,7 @@ export function SessionDetailView({
         <div className="history-row1">
           {onBack ? (
             <button type="button" className="pill-tab active back-pill" onClick={onBack}>
-              ← 历史记录
+              ← 返回
             </button>
           ) : null}
           <h1 className="history-title" title={title}>

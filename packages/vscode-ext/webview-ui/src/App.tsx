@@ -532,6 +532,10 @@ export function App() {
             loading={detailLoading}
             send={bridge.send}
             onToast={setToast}
+            onBack={() => {
+              setView("sessions");
+              setSessionsScreen("list");
+            }}
             changeFiles={changes?.session_id === sessionId ? changeFiles : []}
             onViewDiff={
               sessionId ? (filePath) => openDiffForSession(sessionId, filePath) : undefined
