@@ -11,6 +11,18 @@ describe("parseInboundWebviewMessage", () => {
     }
   });
 
+  it("parses usage/fetch with timeframe", () => {
+    const r = parseInboundWebviewMessage({
+      type: "usage/fetch",
+      requestId: "u7",
+      timeframe: "7d",
+    });
+    expect(r.kind).toBe("extension");
+    if (r.kind === "extension" && r.message.type === "usage/fetch") {
+      expect(r.message.timeframe).toBe("7d");
+    }
+  });
+
   it("parses usage/fetch extension message", () => {
     const r = parseInboundWebviewMessage({ type: "usage/fetch", requestId: "u1" });
     expect(r).toEqual({

@@ -338,6 +338,33 @@ describe("SessionHubDatabase", () => {
     );
   });
 
+  it("filters daily activity buckets by from timestamp", () => {
+    db.upsertSessionBundle(
+      makeSession({
+        sessionId: "codex:day-old",
+        lastModified: "2020-01-01T00:00:00.000Z",
+        inputTokens: 50,
+      }),
+      [{ turnIndex: 0, message: { seq: 0, role: "user", text: "old" } }],
+      [],
+    );
+    db.upsertSessionBundle(
+      makeSession({
+        sessionId: "codex:day-new",
+        lastModified: "2026-06-02T12:00:00.000Z",
+        inputTokens: 7,
+      }),
+      [{ turnIndex: 0, message: { seq: 0, role: "user", text: "new" } }],
+      [],
+    );
+    const all = db.getDailyActivityBuckets({});
+    const recent = db.getDailyActivityBuckets({ from: "2026-01-01T00:00:00.000Z" });
+    const sumSessions = (rows: typeof all) =>
+      rows.reduce((n, r) => n + r.session_count, 0);
+    expect(sumSessions(all)).toBeGreaterThan(sumSessions(recent));
+    expect(sumSessions(recent)).toBe(1);
+  });
+
   it("filters usage stats by from timestamp", () => {
     db.upsertSessionBundle(
       makeSession({
