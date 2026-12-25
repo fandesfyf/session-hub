@@ -654,12 +654,22 @@ export function getSessionPage(
 
     const toolSummaries = toolSummariesByTurn.get(ti) ?? [];
 
+    const turnRows = rows.filter((r) => r.turnIndex === ti);
+    const userMsg = turnRows.find((r) => r.message.role === "user")?.message;
+    const assistantMsg = turnRows.find((r) => r.message.role === "assistant")
+      ?.message;
+    const timestamp =
+      assistantMsg?.timestamp ?? userMsg?.timestamp ?? undefined;
+    const model = assistantMsg?.model ?? undefined;
+
     turns.push({
       turn_index: ti,
       user_text: userText,
       assistant_text: assistantText,
       tool_summaries: toolSummaries.length > 0 ? toolSummaries : undefined,
       truncated: truncated || undefined,
+      timestamp,
+      model,
     });
   }
 
