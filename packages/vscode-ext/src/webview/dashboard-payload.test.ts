@@ -92,5 +92,6 @@ describe("buildUsageDashboardPayload", () => {
     expect(payload.activity_by_day?.["2026-01-01"]).toBe(3);
     expect(payload.activity_by_day?.["2026-01-02"]).toBe(2);
     expect(payload.tokens_by_day?.["2026-01-01"]).toBe(15);
+    expect(payload.cost_by_day?.["2026-01-01"]).toBe(0.01);
   });
 });

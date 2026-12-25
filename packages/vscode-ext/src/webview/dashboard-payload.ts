@@ -34,6 +34,7 @@ export interface UsageDashboardPayloadJson {
     estimated_cost_usd: number;
   };
   activity_by_day?: Record<string, number>;
+  cost_by_day?: Record<string, number>;
   by_provider?: Record<
     string,
     { tokens: number; cost_usd: number; session_count: number }
@@ -92,6 +93,7 @@ export function buildUsageDashboardPayload(
 
   const activity_by_day: Record<string, number> = {};
   const tokens_by_day: Record<string, number> = {};
+  const cost_by_day: Record<string, number> = {};
   for (const b of dailySource) {
     activity_by_day[b.key] = b.session_count;
     tokens_by_day[b.key] =
@@ -99,6 +101,7 @@ export function buildUsageDashboardPayload(
       b.output_tokens +
       b.cache_read_tokens +
       b.cache_creation_tokens;
+    cost_by_day[b.key] = b.estimated_cost_usd;
   }
 
   const PROVIDERS_WITHOUT_LOCAL_TOKENS = new Set<ProviderId>(["grok"]);
@@ -112,6 +115,7 @@ export function buildUsageDashboardPayload(
     by_provider,
     activity_by_day,
     tokens_by_day,
+    cost_by_day,
     providers_without_local_tokens: [...PROVIDERS_WITHOUT_LOCAL_TOKENS],
   };
 }
