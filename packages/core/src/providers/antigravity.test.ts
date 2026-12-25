@@ -34,6 +34,7 @@ describe("antigravity provider", () => {
     expect(session.cacheReadTokens).toBe(100);
     expect(stats.skippedLines).toBe(1);
     expect(turns.length).toBe(1);
+    expect(turns[0]?.timestamp).toBe("2026-02-01T10:00:05Z");
     const planner = turns.find((t) => t.toolCalls?.length);
     expect(planner?.toolCalls?.[0]?.name).toBe("read_file");
     expect(planner?.toolCalls?.[0]?.outputJson).toBeTruthy();

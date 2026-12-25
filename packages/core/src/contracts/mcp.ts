@@ -114,6 +114,8 @@ export const SessionTurnPageSchema = z.object({
   assistant_text: z.string().optional(),
   tool_summaries: z.array(z.string()).optional(),
   truncated: z.boolean().optional(),
+  timestamp: z.string().optional(),
+  model: z.string().optional(),
 });
 
 export const SessionPageMetaSchema = z.object({
