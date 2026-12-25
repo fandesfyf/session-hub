@@ -20,6 +20,13 @@
   overflow-x: hidden;
 }
 
+.app-main:has(> .history-view) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
 .sessions-view,
 .history-view {
   min-width: 0;
@@ -939,7 +946,10 @@
 .history-view {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
   position: relative;
 }
 
@@ -948,6 +958,7 @@
   padding-bottom: 6px;
   margin-bottom: 6px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .history-row1 {
@@ -1094,8 +1105,8 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  max-height: calc(100vh - 200px);
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 4px 2px 48px;
 }
 
