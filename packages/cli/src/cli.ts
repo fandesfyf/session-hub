@@ -690,7 +690,7 @@ async function cmdServe(args: string[], json: boolean): Promise<number> {
     parentWatch.unref?.();
   }
 
-  if (!process.stdin.isTTY) {
+  if (parentPid != null && parentPid > 0 && !process.stdin.isTTY) {
     process.stdin.resume();
     process.stdin.on("end", () => void shutdown());
     process.stdin.on("close", () => void shutdown());
