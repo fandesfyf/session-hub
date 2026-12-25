@@ -312,7 +312,7 @@ export class DaemonClient {
     return this.withLifecycle(async () => {
       if (this.http && !this.stopping) {
         try {
-          await this.health();
+          await this.health(2_000);
           return this.http;
         } catch {
           await this.stopInternal();
@@ -421,7 +421,6 @@ export class DaemonClient {
     this.adoptedDaemon = true;
     this.child = undefined;
     debugLog(`daemon adopt port=${ep.port} pid=${ep.pid}`);
-    await this.health();
     this.onReady?.(this.ready);
     return true;
   }
@@ -577,12 +576,17 @@ export class DaemonClient {
   }
 
   private async api(): Promise<DaemonHttpClient> {
+    if (this.http && !this.stopping) {
+      return this.http;
+    }
     return this.ensureStarted();
   }
 
-  async health() {
+  async health(timeoutMs = 5_000) {
     const client = this.http ?? (await this.ensureStarted());
-    const data = await client.requestJson<unknown>("GET", "/health");
+    const data = await client.requestJson<unknown>("GET", "/health", undefined, undefined, {
+      timeoutMs,
+    });
     return HealthResponseSchema.parse(data);
   }
 
