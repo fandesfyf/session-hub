@@ -70,6 +70,7 @@ export function DashboardView({
 
   const heat = data?.activity_by_day ?? {};
   const heatDays = Object.keys(heat).sort();
+  const heatMax = heatDays.reduce((m, d) => Math.max(m, heat[d] ?? 0), 0);
 
   const cacheHitPct = useMemo(() => {
     if (!data) return null;
@@ -266,7 +267,10 @@ export function DashboardView({
                 <div className="heatmap-grid">
                   {heatDays.map((day) => {
                     const level = heat[day] ?? 0;
-                    const intensity = Math.min(4, level);
+                    const intensity =
+                      level <= 0 || heatMax <= 0
+                        ? 0
+                        : Math.min(4, Math.max(1, Math.ceil((level / heatMax) * 4)));
                     const stat = dayStats[day];
                     const tipLines = [
                       day,
