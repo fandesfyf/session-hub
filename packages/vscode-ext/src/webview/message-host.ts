@@ -201,6 +201,7 @@ export class SessionHubMessageHost {
   private indexPollTimer: ReturnType<typeof setTimeout> | undefined;
   private lastIndexerState: "idle" | "scanning" | "paused" | undefined;
   private lastBgIndexed = 0;
+  private lastDataRevision: number | undefined;
   private agentOpenPaths = new Set<string>();
   private agentPathRoots: string[] = [];
   private lastQuotaRefreshMs = 0;
@@ -695,6 +696,17 @@ export class SessionHubMessageHost {
 
       const prev = this.lastIndexerState;
       this.postIndexStatus(bg);
+      const rev = index.data_revision;
+      if (
+        rev !== undefined &&
+        this.lastDataRevision !== undefined &&
+        rev > this.lastDataRevision
+      ) {
+        this.deps.post({ type: "host/refresh" });
+      }
+      if (rev !== undefined) {
+        this.lastDataRevision = rev;
+      }
       if (prev === "scanning" && bg.state === "idle" && bg.indexed > this.lastBgIndexed) {
         this.deps.post({ type: "host/refresh" });
       }

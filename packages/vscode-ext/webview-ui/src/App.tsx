@@ -28,6 +28,7 @@ import { AgentsView } from "./views/AgentsView.js";
 import type { SessionChangesPayload } from "./types.js";
 import { isFileChangeDiff } from "./types-guards.js";
 import { setUiLocale } from "./lib/i18n.js";
+import { shouldApplySessionPayload } from "./lib/session-open-guard.js";
 
 function summariesFromChanges(payload: SessionChangesPayload | null): FileChangeSummary[] {
   if (!payload) return [];
@@ -126,6 +127,8 @@ export function App() {
   viewRef.current = view;
   const refreshAllRef = useRef<() => void>(() => undefined);
   const bridgeRef = useRef<ReturnType<typeof createBridge> | null>(null);
+  const activeSessionIdRef = useRef<SessionId | null>(null);
+  const sessionOpenRequestIdRef = useRef<string | undefined>(undefined);
 
   const sendQuotaRefresh = useCallback((force = true) => {
     bridgeRef.current?.send({
@@ -196,7 +199,16 @@ export function App() {
         setRefreshing(false);
         break;
       case "session/detail": {
-        setSessionId(message.sessionId);
+        if (
+          !shouldApplySessionPayload({
+            messageSessionId: message.sessionId,
+            messageRequestId: message.requestId,
+            activeSessionId: activeSessionIdRef.current,
+            openRequestId: sessionOpenRequestIdRef.current,
+          })
+        ) {
+          break;
+        }
         setSessionTitle(message.title);
         setSessionTruncated(Boolean(message.truncated));
         setDetailLoading(false);
@@ -240,6 +252,16 @@ export function App() {
         }
         break;
       case "changes/detail":
+        if (
+          !shouldApplySessionPayload({
+            messageSessionId: message.sessionId,
+            messageRequestId: message.requestId,
+            activeSessionId: activeSessionIdRef.current,
+            openRequestId: sessionOpenRequestIdRef.current,
+          })
+        ) {
+          break;
+        }
         try {
           setChanges(JSON.parse(message.payloadJson) as SessionChangesPayload);
         } catch {
@@ -319,12 +341,20 @@ export function App() {
           });
         }
         if (message.sessionId) {
+          const requestId = nextRequestId();
+          activeSessionIdRef.current = message.sessionId;
+          sessionOpenRequestIdRef.current = requestId;
           setSessionId(message.sessionId);
           setJumpTurn(message.turn);
+          setTurns([]);
+          setSessionTitle("");
+          setSessionMeta(null);
+          setSessionTruncated(false);
+          setChanges(null);
           setDetailLoading(true);
           bridgeRef.current?.send({
             type: "session/open",
-            requestId: nextRequestId(),
+            requestId,
             sessionId: message.sessionId,
             turn: message.turn,
           });
@@ -332,7 +362,15 @@ export function App() {
         break;
       }
       case "host/refresh":
-        if (!listEverLoadedRef.current) {
+        if (listEverLoadedRef.current) {
+          const requestId = nextRequestId();
+          listRequestIdRef.current = requestId;
+          bridgeRef.current?.send({
+            type: "sessions/list",
+            requestId,
+            limit: listLimitRef.current,
+          });
+        } else {
           refreshAllRef.current();
         }
         break;
@@ -429,10 +467,17 @@ export function App() {
 
   const openSession = useCallback(
     (id: SessionId, turn?: number, targetView: AppView = "session", inplace = false) => {
+      const requestId = nextRequestId();
+      activeSessionIdRef.current = id;
+      sessionOpenRequestIdRef.current = requestId;
       setSessionId(id);
       setJumpTurn(turn);
-      setDetailLoading(true);
+      setTurns([]);
+      setSessionTitle("");
+      setSessionMeta(null);
+      setSessionTruncated(false);
       setChanges(null);
+      setDetailLoading(true);
       if (inplace) {
         setSessionsScreen("history");
         setView("sessions");
@@ -441,7 +486,7 @@ export function App() {
       }
       bridge.send({
         type: "session/open",
-        requestId: nextRequestId(),
+        requestId,
         sessionId: id,
         turn,
       });
@@ -627,6 +672,7 @@ export function App() {
         ) : null}
         {view === "session" ? (
           <SessionDetailView
+            key={sessionId ?? "session-none"}
             sessionId={sessionId}
             title={sessionTitle}
             turns={turns}

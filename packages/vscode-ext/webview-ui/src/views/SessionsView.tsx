@@ -256,6 +256,7 @@ export function SessionsView({
   if (history) {
     return (
       <SessionDetailView
+        key={history.sessionId}
         embedded
         sessionId={history.sessionId}
         title={history.title}
