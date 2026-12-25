@@ -16,7 +16,7 @@ import {
 import { calculateCost } from "../services/pricing.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
 
-export const ANTIGRAVITY_PARSER_VERSION = "1.1.0";
+export const ANTIGRAVITY_PARSER_VERSION = "1.1.1";
 
 const TRANSCRIPT_SUFFIX =
   ".system_generated/logs/transcript_full.jsonl";
@@ -52,7 +52,6 @@ function computeAntigravityTotalCost(
   let total = 0;
   let attributedIn = 0;
   let attributedOut = 0;
-  let attributedCache = 0;
 
   for (const turn of turns) {
     const model = turn.model ?? turn.assistant?.model;
@@ -62,20 +61,18 @@ function computeAntigravityTotalCost(
     if (!model || (inTok === 0 && outTok === 0 && cache === 0)) {
       continue;
     }
+    // ponytail: offline USD matches ccassist — input/output only; cache_read kept on session for hit-rate stats.
     total += calculateCost(model, {
       inputTokens: inTok,
       outputTokens: outTok,
-      cacheReadTokens: cache,
     }).totalUsd;
     attributedIn += inTok;
     attributedOut += outTok;
-    attributedCache += cache;
   }
 
   const remIn = session.inputTokens - attributedIn;
   const remOut = session.outputTokens - attributedOut;
-  const remCache = session.cacheReadTokens - attributedCache;
-  if (remIn > 0 || remOut > 0 || remCache > 0) {
+  if (remIn > 0 || remOut > 0) {
     const fallbackModel =
       session.modelsUsed.size > 0
         ? [...session.modelsUsed][0]!
@@ -83,7 +80,6 @@ function computeAntigravityTotalCost(
     total += calculateCost(fallbackModel, {
       inputTokens: Math.max(0, remIn),
       outputTokens: Math.max(0, remOut),
-      cacheReadTokens: Math.max(0, remCache),
     }).totalUsd;
   }
 
