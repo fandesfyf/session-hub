@@ -203,6 +203,54 @@ export const GrepResponseSchema = z.object({
   next_cursor: z.string().optional(),
 });
 
+// --- POST /quota/refresh ---
+
+export const QuotaRefreshRequestSchema = z.object({
+  providers: z.array(ProviderIdSchema).optional(),
+  config: z
+    .object({
+      enabled: z.boolean().optional(),
+      cursor: z.boolean().optional(),
+      claude: z.boolean().optional(),
+      codex: z.boolean().optional(),
+      antigravity: z.boolean().optional(),
+      grok: z.boolean().optional(),
+    })
+    .optional(),
+});
+
+export const QuotaWindowSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  usedPct: z.number().optional(),
+  remainingPct: z.number().optional(),
+  resetsAt: z.string().optional(),
+  windowMinutes: z.number().optional(),
+});
+
+export const ProviderQuotaResultSchema = z.object({
+  provider: ProviderIdSchema,
+  planLabel: z.string().optional(),
+  status: z.enum(["ok", "not_logged_in", "error", "disabled", "unsupported"]),
+  reason: z.string().optional(),
+  windows: z.array(QuotaWindowSchema),
+  message: z.string().optional(),
+  recordedAt: z.string(),
+});
+
+export const QuotaRefreshResponseSchema = z.object({
+  results: z.array(ProviderQuotaResultSchema),
+  quota_snapshots: z.array(
+    z.object({
+      provider: ProviderIdSchema,
+      recorded_at: z.string(),
+      used_pct: z.number().optional(),
+      resets_at: z.string().optional(),
+      raw_json: z.string(),
+    }),
+  ),
+});
+
 // --- GET /usage ---
 
 export const UsageQuerySchema = z.object({
@@ -388,6 +436,7 @@ export const DAEMON_ROUTES = {
   fileTimeline: { method: "POST", path: "/timeline/file" },
   grep: { method: "POST", path: "/grep" },
   usage: { method: "GET", path: "/usage" },
+  quotaRefresh: { method: "POST", path: "/quota/refresh" },
   meta: { method: "POST", path: "/meta" },
   archive: { method: "POST", path: "/archive" },
   export: { method: "POST", path: "/export" },

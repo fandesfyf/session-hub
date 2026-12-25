@@ -1,0 +1,142 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  fetchClaudeQuota,
+  fetchCodexQuota,
+  providerQuotaResultToSnapshot,
+  refreshProviderQuotas,
+  type ProviderQuotaResult,
+} from "./quota-fetcher.js";
+
+const tempHomes: string[] = [];
+
+function withTempHome(): string {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "shub-home-"));
+  tempHomes.push(home);
+  vi.stubEnv("HOME", home);
+  return home;
+}
+
+afterEach(() => {
+  for (const home of tempHomes.splice(0)) {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+  vi.unstubAllEnvs();
+});
+
+function mockFetch(body: unknown, status = 200): typeof fetch {
+  return vi.fn(async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(body),
+  })) as typeof fetch;
+}
+
+const JWT = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0In0.sig";
+
+describe("quota-fetcher", () => {
+  it("parses Claude oauth usage and strips secrets from raw_json", async () => {
+    const home = withTempHome();
+    fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, ".claude", ".credentials.json"),
+      JSON.stringify({ claudeAiOauth: { accessToken: JWT } }),
+    );
+    const fetchImpl = mockFetch({
+      five_hour: { utilization: 0.42, resets_at: "2026-12-25T12:00:00.000Z" },
+      seven_day: { utilization: 12, resets_at: "2026-12-31T00:00:00.000Z" },
+    });
+    const result = await fetchClaudeQuota(fetchImpl);
+    expect(result.status).toBe("ok");
+    expect(result.windows[0]?.usedPct).toBe(42);
+    const snap = providerQuotaResultToSnapshot(result);
+    expect(snap.rawJson).not.toMatch(/eyJ|accessToken|Bearer/i);
+  });
+
+  it("parses Codex wham/usage windows", async () => {
+    const home = withTempHome();
+    fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, ".codex", "auth.json"),
+      JSON.stringify({ access_token: JWT }),
+    );
+    const fetchImpl = mockFetch({
+      plan_type: "plus",
+      rate_limit: {
+        primary_window: {
+          used_percent: 55,
+          limit_window_seconds: 18_000,
+          reset_at: "2026-12-25T15:00:00.000Z",
+        },
+      },
+    });
+    const result = await fetchCodexQuota(fetchImpl);
+    expect(result.status).toBe("ok");
+    expect(result.windows[0]?.usedPct).toBe(55);
+    const snap = providerQuotaResultToSnapshot(result);
+    expect(snap.rawJson).not.toMatch(/access_token|Bearer/i);
+  });
+
+  it("returns not_logged_in when Codex auth missing", async () => {
+    withTempHome();
+    const result = await fetchCodexQuota(mockFetch({}));
+    expect(result.status).toBe("not_logged_in");
+  });
+
+  it("maps disabled and HTTP failures without leaking response secrets", async () => {
+    const fetchImpl = mockFetch(
+      { access_token: "secret-token", error: "nope" },
+      500,
+    );
+    const home = withTempHome();
+    fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, ".codex", "auth.json"),
+      JSON.stringify({ access_token: JWT }),
+    );
+    const result = await fetchCodexQuota(fetchImpl);
+    expect(result.status).toBe("error");
+    const snap = providerQuotaResultToSnapshot(result);
+    expect(snap.rawJson).not.toMatch(/secret-token/i);
+  });
+
+  it("refreshProviderQuotas catches network errors", async () => {
+    const home = withTempHome();
+    fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, ".codex", "auth.json"),
+      JSON.stringify({ access_token: JWT }),
+    );
+    const fetchImpl = vi.fn(async () => {
+      throw new Error("timeout");
+    }) as typeof fetch;
+    const results = await refreshProviderQuotas({
+      config: {
+        enabled: true,
+        cursor: false,
+        claude: false,
+        codex: true,
+        antigravity: false,
+        grok: false,
+      },
+      fetchImpl,
+    });
+    expect(results[0]?.status).toBe("error");
+  });
+
+  it("never writes tokens into snapshot for synthetic error results", () => {
+    const result: ProviderQuotaResult = {
+      provider: "cursor",
+      status: "error",
+      message: "凭据已过期",
+      windows: [],
+      recordedAt: new Date().toISOString(),
+    };
+    const snap = providerQuotaResultToSnapshot(result);
+    expect(snap.rawJson).not.toMatch(/token|jwt|bearer/i);
+  });
+});

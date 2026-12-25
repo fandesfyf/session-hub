@@ -4,3 +4,7 @@ export * from "./pricing.js";
 export * from "./archive.js";
 export * from "./convert.js";
 export * from "./apply.js";
+export * from "./quota-fetch-types.js";
+export * from "./quota-fetch-http.js";
+export * from "./quota-fetcher.js";
+export * from "./quota-usage-snapshots.js";

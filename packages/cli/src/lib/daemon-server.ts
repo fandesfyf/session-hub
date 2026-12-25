@@ -11,9 +11,12 @@ import {
   UsageQuerySchema,
   runIncrementalScan,
   resolveDbPath,
-  buildCursorQuotaSnapshotFromMembership,
   clearDaemonEndpointIfPid,
-  lookupCursorMembershipSnapshot,
+  DEFAULT_QUOTA_FETCH_PROVIDERS,
+  listQuotaSnapshotsForUsage,
+  QuotaRefreshRequestSchema,
+  recordQuotaRefreshResults,
+  refreshProviderQuotas,
   writeDaemonEndpoint,
   type ProviderId,
   type SessionHubDatabase,
@@ -392,6 +395,28 @@ async function route(
     return;
   }
 
+  if (method === "POST" && path === DAEMON_ROUTES.quotaRefresh.path) {
+    const body = (await readJsonBody(req)) as unknown;
+    const parsed = QuotaRefreshRequestSchema.safeParse(body ?? {});
+    if (!parsed.success) {
+      badRequest(parsed.error.message);
+    }
+    const cfgInput = parsed.data.config ?? {};
+    const config = {
+      ...DEFAULT_QUOTA_FETCH_PROVIDERS,
+      ...cfgInput,
+    };
+    const providers = parsed.data.providers as ProviderId[] | undefined;
+    const results = await refreshProviderQuotas({
+      config,
+      ...(providers ? { providers: providers as never } : {}),
+    });
+    recordQuotaRefreshResults(db, results);
+    const quota_snapshots = listQuotaSnapshotsForUsage(db);
+    sendJson(res, 200, { ok: true, data: { results, quota_snapshots } });
+    return;
+  }
+
   if (method === "GET" && path === DAEMON_ROUTES.usage.path) {
     const parsedUsage = UsageQuerySchema.safeParse({
       from: url.searchParams.get("from") ?? undefined,
@@ -437,32 +462,7 @@ async function route(
     } else if (groupBy === "day") {
       buckets = dailyBuckets as UsageBucketWire[];
     }
-    const quota_snapshots: Array<{
-      provider: ProviderId;
-      recorded_at: string;
-      used_pct?: number;
-      resets_at?: string;
-      raw_json: string;
-    }> = [];
-    const codexQuota = db.getLatestQuota("codex");
-    if (codexQuota) {
-      quota_snapshots.push({
-        provider: "codex",
-        recorded_at: codexQuota.recordedAt,
-        used_pct: codexQuota.usedPct,
-        resets_at: codexQuota.resetsAt,
-        raw_json: codexQuota.rawJson,
-      });
-    }
-    const cursorMembership = lookupCursorMembershipSnapshot();
-    if (cursorMembership) {
-      const snap = buildCursorQuotaSnapshotFromMembership(cursorMembership);
-      quota_snapshots.push({
-        provider: "cursor",
-        recorded_at: snap.recordedAt,
-        raw_json: snap.rawJson,
-      });
-    }
+    const quota_snapshots = listQuotaSnapshotsForUsage(db);
     const data = {
       buckets,
       provider_buckets: providerBuckets,
