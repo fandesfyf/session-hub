@@ -703,6 +703,7 @@ export function getSessionPage(
       cache_creation_tokens:
         session.cacheCreationTokens > 0 ? session.cacheCreationTokens : undefined,
       total_cost: session.totalCost,
+      models_used: session.modelsUsed?.length ? session.modelsUsed : undefined,
     },
   };
   if (hasMore) {

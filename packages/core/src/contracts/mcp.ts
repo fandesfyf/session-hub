@@ -131,6 +131,7 @@ export const SessionPageMetaSchema = z.object({
   cache_read_tokens: z.number().int().nonnegative().optional(),
   cache_creation_tokens: z.number().int().nonnegative().optional(),
   total_cost: z.number().nonnegative().optional(),
+  models_used: z.array(z.string()).optional(),
 });
 
 export const GetSessionOutputSchema = z.object({
