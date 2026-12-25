@@ -864,6 +864,7 @@ export class SessionHubMessageHost {
           cacheReadTokens: m?.cache_read_tokens,
           cacheCreationTokens: m?.cache_creation_tokens,
           totalCost: m?.total_cost,
+          modelsUsed: m?.models_used,
         }),
       });
       debugLog(

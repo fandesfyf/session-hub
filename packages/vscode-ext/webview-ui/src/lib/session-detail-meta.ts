@@ -12,7 +12,14 @@ export function formatSessionDetailMetaLine(input: {
   messageCount: number;
   filesChanged?: number;
 }): string {
-  const parts: string[] = [shortSessionId(input.sessionId), `${input.messageCount} 条消息`];
+  const parts: string[] = [shortSessionId(input.sessionId)];
+
+  const modelsLabel = formatModelsLabel(input.meta?.modelsUsed);
+  if (modelsLabel) {
+    parts.push(modelsLabel);
+  }
+
+  parts.push(`${input.messageCount} 条消息`);
 
   const files =
     input.filesChanged ??
@@ -32,6 +39,14 @@ export function formatSessionDetailMetaLine(input: {
   }
 
   return parts.join(" · ");
+}
+
+function formatModelsLabel(models: string[] | undefined): string | undefined {
+  if (!models?.length) return undefined;
+  const unique = [...new Set(models.map((m) => m.trim()).filter(Boolean))];
+  if (unique.length === 0) return undefined;
+  if (unique.length <= 2) return unique.join(", ");
+  return `${unique.slice(0, 2).join(", ")} +${unique.length - 2}`;
 }
 
 function durationLabelForMeta(meta: SessionDetailMeta | null, messageCount: number): string | undefined {

@@ -62,6 +62,7 @@ export interface SessionDetailMeta {
   contextWindow?: number;
   contextUsedTokens?: number;
   messageCount?: number;
+  modelsUsed?: string[];
 }
 
 export interface SessionListFacets {
