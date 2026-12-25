@@ -40,6 +40,8 @@ export function DashboardView({
   layoutMode?: WebviewLayoutMode;
 }) {
   const [showRemaining, setShowRemaining] = useState(false);
+  const [showAllModels, setShowAllModels] = useState(false);
+  const MODEL_COLLAPSE_LIMIT = 8;
   const chartTip = useChartTooltip();
   const dayStats = useMemo(() => dayStatsFromDashboard(data), [data]);
   const noLocalTokens = new Set(data?.providers_without_local_tokens ?? ["grok"]);
@@ -232,7 +234,7 @@ export function DashboardView({
           <section className="chart-section">
             <h2>按模型</h2>
             <div className="bar-chart">
-              {byModel.map((b) => {
+              {(showAllModels ? byModel : byModel.slice(0, MODEL_COLLAPSE_LIMIT)).map((b) => {
                 const tokens = bucketTokenTotal(b);
                 const metric = modelBarMetric(b);
                 const pct = Math.max(4, (metric / maxBar) * 100);
@@ -267,6 +269,19 @@ export function DashboardView({
                 );
               })}
             </div>
+            {byModel.length > MODEL_COLLAPSE_LIMIT ? (
+              <div style={{ marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => setShowAllModels((v) => !v)}
+                >
+                  {showAllModels
+                    ? "收起"
+                    : `展开全部 (${byModel.length})`}
+                </button>
+              </div>
+            ) : null}
           </section>
 
           <section className="chart-section">
