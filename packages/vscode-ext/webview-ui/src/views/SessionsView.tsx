@@ -619,8 +619,10 @@ function SessionRow({
           {recent ? <span className="recent-dot" title="最近更新" /> : null}
         </span>
       </button>
-      {hover ? (
-        <div className="row-actions">
+      <div
+        className={`row-actions ${hover ? "" : "row-actions-dormant"}`}
+        aria-hidden={!hover}
+      >
           <button
             type="button"
             title="Resume"
@@ -669,7 +671,6 @@ function SessionRow({
             <IconMore size={13} />
           </button>
         </div>
-      ) : null}
       {menuAt ? (
         <SessionContextMenu
           x={menuAt.x}

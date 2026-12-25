@@ -505,9 +505,10 @@
 .session-row {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   min-width: 0;
+  min-height: 26px;
 }
 
 .session-row-main {
@@ -518,16 +519,20 @@
   align-items: center;
   gap: 6px;
   padding: 4px 4px 4px 2px;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   color: inherit;
   cursor: pointer;
   text-align: left;
   border-radius: var(--sh-radius);
   font-size: 12px;
+  line-height: 1.35;
+  min-height: 26px;
+  box-sizing: border-box;
 }
 
-.session-row-main:hover {
+.session-row-main:hover,
+.session-row-main:focus-visible {
   background: var(--sh-surface-hover);
 }
 
@@ -550,7 +555,7 @@
 
 .row-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 2px;
   padding: 1px 2px;
   margin-left: auto;
@@ -560,6 +565,16 @@
   border: 1px solid var(--sh-border);
   box-shadow: 0 2px 6px color-mix(in srgb, #000 20%, transparent);
   flex-shrink: 0;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.12s ease;
+}
+
+.row-actions-dormant {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .row-actions button {
@@ -1356,10 +1371,25 @@
   display: none;
 }
 
-.mode-sidebar .row-actions {
-  width: 100%;
-  justify-content: flex-end;
+.mode-sidebar .session-row,
+.mode-panel .session-row {
+  flex-wrap: nowrap;
+}
+
+.mode-sidebar .row-actions,
+.mode-panel .row-actions {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto;
   margin-left: 0;
+  z-index: 2;
+}
+
+.mode-sidebar .row-actions-dormant,
+.mode-panel .row-actions-dormant {
+  transform: translateY(-50%);
 }
 
 .mode-sidebar .toolbar {
