@@ -51,10 +51,13 @@ export function App() {
 
   // Safety guard: never leave refresh spinner stuck if a response is dropped.
   useEffect(() => {
-    if (!refreshing) return;
-    const t = setTimeout(() => setRefreshing(false), 10_000);
+    if (!refreshing && !listLoading) return;
+    const t = setTimeout(() => {
+      setRefreshing(false);
+      setListLoading(false);
+    }, 10_000);
     return () => clearTimeout(t);
-  }, [refreshing]);
+  }, [refreshing, listLoading]);
   const [sessionListPrefs, setSessionListPrefs] = useSessionListPrefs();
 
   const [listSessions, setListSessions] = useState<SessionAnchor[]>([]);
@@ -420,7 +423,7 @@ export function App() {
     const t = window.setTimeout(() => {
       setDetailLoading(false);
       setToast("会话加载超时：守护进程可能正忙（后台索引）。请稍后重试或暂停 reindex。");
-    }, 45_000);
+    }, 12_000);
     return () => window.clearTimeout(t);
   }, [detailLoading, sessionId]);
 

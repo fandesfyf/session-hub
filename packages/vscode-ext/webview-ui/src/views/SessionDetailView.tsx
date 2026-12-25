@@ -338,7 +338,9 @@ export function SessionDetailView({
         </button>
       </div>
 
-      {loading ? <p className="muted history-loading">加载会话…</p> : null}
+      {loading && filteredTurns.length === 0 ? (
+        <p className="muted history-loading">加载会话…</p>
+      ) : null}
 
       <div className="chat-thread" ref={chatRef} onScroll={onChatScroll}>
         {filteredTurns.map((turn) => (

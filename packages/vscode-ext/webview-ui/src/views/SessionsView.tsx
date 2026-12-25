@@ -336,7 +336,7 @@ export function SessionsView({
         {totalCostUsd !== undefined ? (
           <span className="stats-cost tabular">{formatUsd(totalCostUsd)}</span>
         ) : null}
-        {loading ? <span className="muted">{t("sessions.refreshing")}</span> : null}
+        {loading && loadedCount === 0 ? <span className="muted">{t("sessions.refreshing")}</span> : null}
       </div>
 
       <form
