@@ -373,7 +373,20 @@ export class DaemonClient {
   }
 
   async stop(): Promise<void> {
-    await this.withLifecycle(() => this.stopInternal());
+    // Window close/reload only detaches; the standalone daemon stays alive for
+    // other IDE windows, shub CLI, and MCP clients. Use restart() to replace it.
+    await this.withLifecycle(async () => {
+      this.stopping = true;
+      if (this.startPromise) {
+        await this.startPromise.catch(() => {});
+      }
+      this.http = undefined;
+      this.ready = undefined;
+      this.child = undefined;
+      this.adoptedDaemon = false;
+      this.startPromise = undefined;
+      this.stopping = false;
+    });
   }
 
   private async stopInternal(): Promise<void> {
@@ -481,12 +494,15 @@ export class DaemonClient {
     const shub = this.resolveShub();
     const isNodeEntry = shub.endsWith(".js");
     const serveArgs = this.backgroundIndex() ? ["serve", "--watch"] : ["serve"];
-    serveArgs.push("--parent-pid", String(process.pid));
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       SESSION_HUB_MAX_LOAD_RATIO: String(this.maxLoadRatio()),
     };
-    const spawnOpts: SpawnOptions = { stdio: ["pipe", "pipe", "pipe"], env };
+    const spawnOpts: SpawnOptions = {
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env,
+    };
     const spawnStarted = Date.now();
     const proc: ChildProcess = isNodeEntry
       ? this.spawnProcess(process.execPath, [shub, ...serveArgs], spawnOpts)
@@ -582,8 +598,16 @@ export class DaemonClient {
     debugLog(
       `daemon ready port=${info.port} pid=${info.pid} ${Date.now() - spawnStarted}ms`,
     );
+    // Detach stdio handles so closing or reloading this window does not affect the daemon.
+    try {
+      proc.stdout?.destroy?.();
+      proc.stderr?.destroy?.();
+      proc.unref?.();
+    } catch {
+      /* ignore */
+    }
     this.onReady?.(info);
-    await this.health();
+    await this.health(5_000);
   }
 
   private killSpawnedChild(proc: ChildProcess): void {

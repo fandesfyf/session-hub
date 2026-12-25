@@ -1,7 +1,31 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { EventEmitter } from "node:events";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DaemonClient } from "./daemon-client.js";
+
+let prevDataDir: string | undefined;
+let tmpDataDir: string | undefined;
+
+beforeEach(() => {
+  prevDataDir = process.env.SESSION_HUB_DATA_DIR;
+  tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "sh-daemon-test-"));
+  process.env.SESSION_HUB_DATA_DIR = tmpDataDir;
+});
+
+afterEach(() => {
+  if (prevDataDir === undefined) {
+    delete process.env.SESSION_HUB_DATA_DIR;
+  } else {
+    process.env.SESSION_HUB_DATA_DIR = prevDataDir;
+  }
+  if (tmpDataDir) {
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
+    tmpDataDir = undefined;
+  }
+});
 
 function fakeChild(stdoutLine: string, failStart = false) {
   const stdout = new EventEmitter();
@@ -68,12 +92,11 @@ describe("DaemonClient lifecycle", () => {
     await client.stop();
   });
 
-  it("passes --parent-pid and uses piped stdio when spawning", async () => {
-    const spawn = vi.fn(() =>
-      fakeChild(
-        '{"host":"127.0.0.1","port":9,"token":"12345678","pid":1}',
-      ) as never,
+  it("spawns standalone detached daemon without --parent-pid", async () => {
+    const proc = fakeChild(
+      '{"host":"127.0.0.1","port":9,"token":"12345678","pid":1}',
     );
+    const spawn = vi.fn(() => proc as never);
     const fetchImpl = vi.fn(async () =>
       Response.json({
         ok: true,
@@ -88,12 +111,14 @@ describe("DaemonClient lifecycle", () => {
     await client.ensureStarted();
     expect(spawn).toHaveBeenCalledTimes(1);
     const args = spawn.mock.calls[0]![1] as string[];
-    expect(args).toContain("--parent-pid");
-    expect(args[args.indexOf("--parent-pid") + 1]).toBe(String(process.pid));
+    expect(args).not.toContain("--parent-pid");
     expect(spawn.mock.calls[0]![2]).toMatchObject({
-      stdio: ["pipe", "pipe", "pipe"],
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
     });
     await client.stop();
+    // Window stop() only detaches; it must not kill the standalone daemon.
+    expect(proc.killed).toBe(false);
   });
 
   it("single-flight ensureStarted spawns only one child", async () => {
