@@ -617,7 +617,7 @@ function SessionRow({
     >
       <button type="button" className="session-row-main" onClick={onOpen}>
         <span className="pv-badge">
-          <ProviderGlyph provider={session.provider} size={13} />
+          <ProviderGlyph provider={session.provider} size={15} />
         </span>
         <span className="session-title-ellipsis">
           {highlightQuery ? (

@@ -235,8 +235,8 @@
 }
 
 .session-rows.compact-rows .pv-badge svg {
-  width: 11px;
-  height: 11px;
+  width: 14px;
+  height: 14px;
 }
 
 .index-status-banner {
@@ -538,7 +538,20 @@
 
 .pv-badge {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--sh-fg);
   opacity: 0.95;
+}
+
+.session-time-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .session-title-ellipsis {
@@ -1373,10 +1386,6 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   flex: 1 1 120px;
   min-width: 0;
-}
-
-.mode-sidebar .session-row-main .session-time-wrap {
-  display: none;
 }
 
 .mode-sidebar .session-row,

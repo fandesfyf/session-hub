@@ -246,16 +246,19 @@ export function ProviderGlyph({ provider, size = 14 }: { provider: ProviderId; s
       return (
         <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
           <path
-            fill="var(--pv-cursor)"
-            d="M8 1.25 14.25 4.75v6.5L8 14.75 1.75 11.25V4.75L8 1.25Z"
+            fill="currentColor"
+            d="M8 1.2 14.1 4.7v6.6L8 14.8 1.9 11.3V4.7L8 1.2Z"
           />
-          <path fill="color-mix(in srgb, var(--pv-cursor) 72%, #000)" d="M8 4.5 14.25 4.75v3L11 7 8 5.75 8 4.5Z" />
           <path
             fill="var(--sh-bg)"
-            fillOpacity="0.92"
-            d="M8 5.75 11 7v3.25L8 12.25 5 10.25V7L8 5.75Z"
+            d="M8 2.9 12.6 5.55 8 8.2 3.4 5.55 8 2.9Z"
+            opacity="0.92"
           />
-          <path fill="var(--pv-cursor)" d="M1.75 4.75 8 5.75V12.25L1.75 11.25V4.75Z" opacity="0.88" />
+          <path
+            fill="var(--sh-bg)"
+            d="M8 8.2v5.0l4.6-2.65V5.55L8 8.2Z"
+            opacity="0.45"
+          />
         </svg>
       );
     case "codex":
@@ -291,25 +294,14 @@ export function ProviderGlyph({ provider, size = 14 }: { provider: ProviderId; s
     case "antigravity":
       return (
         <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden>
+          <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="#e8eef7" />
           <path
             fill="none"
-            stroke="var(--pv-antigravity)"
-            strokeWidth="1.5"
+            stroke="#2b6cb0"
+            strokeWidth="2.1"
             strokeLinecap="round"
             strokeLinejoin="round"
-            d="M3 12.5c3-4.5 7-4.5 10 0"
-          />
-          <path
-            fill="var(--pv-antigravity)"
-            d="M8 2.75 11.25 7.25H4.75L8 2.75Z"
-          />
-          <circle cx="8" cy="11" r="1.35" fill="var(--pv-antigravity)" />
-          <path
-            fill="none"
-            stroke="var(--pv-antigravity)"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-            d="M5.5 9.25 8 7.5 10.5 9.25"
+            d="M4.6 11.6 8 4.3l3.4 7.3M5.8 9.3h4.4"
           />
         </svg>
       );
