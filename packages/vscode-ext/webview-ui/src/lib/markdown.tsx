@@ -9,19 +9,61 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** Strip external URLs from link text; render as plain code-styled text. */
-function sanitizeLink(url: string): string | null {
-  if (/^(https?:|\/\/|javascript:|data:text\/html)/i.test(url.trim())) {
-    return null;
-  }
-  return url;
-}
+export type ListItem = { content: string; nested?: ListBlock };
+export type ListBlock = { ordered: boolean; items: ListItem[] };
 
-type Block =
+export type Block =
   | { kind: "p"; lines: string[] }
   | { kind: "code"; lang: string; code: string }
-  | { kind: "ul"; items: string[] }
-  | { kind: "ol"; items: string[] };
+  | { kind: "ul" | "ol"; items: ListItem[] }
+  | { kind: "h"; level: number; text: string }
+  | { kind: "hr" }
+  | { kind: "blockquote"; lines: string[] };
+
+function isParagraphStop(line: string): boolean {
+  const t = line.trim();
+  if (t === "") return true;
+  if (line.startsWith("```")) return true;
+  if (/^#{1,6}\s+/.test(line)) return true;
+  if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(t)) return true;
+  if (/^>\s?/.test(line)) return true;
+  if (/^(\s*)([-*]|\d+\.)\s+/.test(line)) return true;
+  return false;
+}
+
+function parseListBlock(
+  lines: string[],
+  i: number,
+): { ordered: boolean; items: ListItem[]; next: number } | null {
+  const m0 = lines[i]?.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+  if (!m0) return null;
+  const baseIndent = m0[1].length;
+  const ordered = /\d+\./.test(m0[2]);
+  const items: ListItem[] = [];
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.trim() === "") break;
+    const m = line.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+    if (!m) break;
+    const indent = m[1].length;
+    if (indent < baseIndent) break;
+    if (indent > baseIndent) break;
+    const item: ListItem = { content: m[3] };
+    i++;
+    if (i < lines.length) {
+      const peek = lines[i].match(/^(\s*)([-*]|\d+\.)\s+/);
+      if (peek && peek[1].length > baseIndent) {
+        const nested = parseListBlock(lines, i);
+        if (nested) {
+          item.nested = nested;
+          i = nested.next;
+        }
+      }
+    }
+    items.push(item);
+  }
+  return { ordered, items, next: i };
+}
 
 export function parseBlocks(src: string): Block[] {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
@@ -42,22 +84,30 @@ export function parseBlocks(src: string): Block[] {
       i++;
       continue;
     }
-    if (/^[-*]\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^[-*]\s+/, ""));
-        i++;
-      }
-      blocks.push({ kind: "ul", items });
+    const heading = line.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) {
+      blocks.push({ kind: "h", level: heading[1].length, text: heading[2].trim() });
+      i++;
       continue;
     }
-    if (/^\d+\.\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\d+\.\s+/, ""));
+    if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(line.trim())) {
+      blocks.push({ kind: "hr" });
+      i++;
+      continue;
+    }
+    if (/^>\s?/.test(line)) {
+      const qLines: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) {
+        qLines.push(lines[i].replace(/^>\s?/, ""));
         i++;
       }
-      blocks.push({ kind: "ol", items });
+      blocks.push({ kind: "blockquote", lines: qLines });
+      continue;
+    }
+    const list = parseListBlock(lines, i);
+    if (list) {
+      blocks.push({ kind: list.ordered ? "ol" : "ul", items: list.items });
+      i = list.next;
       continue;
     }
     if (line.trim() === "") {
@@ -65,17 +115,23 @@ export function parseBlocks(src: string): Block[] {
       continue;
     }
     const para: string[] = [];
-    while (i < lines.length && lines[i].trim() !== "" && !lines[i].startsWith("```")) {
+    while (i < lines.length && !isParagraphStop(lines[i])) {
       para.push(lines[i]);
       i++;
     }
-    if (para.length === 0) {
-      para.push(lines[i]);
-      i++;
+    if (para.length > 0) {
+      blocks.push({ kind: "p", lines: para });
     }
-    blocks.push({ kind: "p", lines: para });
   }
   return blocks;
+}
+
+function linkProps(url: string): { href: string; external: boolean } | null {
+  const t = url.trim();
+  if (/^(javascript:|data:text\/html)/i.test(t)) return null;
+  if (/^https?:\/\//i.test(t)) return { href: t, external: true };
+  if (t.startsWith("/") && !t.startsWith("//")) return { href: t, external: false };
+  return null;
 }
 
 function inlineMarkdown(text: string): React.ReactNode[] {
@@ -101,10 +157,17 @@ function inlineMarkdown(text: string): React.ReactNode[] {
     } else if (token.startsWith("*")) {
       parts.push(<em key={key++}>{token.slice(1, -1)}</em>);
     } else if (m[2] && m[3]) {
-      const safe = sanitizeLink(m[3]);
-      if (safe) {
+      const parsed = linkProps(m[3]);
+      if (parsed) {
         parts.push(
-          <a key={key++} href={safe} className="md-link">
+          <a
+            key={key++}
+            href={parsed.href}
+            className="md-link"
+            {...(parsed.external
+              ? { target: "_blank", rel: "noopener noreferrer" }
+              : {})}
+          >
             {m[2]}
           </a>,
         );
@@ -124,6 +187,31 @@ function inlineMarkdown(text: string): React.ReactNode[] {
   return parts;
 }
 
+function renderListItems(items: ListItem[]): React.ReactNode {
+  return items.map((item, i) => (
+    <li key={i}>
+      {inlineMarkdown(item.content)}
+      {item.nested ? (
+        item.nested.ordered ? (
+          <ol>{renderListItems(item.nested.items)}</ol>
+        ) : (
+          <ul>{renderListItems(item.nested.items)}</ul>
+        )
+      ) : null}
+    </li>
+  ));
+}
+
+function headingTag(level: number, text: string, key: number): React.ReactNode {
+  const children = inlineMarkdown(text);
+  if (level === 1) return <h1 key={key}>{children}</h1>;
+  if (level === 2) return <h2 key={key}>{children}</h2>;
+  if (level === 3) return <h3 key={key}>{children}</h3>;
+  if (level === 4) return <h4 key={key}>{children}</h4>;
+  if (level === 5) return <h5 key={key}>{children}</h5>;
+  return <h6 key={key}>{children}</h6>;
+}
+
 export function Markdown({ source }: { source: string }) {
   const blocks = parseBlocks(source);
   return (
@@ -136,34 +224,40 @@ export function Markdown({ source }: { source: string }) {
             </pre>
           );
         }
-        if (b.kind === "ul") {
+        if (b.kind === "h") {
+          return headingTag(b.level, b.text, idx);
+        }
+        if (b.kind === "hr") {
+          return <hr key={idx} className="md-hr" />;
+        }
+        if (b.kind === "blockquote") {
           return (
-            <ul key={idx}>
-              {b.items.map((item, i) => (
-                <li key={i}>{inlineMarkdown(item)}</li>
+            <blockquote key={idx} className="md-blockquote">
+              {b.lines.map((line, li) => (
+                <p key={li}>{inlineMarkdown(line)}</p>
               ))}
-            </ul>
+            </blockquote>
           );
+        }
+        if (b.kind === "ul") {
+          return <ul key={idx}>{renderListItems(b.items)}</ul>;
         }
         if (b.kind === "ol") {
+          return <ol key={idx}>{renderListItems(b.items)}</ol>;
+        }
+        if (b.kind === "p") {
           return (
-            <ol key={idx}>
-              {b.items.map((item, i) => (
-                <li key={i}>{inlineMarkdown(item)}</li>
+            <p key={idx}>
+              {b.lines.map((line, li) => (
+                <React.Fragment key={li}>
+                  {li > 0 ? <br /> : null}
+                  {inlineMarkdown(line)}
+                </React.Fragment>
               ))}
-            </ol>
+            </p>
           );
         }
-        return (
-          <p key={idx}>
-            {b.lines.map((line, li) => (
-              <React.Fragment key={li}>
-                {li > 0 ? <br /> : null}
-                {inlineMarkdown(line)}
-              </React.Fragment>
-            ))}
-          </p>
-        );
+        return null;
       })}
     </div>
   );

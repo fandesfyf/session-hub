@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { parseBlocks } from "./markdown.js";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Markdown, parseBlocks } from "./markdown.js";
 
 describe("parseBlocks", () => {
   it("parses Cursor citation fences without hanging", () => {
@@ -26,5 +28,36 @@ describe("parseBlocks", () => {
     const blocks = parseBlocks(src);
     expect(blocks.length).toBeGreaterThan(0);
     expect(blocks.some((b) => b.kind === "code" || b.kind === "p")).toBe(true);
+  });
+
+  it("parses h3 and nested lists without blank line after thinking-like prefix", () => {
+    const src = `[thinking] done\n### 一、代码仓库管理群近期消息
+- 你询问企微对接进展
+  - 子项嵌套列表
+  - **粗体**与 \`oc_d5aa\` 行内代码`;
+    const blocks = parseBlocks(src.split("\n").slice(1).join("\n"));
+    expect(blocks.some((b) => b.kind === "h" && b.level === 3)).toBe(true);
+    const ul = blocks.find((b) => b.kind === "ul");
+    expect(ul && ul.kind === "ul" && ul.items[0]?.nested?.items.length).toBe(2);
+  });
+});
+
+describe("Markdown render", () => {
+  const fig2Sample = `### 一、代码仓库管理群近期消息
+- 你询问企微对接进展
+  - 子项 A
+  - 子项 B
+**日期** \`kuavo_ros_application\``;
+
+  it("renders headings and nested lists without raw markdown markers", () => {
+    const html = renderToStaticMarkup(createElement(Markdown, { source: fig2Sample }));
+    expect(html).toContain("<h3>");
+    expect(html).toContain("一、代码仓库管理群近期消息");
+    expect(html).not.toContain("### ");
+    expect(html).toMatch(/<ul><li>[\s\S]*<ul><li>[\s\S]*子项 A/);
+    expect(html).not.toMatch(/>\s*-\s+你询问/);
+    expect(html).toContain("<strong>日期</strong>");
+    expect(html).toContain('class="inline-code"');
+    expect(html).toContain("kuavo_ros_application");
   });
 });
