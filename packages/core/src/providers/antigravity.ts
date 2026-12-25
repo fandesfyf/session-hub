@@ -17,7 +17,7 @@ import { buildAntigravityResumeCommand } from "./resume-commands.js";
 import { calculateCost } from "../services/pricing.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
 
-export const ANTIGRAVITY_PARSER_VERSION = "1.1.3";
+export const ANTIGRAVITY_PARSER_VERSION = "1.1.4";
 
 const TRANSCRIPT_SUFFIX =
   ".system_generated/logs/transcript_full.jsonl";
@@ -315,7 +315,16 @@ export async function parseAntigravityFile(
       const model = typeof rec.model === "string" ? rec.model : undefined;
       if (model) modelsUsed.add(model);
       const thinking =
-        typeof rec.thinking === "string" ? `[thinking]\n${rec.thinking}` : "";
+        typeof rec.thinking === "string" && rec.thinking.trim()
+          ? `[thinking]\n${rec.thinking.trim()}`
+          : "";
+      const body =
+        typeof rec.content === "string"
+          ? rec.content.trim()
+          : typeof rec.response === "string"
+            ? rec.response.trim()
+            : "";
+      const assistantText = [thinking, body].filter(Boolean).join("\n\n");
       const tools = toolCallsFromAntigravity(rec.tool_calls);
       const num = (v: unknown) => (typeof v === "number" && v > 0 ? v : 0);
       const inTok = num(rec.input_tokens);
@@ -338,7 +347,7 @@ export async function parseAntigravityFile(
         seq: seq++,
         role: "assistant",
         timestamp: ts,
-        text: thinking,
+        text: assistantText,
         model,
       };
       if (tools.length) current.toolCalls = tools;
@@ -355,17 +364,15 @@ export async function parseAntigravityFile(
     }
 
     if (type === "GENERIC") {
+      // Tool/command stdout belongs on the preceding tool call, not as assistant prose.
       const content = typeof rec.content === "string" ? rec.content : "";
-      if (!current) current = { index: turns.length, timestamp: ts };
-      const prior = current.assistant?.text ?? "";
-      const merged = prior ? `${prior}\n\n${content}` : content;
-      current.assistant = {
-        seq: current.assistant?.seq ?? seq++,
-        role: "assistant",
-        timestamp: ts,
-        text: merged,
-        model: current.assistant?.model,
-      };
+      const prev = turns[turns.length - 1];
+      if (content && prev?.toolCalls?.length) {
+        const lastTool = prev.toolCalls[prev.toolCalls.length - 1]!;
+        lastTool.outputJson = lastTool.outputJson
+          ? `${lastTool.outputJson}\n\n${content}`
+          : content;
+      }
       return;
     }
   });

@@ -33,9 +33,10 @@ describe("antigravity provider", () => {
     expect(session.inputTokens).toBe(500);
     expect(session.cacheReadTokens).toBe(100);
     expect(stats.skippedLines).toBe(1);
-    expect(turns.length).toBeGreaterThanOrEqual(2);
+    expect(turns.length).toBe(1);
     const planner = turns.find((t) => t.toolCalls?.length);
     expect(planner?.toolCalls?.[0]?.name).toBe("read_file");
+    expect(planner?.toolCalls?.[0]?.outputJson).toBeTruthy();
     expect(planner?.fileChanges?.length ?? 0).toBe(0);
     expect(session.title).toContain("widget API");
   });
@@ -43,7 +44,7 @@ describe("antigravity provider", () => {
   it("exports adapter metadata", () => {
     expect(antigravityAdapter.id).toBe("antigravity");
     expect(antigravityAdapter.parserVersion).toBe(ANTIGRAVITY_PARSER_VERSION);
-    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.3");
+    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.4");
   });
 
   it("builds agy resume command from raw brain id", () => {
