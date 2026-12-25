@@ -1,9 +1,11 @@
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  ANTIGRAVITY_PARSER_VERSION,
   antigravityAdapter,
   discoverAntigravityFiles,
   parseAntigravityFile,
@@ -30,6 +32,50 @@ describe("antigravity provider", () => {
 
   it("exports adapter metadata", () => {
     expect(antigravityAdapter.id).toBe("antigravity");
+    expect(antigravityAdapter.parserVersion).toBe(ANTIGRAVITY_PARSER_VERSION);
+    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.0");
+  });
+
+  it("accumulates totalCost per planner turn model", async () => {
+    const dir = join(
+      homedir(),
+      ".gemini",
+      "antigravity",
+      "brain",
+      `sh-test-${Date.now()}`,
+    );
+    const file = join(
+      dir,
+      ".system_generated",
+      "logs",
+      "transcript_full.jsonl",
+    );
+    fs.mkdirSync(dirname(file), { recursive: true });
+    const records = [
+      {
+        type: "USER_INPUT",
+        created_at: "2026-01-01T00:00:00Z",
+        content: "cost check",
+      },
+      {
+        type: "PLANNER_RESPONSE",
+        created_at: "2026-01-01T00:00:01Z",
+        model: "gemini-3.8-flash-high",
+        input_tokens: 1_000_000,
+        output_tokens: 0,
+      },
+      {
+        type: "PLANNER_RESPONSE",
+        created_at: "2026-01-01T00:00:02Z",
+        model: "gemini-4-neon-medium",
+        input_tokens: 1_000_000,
+        output_tokens: 0,
+      },
+    ];
+    fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join("\n"));
+    const { session } = await parseAntigravityFile(file);
+    expect(session.totalCost).toBe(1.4);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });
 

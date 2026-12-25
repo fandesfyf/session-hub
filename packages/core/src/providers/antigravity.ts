@@ -16,7 +16,7 @@ import {
 import { calculateCost } from "../services/pricing.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
 
-export const ANTIGRAVITY_PARSER_VERSION = "1";
+export const ANTIGRAVITY_PARSER_VERSION = "1.1.0";
 
 const TRANSCRIPT_SUFFIX =
   ".system_generated/logs/transcript_full.jsonl";
@@ -38,6 +38,56 @@ export interface AntigravityAdapter {
   readonly defaultRoots: string[];
   discoverAntigravityFiles: (roots?: string[]) => Promise<string[]>;
   parseAntigravityFile: (filePath: string) => Promise<AntigravityParseResult>;
+}
+
+function computeAntigravityTotalCost(
+  turns: NormalizedTurn[],
+  session: {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    modelsUsed: Set<string>;
+  },
+): number {
+  let total = 0;
+  let attributedIn = 0;
+  let attributedOut = 0;
+  let attributedCache = 0;
+
+  for (const turn of turns) {
+    const model = turn.model ?? turn.assistant?.model;
+    const inTok = turn.inputTokens ?? 0;
+    const outTok = turn.outputTokens ?? 0;
+    const cache = turn.cacheReadTokens ?? 0;
+    if (!model || (inTok === 0 && outTok === 0 && cache === 0)) {
+      continue;
+    }
+    total += calculateCost(model, {
+      inputTokens: inTok,
+      outputTokens: outTok,
+      cacheReadTokens: cache,
+    }).totalUsd;
+    attributedIn += inTok;
+    attributedOut += outTok;
+    attributedCache += cache;
+  }
+
+  const remIn = session.inputTokens - attributedIn;
+  const remOut = session.outputTokens - attributedOut;
+  const remCache = session.cacheReadTokens - attributedCache;
+  if (remIn > 0 || remOut > 0 || remCache > 0) {
+    const fallbackModel =
+      session.modelsUsed.size > 0
+        ? [...session.modelsUsed][0]!
+        : "gemini-2.5-pro";
+    total += calculateCost(fallbackModel, {
+      inputTokens: Math.max(0, remIn),
+      outputTokens: Math.max(0, remOut),
+      cacheReadTokens: Math.max(0, remCache),
+    }).totalUsd;
+  }
+
+  return Math.round(total * 1e6) / 1e6;
 }
 
 function defaultAntigravityRoots(): string[] {
@@ -314,12 +364,11 @@ export async function parseAntigravityFile(
 
   const title = titleFromText(titleCandidate, rawId);
 
-  const primaryModel =
-    modelsUsed.size > 0 ? [...modelsUsed][0]! : "gemini-2.5-pro";
-  const costBreakdown = calculateCost(primaryModel, {
+  const totalCostUsd = computeAntigravityTotalCost(turns, {
     inputTokens,
     outputTokens,
     cacheReadTokens,
+    modelsUsed,
   });
 
   const session: NormalizedSession = {
@@ -342,11 +391,11 @@ export async function parseAntigravityFile(
     outputTokens,
     cacheReadTokens,
     cacheCreationTokens: 0,
-    ...(costBreakdown.totalUsd > 0 ||
+    ...(totalCostUsd > 0 ||
     inputTokens > 0 ||
     outputTokens > 0 ||
     cacheReadTokens > 0
-      ? { totalCost: costBreakdown.totalUsd }
+      ? { totalCost: totalCostUsd }
       : {}),
     filesChanged,
     totalAdditions: 0,
