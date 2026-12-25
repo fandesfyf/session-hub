@@ -253,6 +253,11 @@
         "category": "%sessionHub.category%"
       },
       {
+        "command": "session-hub.reconnectDaemon",
+        "title": "Session Hub: Reconnect Daemon",
+        "category": "Session Hub"
+      },
+      {
         "command": "session-hub.showVersion",
         "title": "Show Version",
         "category": "Session Hub"

@@ -27,6 +27,7 @@ export function DashboardView({
   send,
   onRefresh,
   onQuotaRefresh,
+  daemonConnected = true,
   timeframe = "30d",
   onTimeframeChange,
   layoutMode = "panel",
@@ -35,10 +36,12 @@ export function DashboardView({
   send: BridgeSend;
   onRefresh: () => void;
   onQuotaRefresh?: () => void;
+  daemonConnected?: boolean;
   timeframe?: "7d" | "30d" | "all";
   onTimeframeChange?: (tf: "7d" | "30d" | "all") => void;
   layoutMode?: WebviewLayoutMode;
 }) {
+  const [reconnecting, setReconnecting] = useState(false);
   const [showRemaining, setShowRemaining] = useState(false);
   const [showAllModels, setShowAllModels] = useState(false);
   const MODEL_COLLAPSE_LIMIT = 8;
@@ -124,6 +127,25 @@ export function DashboardView({
 
   return (
     <div className="dashboard-view view-page">
+      {!daemonConnected ? (
+        <div className="daemon-offline-banner index-status-banner paused" role="status">
+          <span className="index-status-text">
+            {reconnecting ? "正在重连 Session Hub 守护进程…" : "Session Hub 守护进程未连接，数据可能不是最新。"}
+          </span>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={reconnecting}
+            onClick={() => {
+              setReconnecting(true);
+              send({ type: "daemon/reconnect", requestId: nextRequestId() });
+              window.setTimeout(() => setReconnecting(false), 8_000);
+            }}
+          >
+            重连
+          </button>
+        </div>
+      ) : null}
       <div className="dashboard-toolbar">
         <div className="segmented">
           {(["7d", "30d", "all"] as const).map((id) => (

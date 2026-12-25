@@ -67,6 +67,7 @@ export type UiExtensionMessage =
     }
   | { type: "setup/install-all"; requestId?: string }
   | { type: "daemon/restart"; requestId?: string }
+  | { type: "daemon/reconnect"; requestId?: string }
   | {
       type: "panel/open";
       requestId?: string;
@@ -183,6 +184,8 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
         return { kind: "extension", message: { type: "setup/install-all", requestId } };
       case "daemon/restart":
         return { kind: "extension", message: { type: "daemon/restart", requestId } };
+      case "daemon/reconnect":
+        return { kind: "extension", message: { type: "daemon/reconnect", requestId } };
       case "panel/open": {
         const view = parsePanelView(o.view);
         if (view) {

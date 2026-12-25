@@ -283,6 +283,28 @@ export function registerCommands(deps: CommandDeps): vscode.Disposable[] {
     }
   });
 
+  register("session-hub.reconnectDaemon", async () => {
+    try {
+      await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: "Session Hub: 正在重连 Daemon…",
+        },
+        async () => {
+          await daemon.reconnect();
+        },
+      );
+      sidebarProvider.refresh();
+      timelineTree.refresh();
+      await statusBar.refresh();
+      void vscode.window.showInformationMessage("Session Hub 已重新连接");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      await statusBar.refresh();
+      void vscode.window.showErrorMessage(`重连失败：${msg}`);
+    }
+  });
+
   register("session-hub.showVersion", async () => {
     try {
       const health = await daemon.health();

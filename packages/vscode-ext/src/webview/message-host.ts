@@ -356,6 +356,14 @@ export class SessionHubMessageHost {
         try {
           await this.deps.daemon.restart();
           this.deps.post({
+            type: "ready",
+            daemonConnected: true,
+            requestId: msg.requestId,
+            mode: this.deps.mode,
+            locale: vscode.env.language,
+          });
+          void this.pollIndexStatus();
+          this.deps.post({
             type: "ui/toast",
             requestId: msg.requestId,
             message: "已清理残留并重启后台守护进程",
@@ -363,8 +371,48 @@ export class SessionHubMessageHost {
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
           this.deps.post({
+            type: "ready",
+            daemonConnected: false,
+            requestId: msg.requestId,
+            mode: this.deps.mode,
+            locale: vscode.env.language,
+          });
+          this.deps.post({
             type: "error",
             message: `重启守护进程失败：${message}`,
+            requestId: msg.requestId,
+          });
+        }
+        break;
+      }
+      case "daemon/reconnect": {
+        try {
+          await this.deps.daemon.reconnect();
+          this.deps.post({
+            type: "ready",
+            daemonConnected: true,
+            requestId: msg.requestId,
+            mode: this.deps.mode,
+            locale: vscode.env.language,
+          });
+          void this.pollIndexStatus();
+          this.deps.post({
+            type: "ui/toast",
+            requestId: msg.requestId,
+            message: "Session Hub 已重新连接",
+          });
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          this.deps.post({
+            type: "ready",
+            daemonConnected: false,
+            requestId: msg.requestId,
+            mode: this.deps.mode,
+            locale: vscode.env.language,
+          });
+          this.deps.post({
+            type: "error",
+            message: `重连失败：${message}`,
             requestId: msg.requestId,
           });
         }

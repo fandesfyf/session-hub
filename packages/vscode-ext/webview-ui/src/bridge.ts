@@ -177,6 +177,7 @@ export type UiExtensionMessage =
       requestId?: string;
     }
   | { type: "daemon/restart"; requestId?: string }
+  | { type: "daemon/reconnect"; requestId?: string }
   | { type: "agents/scan"; requestId?: string }
   | { type: "host/open-file"; requestId?: string; path: string }
   | { type: "quota/refresh"; requestId?: string; force?: boolean }

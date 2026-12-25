@@ -358,6 +358,26 @@ export class DaemonClient {
     });
   }
 
+  /** Re-adopt from endpoint, start if needed, restart on persistent failure. */
+  async reconnect(): Promise<void> {
+    if (this.http) {
+      try {
+        await this.health(3_000);
+        return;
+      } catch {
+        await this.withLifecycle(async () => {
+          await this.stopInternal();
+        });
+      }
+    }
+    try {
+      await this.ensureStarted();
+      await this.health(5_000);
+    } catch {
+      await this.restart();
+    }
+  }
+
   async restart(): Promise<void> {
     await this.withLifecycle(async () => {
       // Also stop an adopted or orphaned daemon recorded in daemon.endpoint.json.

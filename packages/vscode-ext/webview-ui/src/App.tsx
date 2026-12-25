@@ -45,7 +45,7 @@ export function App() {
   const [view, setView] = useState<AppView>("sessions");
   const [sessionsScreen, setSessionsScreen] = useState<"list" | "history">("list");
   const [layoutMode, setLayoutMode] = useState<WebviewLayoutMode>("sidebar");
-  const [, setDaemonConnected] = useState(false);
+  const [daemonConnected, setDaemonConnected] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [listLoading, setListLoading] = useState(false);
@@ -156,6 +156,9 @@ export function App() {
     switch (message.type) {
       case "ready":
         setDaemonConnected(message.daemonConnected);
+        if (message.daemonConnected) {
+          setRefreshing(false);
+        }
         if (message.mode) setLayoutMode(message.mode);
         setUiLocale(message.locale);
         if (viewRef.current === "agents") {
@@ -733,11 +736,12 @@ export function App() {
         {view === "dashboard" ? (
           <DashboardView
             layoutMode={layoutMode}
+            daemonConnected={daemonConnected}
             data={usage}
             timeframe={usageTimeframe}
             onTimeframeChange={(tf) => {
               setUsageTimeframe(tf);
-              sendUsageFetch(tf);
+              sendUsageFetch(usageTimeframe);
             }}
             send={bridge.send}
             onRefresh={() => sendUsageFetch(usageTimeframe)}
