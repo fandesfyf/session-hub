@@ -27,6 +27,8 @@ export interface BgIndexerStatus {
 }
 
 export interface BackgroundIndexerOptions {
+  /** Called when new session data is written (indexed files). */
+  onDataWritten?: ((indexedCount: number) => void) | undefined;
   /** Enable automatic idle incremental scanning. */
   enabled?: boolean | undefined;
   /** Delay before first background scan after daemon startup (ms). */
@@ -88,6 +90,7 @@ export class BackgroundIndexer {
   private pendingWatchRescan = false;
   private stopped = false;
   private manualActive = false;
+  private readonly onDataWritten: ((indexedCount: number) => void) | undefined;
   private watchCleanup: (() => void) | undefined;
   private watchDebounceTimer: ReturnType<typeof setTimeout> | undefined;
   private dirtyFiles = new Map<string, ProviderId>();
@@ -112,6 +115,7 @@ export class BackgroundIndexer {
       envPositiveNumber("SESSION_HUB_MAX_LOAD_RATIO", 0.75);
     this.roots = options.roots;
     this.getLoadRatio = options.getLoadRatio ?? defaultLoadRatio;
+    this.onDataWritten = options.onDataWritten;
   }
 
   start(): void {
@@ -215,6 +219,9 @@ export class BackgroundIndexer {
 
         this.scanned = summary.scanned;
         this.indexed = summary.indexed;
+        if (summary.indexed > 0) {
+          this.onDataWritten?.(summary.indexed);
+        }
         if (summary.paused) {
           this.cursor = summary.nextCursor;
           this.state = "paused";
@@ -324,6 +331,7 @@ export class BackgroundIndexer {
     if (indexedNow > 0) {
       this.indexed += indexedNow;
       this.lastCompletedAt = new Date().toISOString();
+      this.onDataWritten?.(indexedNow);
     }
   }
 

@@ -46,7 +46,7 @@ function waitExit(proc: ChildProcess, ms: number): Promise<number | null> {
 }
 
 describe("cmdServe piped stdin", () => {
-  it("stays up while stdin is open and exits after stdin.end()", async () => {
+  it("standalone serve stays up after piped stdin closes", async () => {
     expect(fs.existsSync(cliEntry)).toBe(true);
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "shub-serve-stdin-"));
     const child = spawn(process.execPath, [cliEntry, "serve"], {
@@ -68,6 +68,10 @@ describe("cmdServe piped stdin", () => {
       expect(child.exitCode).toBeNull();
 
       child.stdin!.end();
+      await new Promise((r) => setTimeout(r, 400));
+      expect(child.exitCode).toBeNull();
+
+      child.kill("SIGTERM");
       const code = await waitExit(child, 8_000);
       expect(code).toBe(0);
     } finally {

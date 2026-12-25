@@ -36,6 +36,7 @@ import {
 } from "@session-hub/core";
 
 import { BackgroundIndexer } from "./bg-indexer.js";
+import { createDataRevisionTracker } from "./data-revision.js";
 import {
   buildContext,
   getFileTimeline,
@@ -142,8 +143,10 @@ export async function startDaemon(
   const startedAt = Date.now();
   const version = options.version ?? "0.0.0";
   let watcherEnabled = false;
+  const dataRevision = createDataRevisionTracker();
   const bgIndexer = new BackgroundIndexer(options.db, {
     enabled: Boolean(options.watch),
+    onDataWritten: (n) => dataRevision.bumpIf(n > 0),
   });
 
   const server = http.createServer(async (req, res) => {
@@ -167,6 +170,7 @@ export async function startDaemon(
         version,
         watcherEnabled,
         bgIndexer,
+        dataRevision,
       );
     } catch (e) {
       if (e instanceof HttpReplyError) {
@@ -231,6 +235,7 @@ async function route(
   version: string,
   watcherEnabled: boolean,
   bgIndexer: BackgroundIndexer,
+  dataRevision: ReturnType<typeof createDataRevisionTracker>,
 ): Promise<void> {
   const method = req.method ?? "GET";
   const path = url.pathname;
@@ -243,6 +248,7 @@ async function route(
         version,
         pid: process.pid,
         uptime_seconds: Math.floor((Date.now() - startedAt) / 1000),
+        data_revision: dataRevision.value,
       },
     });
     return;
@@ -262,6 +268,7 @@ async function route(
         index_freshness: toWireFreshness(db.getIndexFreshness()),
         watcher_enabled: watcherEnabled,
         bg_indexer: bgIndexer.getStatus(),
+        data_revision: dataRevision.value,
       },
     });
     return;
@@ -481,6 +488,7 @@ async function route(
       custom_title?: string;
     };
     const data = applyMetaAction(db, body);
+    dataRevision.bump();
     sendJson(res, 200, { ok: true, data });
     return;
   }
@@ -526,6 +534,7 @@ async function route(
         nodePath.join(resolveDataDir(), "archives"),
       );
       db.recordArchive(record);
+      dataRevision.bump();
       sendJson(res, 200, {
         ok: true,
         data: { archive_path: record.archivePath },
@@ -641,6 +650,7 @@ async function route(
     await bgIndexer.preemptForManual();
     try {
       const summary = await runIncrementalScan(db, body.full ? { full: true } : undefined);
+      dataRevision.bump();
       sendJson(res, 200, {
         ok: true,
         data: {
