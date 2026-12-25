@@ -11,6 +11,7 @@ out/
 
 # Local data (never commit)
 .local/
+.plan/
 *.db
 *.db-wal
 *.db-shm
