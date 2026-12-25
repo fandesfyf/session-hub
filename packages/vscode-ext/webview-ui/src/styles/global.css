@@ -675,6 +675,39 @@ select {
   background: var(--sh-accent);
 }
 
+.heat-cell {
+  cursor: default;
+}
+
+.bar-row-hover {
+  cursor: default;
+}
+
+.chart-tooltip {
+  position: fixed;
+  z-index: 10000;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--sh-elevated, #2a2a2e);
+  border: 1px solid var(--sh-border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.chart-tooltip-line + .chart-tooltip-line {
+  margin-top: 2px;
+}
+
+.trend-chart-wrap {
+  position: relative;
+}
+
+.trend-hit {
+  cursor: crosshair;
+}
+
 .quota-cards {
   display: grid;
   gap: 12px;

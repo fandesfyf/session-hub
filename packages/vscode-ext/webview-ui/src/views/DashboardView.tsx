@@ -1,11 +1,18 @@
 import { useMemo } from "react";
 import { ActivityTrendChart } from "../components/ActivityTrendChart.js";
+import { ChartTooltipPortal, useChartTooltip } from "../components/ChartTooltip.js";
 import { ProviderGlyph } from "../components/icons.js";
 import type { BridgeSend } from "../app-state.js";
+import { bucketTokenTotal, dayStatsFromDashboard } from "../lib/dashboard-day-stats.js";
+import {
+  codexQuotaMissingPctNote,
+  quotaUsedPctFromSnapshot,
+} from "../lib/dashboard-quota.js";
 import { formatTokens, formatUsd } from "../lib/format.js";
 import {
   PRIMARY_PROVIDER_IDS,
   type ProviderId,
+  type UsageBucket,
   type UsageDashboardPayload,
   type WebviewLayoutMode,
 } from "../types.js";
@@ -26,6 +33,8 @@ export function DashboardView({
   onTimeframeChange?: (tf: "7d" | "30d" | "all") => void;
   layoutMode?: WebviewLayoutMode;
 }) {
+  const chartTip = useChartTooltip();
+  const dayStats = useMemo(() => dayStatsFromDashboard(data), [data]);
   const noLocalTokens = new Set(data?.providers_without_local_tokens ?? ["grok"]);
   const totals = useMemo(() => {
     if (!data) return null;
@@ -52,16 +61,12 @@ export function DashboardView({
         ? data.model_buckets
         : data.buckets;
     return [...source].sort(
-      (a, b) =>
-        b.input_tokens +
-        b.output_tokens -
-        (a.input_tokens + a.output_tokens),
+      (a, b) => modelBarMetric(b) - modelBarMetric(a),
     );
   }, [data]);
 
-  const maxBar = byModel[0]
-    ? byModel[0].input_tokens + byModel[0].output_tokens
-    : 1;
+  const maxBar =
+    byModel.reduce((m, b) => Math.max(m, modelBarMetric(b)), 0) || 1;
 
   const heat = data?.activity_by_day ?? {};
   const heatDays = Object.keys(heat).sort();
@@ -87,9 +92,13 @@ export function DashboardView({
   }, [data]);
 
   const maxProv =
-    byProvider.reduce((m, x) => Math.max(m, x.tokens), 0) || 1;
+    byProvider.reduce(
+      (m, x) => Math.max(m, x.tokens > 0 ? x.tokens : x.session_count),
+      0,
+    ) || 1;
 
   const cursorInMix = Boolean(data?.by_provider?.cursor?.session_count);
+  const antigravityInMix = Boolean(data?.by_provider?.antigravity?.session_count);
   const tokenNote =
     "Cursor 等来源的 token 来自本机 composerData 上下文占用估算快照，拆成输入/输出仅为展示，不是官方账单累计值。";
 
@@ -164,26 +173,40 @@ export function DashboardView({
               <h2>按 Provider</h2>
               <div className="bar-chart">
                 {byProvider.map((row) => {
-                  const pct = Math.max(4, (row.tokens / maxProv) * 100);
+                  const barMetric = row.tokens > 0 ? row.tokens : row.session_count;
+                  const pct = Math.max(4, (barMetric / maxProv) * 100);
                   const tokenLabel =
                     row.tokens === 0 && noLocalTokens.has(row.provider)
                       ? `无 token 记录 · ${row.session_count.toLocaleString()} 会话`
-                      : formatTokens(row.tokens);
-                  const rowTitle =
-                    row.provider === "cursor" ? tokenNote : undefined;
+                      : row.tokens === 0 && row.session_count > 0
+                        ? `${row.session_count.toLocaleString()} 会话`
+                        : formatTokens(row.tokens);
+                  const tipLines = [
+                    row.provider,
+                    `Token ${formatTokens(row.tokens)}`,
+                    `会话 ${row.session_count.toLocaleString()}`,
+                    `估算 ${formatUsd(row.cost_usd)}`,
+                  ];
                   return (
-                    <div key={row.provider} className="bar-row">
-                      <span
-                        className="bar-label provider-label"
-                        title={rowTitle}
-                      >
+                    <div
+                      key={row.provider}
+                      className="bar-row bar-row-hover"
+                      onMouseEnter={(e) =>
+                        chartTip.show(e.clientX, e.clientY, tipLines)
+                      }
+                      onMouseMove={(e) => chartTip.move(e.clientX, e.clientY)}
+                      onMouseLeave={chartTip.hide}
+                    >
+                      <span className="bar-label provider-label">
                         <ProviderGlyph provider={row.provider} size={12} />
                         {row.provider}
                       </span>
                       <span className="bar-track">
                         <span
                           className="bar-fill"
-                          style={{ width: `${row.tokens > 0 ? pct : 4}%` }}
+                          style={{
+                            width: `${barMetric > 0 ? pct : 4}%`,
+                          }}
                         />
                       </span>
                       <span className="bar-value tabular">{tokenLabel}</span>
@@ -198,15 +221,36 @@ export function DashboardView({
             <h2>按模型</h2>
             <div className="bar-chart">
               {byModel.map((b) => {
-                const v = b.input_tokens + b.output_tokens;
-                const pct = Math.max(4, (v / maxBar) * 100);
+                const tokens = bucketTokenTotal(b);
+                const metric = modelBarMetric(b);
+                const pct = Math.max(4, (metric / maxBar) * 100);
+                const valueLabel =
+                  tokens > 0
+                    ? formatTokens(tokens)
+                    : b.session_count > 0
+                      ? `${b.session_count} 会话`
+                      : formatTokens(0);
+                const tipLines = [
+                  b.key,
+                  `Token ${formatTokens(tokens)}`,
+                  `会话 ${b.session_count}`,
+                  `估算 ${formatUsd(b.estimated_cost_usd)}`,
+                ];
                 return (
-                  <div key={b.key} className="bar-row">
+                  <div
+                    key={b.key}
+                    className="bar-row bar-row-hover"
+                    onMouseEnter={(e) =>
+                      chartTip.show(e.clientX, e.clientY, tipLines)
+                    }
+                    onMouseMove={(e) => chartTip.move(e.clientX, e.clientY)}
+                    onMouseLeave={chartTip.hide}
+                  >
                     <span className="bar-label">{b.key}</span>
                     <span className="bar-track">
                       <span className="bar-fill" style={{ width: `${pct}%` }} />
                     </span>
-                    <span className="bar-value">{formatTokens(v)}</span>
+                    <span className="bar-value">{valueLabel}</span>
                   </div>
                 );
               })}
@@ -223,11 +267,22 @@ export function DashboardView({
                   {heatDays.map((day) => {
                     const level = heat[day] ?? 0;
                     const intensity = Math.min(4, level);
+                    const stat = dayStats[day];
+                    const tipLines = [
+                      day,
+                      `会话 ${stat?.sessions ?? level}`,
+                      `Token ${formatTokens(stat?.tokens)}`,
+                      `估算 ${formatUsd(stat?.costUsd)}`,
+                    ];
                     return (
                       <span
                         key={day}
                         className={`heat-cell l${intensity}`}
-                        title={`${day}: ${level}`}
+                        onMouseEnter={(e) =>
+                          chartTip.show(e.clientX, e.clientY, tipLines)
+                        }
+                        onMouseMove={(e) => chartTip.move(e.clientX, e.clientY)}
+                        onMouseLeave={chartTip.hide}
                       />
                     );
                   })}
@@ -252,16 +307,33 @@ export function DashboardView({
               {(data.quota_snapshots ?? []).length === 0 ? (
                 <p className="muted">本机暂无套餐/额度快照</p>
               ) : null}
+              {antigravityInMix ? (
+                <div className="quota-card quota-card-note">
+                  <span className="quota-provider">
+                    <ProviderGlyph provider="antigravity" size={14} /> Antigravity
+                  </span>
+                  <p className="muted quota-note">
+                    本地 <code>~/.gemini/antigravity*</code> 未索引套餐或剩余额度，仅有会话 brain
+                    与状态文件；此处用量来自会话索引统计。
+                  </p>
+                </div>
+              ) : null}
             </div>
             <p className="muted quota-hint">
               Cursor 剩余账单额度默认不在本地库；此处仅展示本机可读套餐类型。精确用量需用户另行授权远程
               API。
             </p>
           </section>
+          <ChartTooltipPortal tip={chartTip.tip} />
         </>
       )}
     </div>
   );
+}
+
+function modelBarMetric(b: UsageBucket): number {
+  const tokens = bucketTokenTotal(b);
+  return tokens > 0 ? tokens : b.session_count;
 }
 
 function StatCard({
@@ -324,7 +396,9 @@ function QuotaCard({
     raw_json: string;
   };
 }) {
-  const pct = resolveQuotaUsedPct(snapshot);
+  const pct = quotaUsedPctFromSnapshot(snapshot);
+  const missingNote =
+    snapshot.provider === "codex" ? codexQuotaMissingPctNote(snapshot.raw_json) : undefined;
   return (
     <div className="quota-card">
       <div className="quota-head">
@@ -344,31 +418,11 @@ function QuotaCard({
           </div>
         </>
       ) : (
-        <div className="quota-foot muted">已用 —</div>
+        <>
+          <div className="quota-foot muted">已用 —</div>
+          {missingNote ? <p className="muted quota-note">{missingNote}</p> : null}
+        </>
       )}
     </div>
   );
-}
-
-function resolveQuotaUsedPct(snapshot: {
-  used_pct?: number;
-  raw_json: string;
-}): number | undefined {
-  if (snapshot.used_pct !== undefined && snapshot.used_pct !== null) {
-    return snapshot.used_pct;
-  }
-  try {
-    const raw = JSON.parse(snapshot.raw_json) as {
-      primary?: { used_percent?: number; usedPercent?: number };
-      rate_limits?: { primary?: { used_percent?: number; usedPercent?: number } };
-    };
-    const primary = raw.primary ?? raw.rate_limits?.primary;
-    const used = primary?.used_percent ?? primary?.usedPercent;
-    if (typeof used === "number" && Number.isFinite(used)) {
-      return used;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
 }

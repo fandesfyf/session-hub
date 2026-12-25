@@ -107,6 +107,7 @@ export interface UsageBucket {
 export interface UsageDashboardPayload {
   buckets: UsageBucket[];
   model_buckets?: UsageBucket[];
+  daily_buckets?: UsageBucket[];
   quota_snapshots?: Array<{
     provider: ProviderId;
     recorded_at: string;
@@ -123,6 +124,7 @@ export interface UsageDashboardPayload {
   /** day -> active session count */
   activity_by_day?: Record<string, number>;
   tokens_by_day?: Record<string, number>;
+  cost_by_day?: Record<string, number>;
   providers_without_local_tokens?: ProviderId[];
   timeframe?: "7d" | "30d" | "all";
   by_provider?: Partial<
