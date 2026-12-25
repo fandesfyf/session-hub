@@ -39,6 +39,8 @@ import {
   SearchSessionsResponseSchema,
   SessionMetaRequestSchema,
   SessionMetaResponseSchema,
+  QuotaRefreshRequestSchema,
+  QuotaRefreshResponseSchema,
   UsageQuerySchema,
   UsageResponseSchema,
   type ProviderId,
@@ -699,6 +701,19 @@ export class DaemonClient {
       group_by: q.group_by,
     });
     return UsageResponseSchema.parse(data);
+  }
+
+  async quotaRefresh(body?: Parameters<typeof QuotaRefreshRequestSchema.parse>[0]) {
+    const client = await this.api();
+    const req = QuotaRefreshRequestSchema.parse(body ?? {});
+    const data = await client.requestJson<unknown>(
+      "POST",
+      "/quota/refresh",
+      req,
+      undefined,
+      { timeoutMs: 12_000 },
+    );
+    return QuotaRefreshResponseSchema.parse(data);
   }
 
   async meta(body: Parameters<typeof SessionMetaRequestSchema.parse>[0]) {

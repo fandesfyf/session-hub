@@ -48,6 +48,7 @@ import {
   type AgentsScanPayload,
 } from "./agent-config.js";
 import { usageRangeForTimeframe } from "./usage-range.js";
+import { readQuotaFetchConfig, updateQuotaFetchConfig } from "./quota-config.js";
 
 export type SessionListFacetsPayload = {
   totalSessions: number;
@@ -128,6 +129,11 @@ export type HostToWebviewMessage =
       type: "agents/data";
       requestId?: string;
       payload: AgentsScanPayload;
+    }
+  | {
+      type: "settings/quota";
+      requestId?: string;
+      payloadJson: string;
     };
 
 export interface SessionHubMessageHostDeps {
@@ -188,6 +194,7 @@ function summarizeInstallSkillOutput(output: string): string {
 
 const INDEX_POLL_ACTIVE_MS = 1_500;
 const INDEX_POLL_IDLE_MS = 15_000;
+const QUOTA_REFRESH_TTL_MS = 5 * 60 * 1000;
 
 export class SessionHubMessageHost {
   private indexPollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -195,6 +202,8 @@ export class SessionHubMessageHost {
   private lastBgIndexed = 0;
   private agentOpenPaths = new Set<string>();
   private agentPathRoots: string[] = [];
+  private lastQuotaRefreshMs = 0;
+  private quotaRefreshInFlight: Promise<void> | undefined;
 
   constructor(private readonly deps: SessionHubMessageHostDeps) {}
 
@@ -349,7 +358,19 @@ export class SessionHubMessageHost {
         break;
       case "usage/fetch":
         await this.sendDashboard(msg.requestId, msg.timeframe);
+        void this.maybeRefreshQuota(false, msg.timeframe);
         break;
+      case "quota/refresh":
+        await this.maybeRefreshQuota(msg.force === true, undefined, msg.requestId);
+        break;
+      case "settings/quota/fetch":
+        this.postQuotaSettings(msg.requestId);
+        break;
+      case "settings/quota/update": {
+        const next = await updateQuotaFetchConfig(msg.patch);
+        this.postQuotaSettings(msg.requestId, next);
+        break;
+      }
       case "host/copy-text": {
         const t0 = Date.now();
         try {
@@ -795,7 +816,7 @@ export class SessionHubMessageHost {
     debugLog(`session/open start id=${sessionId} req=${requestId ?? ""}`);
     try {
       const tGet0 = Date.now();
-      const detailPromise = this.deps.daemon.getSession(
+      const detail = await this.deps.daemon.getSession(
         sessionId,
         {
           turn,
@@ -804,24 +825,20 @@ export class SessionHubMessageHost {
         },
         { timeoutMs: 45_000 },
       );
-      const tList0 = Date.now();
-      const listPromise = this.deps.daemon.listRecent({
-        limit: 100,
-        include_hidden: true,
-      });
-      const [detail, list] = await Promise.all([detailPromise, listPromise]);
       const getMs = Date.now() - tGet0;
-      const listMs = Date.now() - tList0;
 
-      const anchor = list.sessions.find((s) => s.session_id === sessionId);
-
-      const maxTurnIndex = detail.turns.reduce(
-        (max, t) => (t.turn_index > max ? t.turn_index : max),
-        -1,
-      );
-      const totalTurns = maxTurnIndex >= 0 ? maxTurnIndex + 1 : detail.turns.length;
-      const lastModified = anchor?.last_modified;
-      const provider = anchor?.provider ?? providerFromSessionId(sessionId);
+      const m = detail.meta;
+      const totalTurns =
+        m?.total_turns ??
+        (detail.turns.length > 0
+          ? Math.max(...detail.turns.map((t) => t.turn_index)) + 1
+          : detail.turns.length);
+      const provider = m?.provider ?? providerFromSessionId(sessionId);
+      const contextUsed =
+        (m?.input_tokens ?? 0) +
+        (m?.output_tokens ?? 0) +
+        (m?.cache_read_tokens ?? 0) +
+        (m?.cache_creation_tokens ?? 0);
 
       const turnsJson = JSON.stringify(detail.turns);
       this.deps.post({
@@ -831,21 +848,32 @@ export class SessionHubMessageHost {
         title: detail.title,
         turnsJson,
         truncated: detail.truncated,
-        cwd: anchor?.cwd,
+        cwd: m?.cwd,
         provider,
-        lastModified,
-        startTime: lastModified,
+        lastModified: m?.last_modified,
+        startTime: m?.start_time ?? m?.last_modified,
         totalTurns,
         metaJson: JSON.stringify({
-          cwd: anchor?.cwd,
+          cwd: m?.cwd,
           provider,
-          startTime: lastModified,
-          lastModified,
+          startTime: m?.start_time,
+          endTime: m?.end_time,
+          lastModified: m?.last_modified,
           totalTurns,
+          durationMs: m?.duration_ms,
+          filesChanged: m?.files_changed,
+          messageCount: m?.message_count,
+          inputTokens: m?.input_tokens,
+          outputTokens: m?.output_tokens,
+          cacheReadTokens: m?.cache_read_tokens,
+          cacheCreationTokens: m?.cache_creation_tokens,
+          totalCost: m?.total_cost,
+          contextUsedTokens: contextUsed > 0 ? contextUsed : undefined,
+          contextWindow: contextUsed > 0 ? 1_000_000 : undefined,
         }),
       });
       debugLog(
-        `session/open ok id=${sessionId} get=${getMs}ms list=${listMs}ms total=${Date.now() - t0}ms turns=${detail.turns.length} json=${turnsJson.length}`,
+        `session/open ok id=${sessionId} get=${getMs}ms total=${Date.now() - t0}ms turns=${detail.turns.length} json=${turnsJson.length}`,
       );
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -858,6 +886,55 @@ export class SessionHubMessageHost {
         code: e instanceof Error && "code" in e ? String((e as { code: string }).code) : undefined,
         requestId,
       });
+    }
+  }
+
+  private postQuotaSettings(
+    requestId?: string,
+    config = readQuotaFetchConfig(),
+  ): void {
+    this.deps.post({
+      type: "settings/quota",
+      requestId,
+      payloadJson: JSON.stringify(config),
+    });
+  }
+
+  private async maybeRefreshQuota(
+    force: boolean,
+    timeframe?: "7d" | "30d" | "all",
+    requestId?: string,
+  ): Promise<void> {
+    const config = readQuotaFetchConfig();
+    if (!config.enabled) {
+      return;
+    }
+    const now = Date.now();
+    if (!force && now - this.lastQuotaRefreshMs < QUOTA_REFRESH_TTL_MS) {
+      return;
+    }
+    if (this.quotaRefreshInFlight) {
+      if (!force) {
+        return;
+      }
+      await this.quotaRefreshInFlight.catch(() => undefined);
+    }
+    this.lastQuotaRefreshMs = now;
+    const run = (async () => {
+      try {
+        await this.deps.daemon.quotaRefresh({ config });
+        await this.sendDashboard(requestId, timeframe);
+      } catch (e) {
+        debugLog(
+          `quota/refresh err ${e instanceof Error ? e.message : String(e)}`,
+        );
+      } finally {
+        this.quotaRefreshInFlight = undefined;
+      }
+    })();
+    this.quotaRefreshInFlight = run;
+    if (force) {
+      await run;
     }
   }
 

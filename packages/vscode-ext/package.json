@@ -58,6 +58,36 @@
           "minimum": 0,
           "maximum": 10000,
           "description": "Sessions loaded per request in the sidebar (0 = load up to 10000 in one batch)"
+        },
+        "sessionHub.quotaFetch.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "启用仪表盘实时配额拉取（调用各平台官方用量接口）"
+        },
+        "sessionHub.quotaFetch.cursor": {
+          "type": "boolean",
+          "default": true,
+          "description": "拉取 Cursor 套餐与额度"
+        },
+        "sessionHub.quotaFetch.claude": {
+          "type": "boolean",
+          "default": true,
+          "description": "拉取 Claude Code OAuth 用量"
+        },
+        "sessionHub.quotaFetch.codex": {
+          "type": "boolean",
+          "default": true,
+          "description": "拉取 Codex / ChatGPT wham 用量"
+        },
+        "sessionHub.quotaFetch.antigravity": {
+          "type": "boolean",
+          "default": true,
+          "description": "尝试拉取 Antigravity 配额（无公开接口时显示状态）"
+        },
+        "sessionHub.quotaFetch.grok": {
+          "type": "boolean",
+          "default": true,
+          "description": "尝试拉取 Grok 配额（无公开接口时显示状态）"
         }
       }
     },

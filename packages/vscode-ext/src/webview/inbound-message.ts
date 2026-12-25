@@ -15,6 +15,24 @@ export type UiExtensionMessage =
       timeframe?: "7d" | "30d" | "all";
     }
   | {
+      type: "quota/refresh";
+      requestId?: string;
+      force?: boolean;
+    }
+  | { type: "settings/quota/fetch"; requestId?: string }
+  | {
+      type: "settings/quota/update";
+      requestId?: string;
+      patch: {
+        enabled?: boolean;
+        cursor?: boolean;
+        claude?: boolean;
+        codex?: boolean;
+        antigravity?: boolean;
+        grok?: boolean;
+      };
+    }
+  | {
       type: "changes/load";
       requestId?: string;
       sessionId: SessionId;
@@ -195,6 +213,44 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
             timeframe: parseUsageTimeframe(o.timeframe),
           },
         };
+      case "quota/refresh":
+        return {
+          kind: "extension",
+          message: {
+            type: "quota/refresh",
+            requestId,
+            force: o.force === true,
+          },
+        };
+      case "settings/quota/fetch":
+        return {
+          kind: "extension",
+          message: { type: "settings/quota/fetch", requestId },
+        };
+      case "settings/quota/update": {
+        const patchRaw = o.patch;
+        if (patchRaw && typeof patchRaw === "object") {
+          const p = patchRaw as Record<string, unknown>;
+          return {
+            kind: "extension",
+            message: {
+              type: "settings/quota/update",
+              requestId,
+              patch: {
+                ...(typeof p.enabled === "boolean" ? { enabled: p.enabled } : {}),
+                ...(typeof p.cursor === "boolean" ? { cursor: p.cursor } : {}),
+                ...(typeof p.claude === "boolean" ? { claude: p.claude } : {}),
+                ...(typeof p.codex === "boolean" ? { codex: p.codex } : {}),
+                ...(typeof p.antigravity === "boolean"
+                  ? { antigravity: p.antigravity }
+                  : {}),
+                ...(typeof p.grok === "boolean" ? { grok: p.grok } : {}),
+              },
+            },
+          };
+        }
+        break;
+      }
       case "host/copy-text": {
         const text = typeof o.text === "string" ? o.text : undefined;
         if (!text) {
