@@ -96,6 +96,22 @@ export function bearerAuthHeader(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` };
 }
 
+/** Transport errors that may clear after re-reading daemon.endpoint.json. */
+export function isReconnectableDaemonTransportError(err: unknown): boolean {
+  if (err instanceof DaemonError) {
+    return err.code === "unauthorized";
+  }
+  const code =
+    err && typeof err === "object" && "code" in err
+      ? String((err as { code: string }).code)
+      : "";
+  if (code === "ECONNREFUSED" || code === "ECONNRESET" || code === "EPIPE") {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return /fetch failed|ECONNREFUSED|socket hang up|network/i.test(msg);
+}
+
 export type FetchLike = (
   input: string,
   init?: RequestInit,
@@ -636,17 +652,61 @@ export class DaemonClient {
     return this.ensureStarted();
   }
 
+  /** Rebind HTTP client to current daemon.endpoint.json without killing standalone daemon. */
+  private async reconnectTransport(): Promise<void> {
+    debugLog("daemon transport stale; re-reading endpoint");
+    const wasSpawnedChild = this.child && !this.adoptedDaemon;
+    this.http = undefined;
+    this.ready = undefined;
+    this.adoptedDaemon = false;
+    if (wasSpawnedChild) {
+      this.child = undefined;
+    }
+    if (await this.tryAdoptExistingDaemon()) {
+      return;
+    }
+    if (!this.startPromise) {
+      this.startPromise = this.start().finally(() => {
+        this.startPromise = undefined;
+      });
+    }
+    await this.startPromise;
+    if (!this.http) {
+      throw new Error("Daemon reconnect failed");
+    }
+  }
+
+  private async withClient<T>(
+    run: (client: DaemonHttpClient) => Promise<T>,
+  ): Promise<T> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const client = await this.api();
+      try {
+        return await run(client);
+      } catch (err) {
+        if (attempt === 0 && isReconnectableDaemonTransportError(err)) {
+          await this.reconnectTransport();
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error("Daemon request failed after reconnect");
+  }
+
   async health(timeoutMs = 5_000) {
-    const client = this.http ?? (await this.ensureStarted());
-    const data = await client.requestJson<unknown>("GET", "/health", undefined, undefined, {
-      timeoutMs,
-    });
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("GET", "/health", undefined, undefined, {
+        timeoutMs,
+      }),
+    );
     return HealthResponseSchema.parse(data);
   }
 
   async indexStatus() {
-    const client = await this.api();
-    const data = await client.requestJson<unknown>("GET", "/index/status");
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("GET", "/index/status"),
+    );
     return IndexStatusResponseSchema.parse(data);
   }
 
@@ -657,15 +717,16 @@ export class DaemonClient {
     offset?: number;
     include_hidden?: boolean;
   }) {
-    const client = await this.api();
     const parsed = ListSessionsQuerySchema.parse(query);
-    const data = await client.requestJson<unknown>("GET", "/sessions/recent", undefined, {
-      cwd: parsed.cwd,
-      tool: parsed.tool,
-      limit: parsed.limit,
-      offset: parsed.offset,
-      include_hidden: parsed.include_hidden,
-    });
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("GET", "/sessions/recent", undefined, {
+        cwd: parsed.cwd,
+        tool: parsed.tool,
+        limit: parsed.limit,
+        offset: parsed.offset,
+        include_hidden: parsed.include_hidden,
+      }),
+    );
     return ListSessionsResponseSchema.parse(data);
   }
 
@@ -678,14 +739,11 @@ export class DaemonClient {
     timeframe?: string;
     limit?: number;
   }) {
-    const client = await this.api();
     const req = SearchSessionsRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>(
-      "POST",
-      "/sessions/search",
-      req,
-      undefined,
-      { timeoutMs: 10_000 },
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/sessions/search", req, undefined, {
+        timeoutMs: 10_000,
+      }),
     );
     return SearchSessionsResponseSchema.parse(data);
   }
@@ -701,21 +759,19 @@ export class DaemonClient {
     },
     options?: { timeoutMs?: number },
   ) {
-    const client = await this.api();
     const path = `/sessions/${encodeURIComponent(sessionId)}`;
-    const data = await client.requestJson<unknown>("GET", path, undefined, query, {
-      timeoutMs: options?.timeoutMs ?? 15_000,
-    });
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("GET", path, undefined, query, {
+        timeoutMs: options?.timeoutMs ?? 15_000,
+      }),
+    );
     return GetSessionResponseSchema.parse(data);
   }
 
   async getContext(body: Parameters<typeof GetContextRequestSchema.parse>[0]) {
-    const client = await this.api();
     const req = GetContextRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>(
-      "POST",
-      "/sessions/context",
-      req,
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/sessions/context", req),
     );
     return GetContextResponseSchema.parse(data);
   }
@@ -723,12 +779,9 @@ export class DaemonClient {
   async getChanges(
     body: Parameters<typeof GetSessionChangesRequestSchema.parse>[0],
   ) {
-    const client = await this.api();
     const req = GetSessionChangesRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>(
-      "POST",
-      "/sessions/changes",
-      req,
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/sessions/changes", req),
     );
     return GetSessionChangesResponseSchema.parse(data);
   }
@@ -736,85 +789,91 @@ export class DaemonClient {
   async fileTimeline(
     body: Parameters<typeof FileTimelineRequestSchema.parse>[0],
   ) {
-    const client = await this.api();
     const req = FileTimelineRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>("POST", "/timeline/file", req);
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/timeline/file", req),
+    );
     return FileTimelineResponseSchema.parse(data);
   }
 
   async grep(body: Parameters<typeof GrepRequestSchema.parse>[0]) {
-    const client = await this.api();
     const req = GrepRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>("POST", "/grep", req);
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/grep", req),
+    );
     return GrepResponseSchema.parse(data);
   }
 
   async usage(query?: Parameters<typeof UsageQuerySchema.parse>[0]) {
-    const client = await this.api();
     const q = UsageQuerySchema.parse(query ?? {});
-    const data = await client.requestJson<unknown>("GET", "/usage", undefined, {
-      from: q.from,
-      to: q.to,
-      cwd: q.cwd,
-      group_by: q.group_by,
-    });
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("GET", "/usage", undefined, {
+        from: q.from,
+        to: q.to,
+        cwd: q.cwd,
+        group_by: q.group_by,
+      }),
+    );
     return UsageResponseSchema.parse(data);
   }
 
   async quotaRefresh(body?: Parameters<typeof QuotaRefreshRequestSchema.parse>[0]) {
-    const client = await this.api();
     const req = QuotaRefreshRequestSchema.parse(body ?? {});
-    const data = await client.requestJson<unknown>(
-      "POST",
-      "/quota/refresh",
-      req,
-      undefined,
-      { timeoutMs: 12_000 },
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/quota/refresh", req, undefined, {
+        timeoutMs: 12_000,
+      }),
     );
     return QuotaRefreshResponseSchema.parse(data);
   }
 
   async meta(body: Parameters<typeof SessionMetaRequestSchema.parse>[0]) {
-    const client = await this.api();
     const req = SessionMetaRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>("POST", "/meta", req);
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/meta", req),
+    );
     return SessionMetaResponseSchema.parse(data);
   }
 
   async archive(body: Parameters<typeof ArchiveRequestSchema.parse>[0]) {
-    const client = await this.api();
     const req = ArchiveRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>("POST", "/archive", req);
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/archive", req),
+    );
     return ArchiveResponseSchema.parse(data);
   }
 
   async exportSessions(
     body: Parameters<typeof ExportRequestSchema.parse>[0],
   ) {
-    const client = await this.api();
     const req = ExportRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>("POST", "/export", req);
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/export", req),
+    );
     return ExportResponseSchema.parse(data);
   }
 
   async fork(body: Parameters<typeof ForkRequestSchema.parse>[0]) {
-    const client = await this.api();
     const req = ForkRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>("POST", "/fork", req);
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/fork", req),
+    );
     return ForkResponseSchema.parse(data);
   }
 
   async reindex(body?: Parameters<typeof ReindexRequestSchema.parse>[0]) {
-    const client = await this.api();
     const req = ReindexRequestSchema.parse(body ?? {});
-    const data = await client.requestJson<unknown>("POST", "/reindex", req);
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/reindex", req),
+    );
     return ReindexResponseSchema.parse(data);
   }
 
   async applyChange(body: Parameters<typeof ApplyChangeRequestSchema.parse>[0]) {
-    const client = await this.api();
     const req = ApplyChangeRequestSchema.parse(body);
-    const data = await client.requestJson<unknown>("POST", "/apply", req);
+    const data = await this.withClient((client) =>
+      client.requestJson<unknown>("POST", "/apply", req),
+    );
     return ApplyChangeResponseSchema.parse(data);
   }
 }

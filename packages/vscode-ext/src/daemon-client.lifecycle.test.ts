@@ -4,6 +4,8 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { writeDaemonEndpoint } from "@session-hub/core";
+
 import { DaemonClient } from "./daemon-client.js";
 
 let prevDataDir: string | undefined;
@@ -165,5 +167,82 @@ describe("DaemonClient lifecycle", () => {
     const t0 = Date.now();
     await client.stop();
     expect(Date.now() - t0).toBeLessThan(200);
+  });
+
+  it("reconnects on ECONNREFUSED after endpoint file points to new port", async () => {
+    const deadPorts = new Set<string>();
+    const fetchImpl = vi.fn(async (url: string) => {
+      const u = new URL(url);
+      if (deadPorts.has(u.port)) {
+        const err = new Error("fetch failed");
+        (err as NodeJS.ErrnoException).code = "ECONNREFUSED";
+        throw err;
+      }
+      if (u.pathname.endsWith("/health")) {
+        return Response.json({
+          ok: true,
+          data: {
+            status: "ok",
+            version: "0",
+            pid: process.pid,
+            uptime_seconds: 1,
+          },
+        });
+      }
+      if (u.pathname.endsWith("/index/status")) {
+        return Response.json({
+          ok: true,
+          data: {
+            db_path: "/tmp/x.db",
+            schema_version: "1",
+            parser_version: "v1",
+            session_count: 0,
+            message_count: 0,
+            skipped_file_count: 0,
+            index_freshness: {
+              possibly_stale: false,
+              disk_latest_mtime_ms: 0,
+              indexed_latest_turn_time_ms: null,
+            },
+            watcher_enabled: false,
+          },
+        });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+
+    writeDaemonEndpoint({
+      host: "127.0.0.1",
+      port: 38_440,
+      token: "12345678",
+      pid: 1,
+    });
+
+    const client = new DaemonClient({
+      resolveShub: () => "/bin/shub",
+      spawnProcess: vi.fn(
+        () =>
+          fakeChild(
+            `{"host":"127.0.0.1","port":38442,"token":"87654321","pid":${process.pid}}`,
+          ) as never,
+      ),
+      fetchImpl,
+    });
+
+    await client.ensureStarted();
+    deadPorts.add("38442");
+    writeDaemonEndpoint({
+      host: "127.0.0.1",
+      port: 38_443,
+      token: "87654321",
+      pid: process.pid,
+    });
+
+    const status = await client.indexStatus();
+    expect(status.session_count).toBe(0);
+    expect(
+      fetchImpl.mock.calls.some((c) => new URL(String(c[0])).port === "38443"),
+    ).toBe(true);
+    await client.stop();
   });
 });
