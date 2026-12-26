@@ -99,7 +99,13 @@ export function bearerAuthHeader(token: string): Record<string, string> {
 /** Transport errors that may clear after re-reading daemon.endpoint.json. */
 export function isReconnectableDaemonTransportError(err: unknown): boolean {
   if (err instanceof DaemonError) {
+    if (err.code === "timeout") {
+      return false;
+    }
     return err.code === "unauthorized";
+  }
+  if (err instanceof Error && err.name === "AbortError") {
+    return false;
   }
   const code =
     err && typeof err === "object" && "code" in err
@@ -109,7 +115,10 @@ export function isReconnectableDaemonTransportError(err: unknown): boolean {
     return true;
   }
   const msg = err instanceof Error ? err.message : String(err);
-  return /fetch failed|ECONNREFUSED|socket hang up|network/i.test(msg);
+  if (/timed out after \d+ms/i.test(msg)) {
+    return false;
+  }
+  return /fetch failed|ECONNREFUSED|socket hang up/i.test(msg);
 }
 
 export type FetchLike = (
