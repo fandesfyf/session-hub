@@ -62,8 +62,21 @@ describe("quota ccassist parity", () => {
       },
     });
     expect(planLabel).toBe("pro_plus");
+    expect(windows[0]?.id).toBe("plan_included");
+    expect(windows[0]?.label).toMatch(/Included/);
     expect(windows[0]?.usedPct).toBe(42.5);
     expect(windows[0]?.resetsAt).toBe("2026-12-31T00:00:00.000Z");
+  });
+
+  it("parses cursor included + on-demand windows", () => {
+    const { windows } = parseCursorUsageSummary({
+      individualUsage: {
+        plan: { totalPercentUsed: 15 },
+        onDemand: { totalPercentUsed: 3 },
+      },
+    });
+    expect(windows.map((w) => w.id)).toEqual(["plan_included", "on_demand"]);
+    expect(windows[1]?.label).toMatch(/On-Demand/);
   });
 
   it("decrypts Linux v10 cursor-safe-storage with peanuts key", () => {

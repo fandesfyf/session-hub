@@ -32,6 +32,26 @@ function parseResetsAt(raw: unknown): string | undefined {
   return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
 }
 
+function pushPctWindow(
+  windows: QuotaWindowSnapshot[],
+  id: string,
+  label: string,
+  pct: number | undefined,
+  resetsAt?: string,
+): void {
+  if (pct === undefined) {
+    return;
+  }
+  const usedPct = clampUsedPct(pct);
+  windows.push({
+    id,
+    label,
+    usedPct,
+    remainingPct: clampUsedPct(100 - usedPct),
+    ...(resetsAt ? { resetsAt } : {}),
+  });
+}
+
 export function parseCursorUsageSummary(body: unknown): {
   windows: QuotaWindowSnapshot[];
   planLabel?: string;
@@ -62,48 +82,67 @@ export function parseCursorUsageSummary(body: unknown): {
     used !== undefined && limit !== undefined && limit > 0
       ? (used / limit) * 100
       : undefined;
-  let primaryPct: number | undefined =
-    totalDirect ?? ratioPct ?? undefined;
-  if (primaryPct === undefined) {
-    const maxAutoApi = Math.max(autoPct ?? 0, apiPct ?? 0);
-    if (maxAutoApi > 0 || autoPct !== undefined || apiPct !== undefined) {
-      primaryPct = maxAutoApi;
-    }
-  }
-
-  const overall = individual?.overall as Record<string, unknown> | undefined;
-  if (primaryPct === undefined || primaryPct <= 0) {
-    const oUsed = pickNumber(overall, ["used"]);
-    const oLimit = pickNumber(overall, ["limit"]);
-    if (oUsed !== undefined && oLimit !== undefined && oLimit > 0) {
-      primaryPct = (oUsed / oLimit) * 100;
-    }
-  }
-
-  const team = root.teamUsage as Record<string, unknown> | undefined;
-  const pooled = team?.pooled as Record<string, unknown> | undefined;
-  if (primaryPct === undefined) {
-    primaryPct = pickNumber(pooled, [
-      "totalPercentUsed",
-      "used_percent",
-      "utilization",
-    ]);
-  }
 
   const resetsAt =
     parseResetsAt(root.billingCycleEnd) ??
     parseResetsAt(root.billing_cycle_end);
 
   const windows: QuotaWindowSnapshot[] = [];
-  if (primaryPct !== undefined) {
-    const usedPct = clampUsedPct(primaryPct);
-    windows.push({
-      id: "plan",
-      label: "套餐周期",
-      usedPct,
-      remainingPct: clampUsedPct(100 - usedPct),
-      ...(resetsAt ? { resetsAt } : {}),
-    });
+
+  const includedPct = totalDirect ?? ratioPct;
+  if (includedPct !== undefined) {
+    pushPctWindow(
+      windows,
+      "plan_included",
+      "套餐内额度（Included）",
+      includedPct,
+      resetsAt,
+    );
+  } else if (autoPct !== undefined || apiPct !== undefined) {
+    pushPctWindow(
+      windows,
+      "plan_auto",
+      "Auto（编辑器）",
+      autoPct,
+      resetsAt,
+    );
+    pushPctWindow(
+      windows,
+      "plan_api",
+      "API",
+      apiPct,
+      resetsAt,
+    );
+  } else {
+    const overall = individual?.overall as Record<string, unknown> | undefined;
+    const oUsed = pickNumber(overall, ["used"]);
+    const oLimit = pickNumber(overall, ["limit"]);
+    if (oUsed !== undefined && oLimit !== undefined && oLimit > 0) {
+      pushPctWindow(
+        windows,
+        "plan_included",
+        "套餐内额度（Included）",
+        (oUsed / oLimit) * 100,
+        resetsAt,
+      );
+    }
+  }
+
+  if (windows.length === 0) {
+    const team = root.teamUsage as Record<string, unknown> | undefined;
+    const pooled = team?.pooled as Record<string, unknown> | undefined;
+    const pooledPct = pickNumber(pooled, [
+      "totalPercentUsed",
+      "used_percent",
+      "utilization",
+    ]);
+    pushPctWindow(
+      windows,
+      "plan_included",
+      "套餐内额度（Included）",
+      pooledPct,
+      resetsAt,
+    );
   }
 
   const onDemand = individual?.onDemand as Record<string, unknown> | undefined;
@@ -112,15 +151,16 @@ export function parseCursorUsageSummary(body: unknown): {
     "used_percent",
     "utilization",
   ]);
-  if (odPct !== undefined) {
-    const usedPct = clampUsedPct(odPct);
-    windows.push({
-      id: "on_demand",
-      label: "按需",
-      usedPct,
-      remainingPct: clampUsedPct(100 - usedPct),
-    });
-  }
+  const odResets =
+    parseResetsAt(onDemand?.billingCycleEnd) ??
+    parseResetsAt(onDemand?.billing_cycle_end);
+  pushPctWindow(
+    windows,
+    "on_demand",
+    "按量额度（On-Demand）",
+    odPct,
+    odResets,
+  );
 
   return {
     windows,
