@@ -1846,7 +1846,7 @@
   max-width: none;
   flex: 1 1 0;
   min-width: 0;
-  padding: 2px 0;
+  padding: 2px 1px;
   gap: 0;
 }
 
@@ -1960,9 +1960,18 @@
   box-sizing: border-box;
 }
 
+.mode-sidebar .dashboard-toolbar .segmented {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .mode-sidebar .dashboard-toolbar .seg {
-  padding: 3px 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 3px 4px;
   font-size: 11px;
+  text-align: center;
 }
 
 .mode-sidebar .dashboard-toolbar .btn {

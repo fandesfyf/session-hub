@@ -746,7 +746,7 @@ export function App() {
             timeframe={usageTimeframe}
             onTimeframeChange={(tf) => {
               setUsageTimeframe(tf);
-              sendUsageFetch(usageTimeframe);
+              sendUsageFetch(tf);
             }}
             send={bridge.send}
             onRefresh={() => sendUsageFetch(usageTimeframe)}
