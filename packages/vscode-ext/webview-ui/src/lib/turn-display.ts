@@ -1,4 +1,5 @@
 import { splitAssistantThinking } from "./assistant-display.js";
+import { t } from "./i18n.js";
 import type { SessionTurn } from "../types.js";
 
 export function visibleAssistantBody(turn: SessionTurn): string {
@@ -74,15 +75,19 @@ export function formatWorkSpanLabel(seconds: number): string {
   if (seconds >= 3600) {
     const h = Math.floor(seconds / 3600);
     const m = Math.round((seconds % 3600) / 60);
-    return m > 0 ? `工作了 ${h}h ${m}m` : `工作了 ${h}h`;
+    return m > 0
+      ? t("turn.workedHoursMinutes", { h, m })
+      : t("turn.workedHours", { h });
   }
-  if (seconds >= 60) return `工作了 ${Math.round(seconds / 60)}m`;
-  return `工作了 ${seconds}s`;
+  if (seconds >= 60) {
+    return t("turn.workedMinutes", { m: Math.round(seconds / 60) });
+  }
+  return t("turn.workedSeconds", { s: seconds });
 }
 
 export function workSummaryLabel(turns: SessionTurn[]): string {
   const steps = turns.length;
   const secs = workSpanSeconds(turns);
   if (secs !== null) return formatWorkSpanLabel(secs);
-  return `思考与执行 · ${steps} 步`;
+  return t("turn.thinkingSteps", { steps });
 }

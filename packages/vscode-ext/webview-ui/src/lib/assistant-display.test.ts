@@ -15,4 +15,32 @@ describe("splitAssistantThinking", () => {
     expect(thinking).toBeUndefined();
     expect(body).toBe("hello");
   });
+
+  it("merges multiple closed thinking blocks and preserves body", () => {
+    const src = [
+      "[thinking]",
+      "line one",
+      "",
+      "line two",
+      "[/thinking]",
+      "",
+      "[thinking]",
+      "pass two",
+      "[/thinking]",
+      "",
+      "### Title",
+      "- bullet",
+    ].join("\n");
+    const { thinking, body } = splitAssistantThinking(src);
+    expect(thinking).toBe("line one\n\nline two\n\npass two");
+    expect(body).toContain("### Title");
+    expect(body).not.toContain("[thinking]");
+  });
+
+  it("treats closed-only assistant text as thinking with empty body", () => {
+    const src = "[thinking]\nonly plan\n\nmore plan\n[/thinking]";
+    const { thinking, body } = splitAssistantThinking(src);
+    expect(thinking).toBe("only plan\n\nmore plan");
+    expect(body).toBe("");
+  });
 });

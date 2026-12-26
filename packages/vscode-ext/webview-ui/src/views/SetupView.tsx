@@ -123,7 +123,7 @@ export function SetupView({
         <button
           type="button"
           className="btn btn-sm"
-          title="停止旧的后台 shub serve 进程、清理陈旧锁文件并重新拉起"
+          title={t("setup.daemonRestartTip")}
           onClick={() => {
             setInstalling("daemon-restart");
             send({ type: "daemon/restart", requestId: nextRequestId() });
@@ -133,7 +133,9 @@ export function SetupView({
           }}
           disabled={installing === "daemon-restart"}
         >
-          {installing === "daemon-restart" ? "重启中…" : "重启后台守护进程"}
+          {installing === "daemon-restart"
+            ? t("setup.daemonRestarting")
+            : t("setup.daemonRestart")}
         </button>
       </div>
 

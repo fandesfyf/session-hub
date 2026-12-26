@@ -200,7 +200,7 @@ export function SessionDetailView({
             <button
               type="button"
               className="icon-tab"
-              title="重命名"
+              title={t("detail.rename")}
               disabled={!sessionId}
               onClick={() => {
                 if (!sessionId) return;
@@ -217,7 +217,7 @@ export function SessionDetailView({
             <button
               type="button"
               className="icon-tab"
-              title="置顶"
+              title={t("detail.pin")}
               onClick={() =>
                 send({
                   type: "meta",
@@ -329,7 +329,7 @@ export function SessionDetailView({
         <button
           type="button"
           className="icon-tab"
-          title="刷新"
+          title={t("detail.refresh")}
           onClick={() => {
             send({
               type: "session/open",
@@ -384,7 +384,12 @@ export function SessionDetailView({
       </div>
 
       {scrollFab ? (
-        <button type="button" className="scroll-fab" title="回到底部" onClick={scrollToEnd}>
+        <button
+          type="button"
+          className="scroll-fab"
+          title={t("detail.scrollEnd")}
+          onClick={scrollToEnd}
+        >
           <IconScrollDown size={16} />
         </button>
       ) : null}
@@ -411,7 +416,7 @@ export function SessionDetailView({
               <button
                 type="button"
                 className="session-context-dismiss"
-                title="收起"
+                title={t("detail.collapse")}
                 aria-label="收起上下文用量"
                 onClick={() => setContextBarDismissed(true)}
               >
@@ -448,7 +453,11 @@ export function SessionDetailView({
                     type="button"
                     className="session-changes-expand"
                     aria-expanded={changesFooterOpen}
-                    title={changesFooterOpen ? "收起文件列表" : "展开文件列表"}
+                    title={
+                      changesFooterOpen
+                        ? t("detail.collapseFiles")
+                        : t("detail.expandFiles")
+                    }
                     onClick={() => setChangesFooterOpen((v) => !v)}
                   >
                     {changesFooterOpen ? "▾" : "▴"}
@@ -618,7 +627,7 @@ function TurnBlock({
                 <>
                   {thinking ? (
                     <details className="agy-thinking-fold work-summary-fold">
-                      <summary>思考过程</summary>
+                      <summary>{t("turn.thinkingFold")}</summary>
                       <Markdown source={thinking} />
                     </details>
                   ) : null}
@@ -637,7 +646,7 @@ function TurnBlock({
               <button
                 type="button"
                 className="copy-msg-btn"
-                title="复制回复"
+                title={t("detail.copyReply")}
                 onClick={() => onCopy(turn.assistant_text ?? "")}
               >
                 <IconCopy size={12} />

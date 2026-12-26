@@ -17,9 +17,8 @@ import {
   projectFolderName,
   shortenPathForDisplay,
 } from "../lib/sessions-grouping.js";
+import { t } from "../lib/i18n.js";
 import { IconChevron, IconFolder } from "./icons.js";
-
-const ALL_LABEL = "所有项目";
 
 export function ProjectSelectDropdown({
   projects,
@@ -60,7 +59,7 @@ export function ProjectSelectDropdown({
 
   const triggerLabel = value
     ? projectFolderName(selected?.path ?? value)
-    : ALL_LABEL;
+    : t("project.all");
 
   useLayoutEffect(() => {
     if (!open || !triggerRef.current || !panelRef.current) return;
@@ -134,24 +133,24 @@ export function ProjectSelectDropdown({
           : { left: -9999, top: 0, visibility: "hidden" }
       }
       role="listbox"
-      aria-label="选择项目"
+      aria-label={t("project.ariaList")}
     >
       <div className="project-select-search-wrap">
         <input
           ref={searchRef}
-          type="search"
+          type="text"
           className="project-select-search"
           value={search}
-          placeholder="搜索项目或路径…"
+          placeholder={t("project.searchPlaceholder")}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={onSearchKeyDown}
-          aria-label="搜索项目"
+          aria-label={t("project.searchAria")}
         />
         {search ? (
           <button
             type="button"
             className="project-select-search-clear"
-            aria-label="清除搜索"
+            aria-label={t("project.clearSearch")}
             onClick={() => {
               setSearch("");
               searchRef.current?.focus();
@@ -174,7 +173,7 @@ export function ProjectSelectDropdown({
         </span>
         <span className="project-select-row-body">
           <span className="project-select-main">
-            <span className="project-select-name">{ALL_LABEL}</span>
+            <span className="project-select-name">{t("project.all")}</span>
             <span className="project-select-count tabular-nums">
               {totalCount.toLocaleString()}
             </span>
@@ -183,7 +182,7 @@ export function ProjectSelectDropdown({
       </button>
 
       {filtered.length === 0 ? (
-        <p className="project-select-empty muted">无匹配项目</p>
+        <p className="project-select-empty muted">{t("project.noMatch")}</p>
       ) : (
         filtered.map((item) => {
           const isCurrent = isCurrentWorkspace(item.path, currentWorkspace);
@@ -207,7 +206,9 @@ export function ProjectSelectDropdown({
                   <span className="project-select-name-row">
                     <span className="project-select-name">{folder}</span>
                     {isCurrent ? (
-                      <span className="badge-current project-select-badge">当前</span>
+                      <span className="badge-current project-select-badge">
+                        {t("project.current")}
+                      </span>
                     ) : null}
                   </span>
                   <span className="project-select-count tabular-nums">
@@ -235,7 +236,7 @@ export function ProjectSelectDropdown({
         className={`project-select-trigger ${open ? "open" : ""}`}
         aria-expanded={open}
         aria-haspopup="listbox"
-        title={selected?.path ?? ALL_LABEL}
+        title={selected?.path ?? t("project.all")}
         onClick={() => setOpen((v) => !v)}
       >
         {value ? (

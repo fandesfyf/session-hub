@@ -28,6 +28,7 @@ import { AgentsView } from "./views/AgentsView.js";
 import type { SessionChangesPayload } from "./types.js";
 import { isFileChangeDiff } from "./types-guards.js";
 import { setUiLocale } from "./lib/i18n.js";
+import { sumSessionCost } from "./lib/sessions-grouping.js";
 import { shouldApplySessionPayload } from "./lib/session-open-guard.js";
 
 function summariesFromChanges(payload: SessionChangesPayload | null): FileChangeSummary[] {
@@ -603,7 +604,11 @@ export function App() {
     fetchSessionsList();
   }, [fetchSessionsList]);
 
-  const totalCost = usage?.totals?.estimated_cost_usd;
+  const allSessionsLoaded =
+    totalCount > 0 && listSessions.length >= totalCount;
+  const totalCost = allSessionsLoaded
+    ? sumSessionCost(listSessions)
+    : usage?.totals?.estimated_cost_usd;
   const changeFiles = summariesFromChanges(changes);
 
   const sessionsHistory =

@@ -29,6 +29,7 @@
   "main": "./dist/extension.cjs",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "vscode:prepublish": "pnpm run bundle",
     "bundle": "node esbuild.mjs",
     "package": "pnpm run bundle && pnpm exec vsce package --no-dependencies",
     "test": "vitest run --root ../.. --config ../../vitest.config.ts packages/vscode-ext/src",
