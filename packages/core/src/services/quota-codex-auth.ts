@@ -56,6 +56,43 @@ export function readCodexAuth(): CodexAuthSnapshot | undefined {
   return undefined;
 }
 
+const DEFAULT_CODEX_PROVIDERS = new Set([
+  "openai",
+  "chatgpt",
+  "default",
+  "",
+]);
+
+/** Non-default `model_provider` from ~/.codex/config.toml (e.g. custom API gateway). */
+export function readCodexCustomModelProvider(): string | undefined {
+  const candidates = [
+    join(codexHome(), "config.toml"),
+    join(homedir(), ".codex", "config.toml"),
+  ];
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) {
+        continue;
+      }
+      const text = fs.readFileSync(p, "utf8");
+      const match = /^\s*model_provider\s*=\s*["']?([^"'\n#]+)["']?\s*$/im.exec(
+        text,
+      );
+      if (!match) {
+        continue;
+      }
+      const name = match[1]!.trim().toLowerCase();
+      if (DEFAULT_CODEX_PROVIDERS.has(name)) {
+        return undefined;
+      }
+      return match[1]!.trim();
+    } catch {
+      /* next */
+    }
+  }
+  return undefined;
+}
+
 export function codexUsesKeyringStorage(): boolean | undefined {
   const candidates = [
     join(codexHome(), "config.toml"),
