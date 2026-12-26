@@ -17,7 +17,8 @@
   },
   "files": [
     "dist",
-    "bin"
+    "bin",
+    "assets"
   ],
   "engines": {
     "node": ">=20.11.0 <23.0.0"
@@ -33,7 +34,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node scripts/copy-skill-asset.mjs && tsc -p tsconfig.json",
+    "prepack": "node scripts/copy-skill-asset.mjs && pnpm run build",
     "test": "vitest run --root ../.. --config ../../vitest.config.ts packages/cli/src",
     "lint": "eslint src",
     "typecheck": "tsc -p tsconfig.json --noEmit"

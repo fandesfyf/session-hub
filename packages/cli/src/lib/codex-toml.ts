@@ -6,12 +6,18 @@ export function codexConfigTomlPath(home: string): string {
   return path.join(home, ".codex", "config.toml");
 }
 
-export function sessionHubMcpTomlBlock(entry: string, dbPath?: string): string {
+export type McpTomlLaunch = { command: string; args: string[] };
+
+export function sessionHubMcpTomlBlock(
+  launch: McpTomlLaunch,
+  dbPath?: string,
+): string {
   const esc = (s: string): string => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const argsToml = launch.args.map((a) => `"${esc(a)}"`).join(", ");
   const lines = [
     "[mcp_servers.session-hub]",
-    'command = "node"',
-    `args = ["${esc(entry)}"]`,
+    `command = "${esc(launch.command)}"`,
+    `args = [${argsToml}]`,
   ];
   if (dbPath && dbPath.length > 0) {
     lines.push(
@@ -65,10 +71,10 @@ const SESSION_HUB_SECTIONS = new Set([
 
 export function mergeCodexConfigToml(
   existing: string,
-  entry: string,
+  launch: McpTomlLaunch,
   dbPath?: string,
 ): { text: string; changed: boolean } {
-  const block = sessionHubMcpTomlBlock(entry, dbPath);
+  const block = sessionHubMcpTomlBlock(launch, dbPath);
   if (!existing.trim()) {
     return { text: `${block}\n`, changed: true };
   }

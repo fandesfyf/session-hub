@@ -3,7 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { installMcp, installSkill, mergeMcpJson, parseInstallTarget } from "./install.js";
+import {
+  installMcp,
+  installSkill,
+  mergeMcpJson,
+  parseInstallTarget,
+  resolveMcpServerLaunch,
+  skillSourcePath,
+} from "./install.js";
 
 describe("parseInstallTarget", () => {
   it("accepts valid targets", () => {
@@ -20,6 +27,25 @@ describe("parseInstallTarget", () => {
 describe("installSkill", () => {
   it("does not throw for invalid target (validated in CLI)", () => {
     expect(() => installSkill("cursor", true)).not.toThrow();
+  });
+
+  it("skillSourcePath resolves bundled asset or monorepo fallback", () => {
+    const p = skillSourcePath();
+    expect(fs.existsSync(p)).toBe(true);
+    expect(p).toMatch(/SKILL\.md$/);
+  });
+});
+
+describe("resolveMcpServerLaunch", () => {
+  it("prefers monorepo dist entry when present", () => {
+    const launch = resolveMcpServerLaunch();
+    const monorepoEntry = launch.args[0] ?? "";
+    if (launch.command === "node" && monorepoEntry.includes("packages/mcp-server")) {
+      expect(fs.existsSync(monorepoEntry)).toBe(true);
+    } else {
+      expect(launch.command).toBe("npx");
+      expect(launch.args).toEqual(["-y", "@session-hub/mcp-server"]);
+    }
   });
 });
 

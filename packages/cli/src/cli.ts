@@ -63,6 +63,16 @@ export async function runCli(argv: string[]): Promise<number> {
 
   const cmd = argv[0]!;
   const args = [...argv.slice(1)];
+  if (
+    args[0] === "--help" ||
+    args[0] === "-h" ||
+    hasFlag(args, "--help") ||
+    hasFlag(args, "-h")
+  ) {
+    if (printSubcommandHelp(cmd)) {
+      return 0;
+    }
+  }
   const json = wantsJson(argv);
   setCliJsonMode(json);
 
@@ -133,6 +143,31 @@ Commands:
 
 Global: --json  --help  --version
 `);
+}
+
+function printSubcommandHelp(cmd: string): boolean {
+  switch (cmd) {
+    case "install-mcp":
+      process.stdout.write(`shub install-mcp — register Session Hub MCP server
+
+Usage: shub install-mcp [--target cursor|claude|codex|all] [--dry-run] [--json]
+
+  --target   Where to merge MCP config (default: all)
+  --dry-run  Print preview without writing files
+`);
+      return true;
+    case "install-skill":
+      process.stdout.write(`shub install-skill — copy Session Hub SKILL.md into agent skill dirs
+
+Usage: shub install-skill [--target cursor|claude|codex|all] [--dry-run] [--json]
+
+  --target   Agent skill roots to update (default: all)
+  --dry-run  Report destinations without copying
+`);
+      return true;
+    default:
+      return false;
+  }
 }
 
 async function cmdReindex(args: string[], json: boolean): Promise<number> {

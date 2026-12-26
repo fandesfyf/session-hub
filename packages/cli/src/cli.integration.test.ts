@@ -175,6 +175,21 @@ describe(
     expect(await runCli(["install-mcp", "--target", "nope", "--json"])).toBe(1);
   });
 
+  it("install-mcp --help exits 0 without writing MCP config", async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "shub-help-home-"));
+    const cursorMcp = path.join(home, ".cursor", "mcp.json");
+    const prevHome = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      expect(await runCli(["install-mcp", "--help"])).toBe(0);
+      expect(fs.existsSync(cursorMcp)).toBe(false);
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("emits JSON error on failure when --json is set", async () => {
     const { spawnSync } = await import("node:child_process");
     const cliEntry = path.join(repoRoot, "packages/cli/dist/index.js");

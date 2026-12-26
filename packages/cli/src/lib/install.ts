@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +28,8 @@ export function parseInstallTarget(raw: string): InstallTarget {
   );
 }
 
+export type McpServerLaunch = { command: string; args: string[] };
+
 export interface InstallMcpResult {
   target: string;
   config_path: string;
@@ -40,9 +43,32 @@ function repoRootFromModule(): string {
   return path.resolve(here, "../../../..");
 }
 
-export function resolveMcpServerEntry(): string {
+export function resolveMcpServerLaunch(): McpServerLaunch {
   const root = repoRootFromModule();
-  return path.join(root, "packages/mcp-server/dist/index.js");
+  const monorepoEntry = path.join(root, "packages/mcp-server/dist/index.js");
+  if (fs.existsSync(monorepoEntry)) {
+    return { command: "node", args: [monorepoEntry] };
+  }
+  try {
+    const req = createRequire(import.meta.url);
+    const pkgJson = req.resolve("@session-hub/mcp-server/package.json");
+    const entry = path.join(path.dirname(pkgJson), "dist/index.js");
+    if (fs.existsSync(entry)) {
+      return { command: "node", args: [entry] };
+    }
+  } catch {
+    /* published npm path unavailable */
+  }
+  return { command: "npx", args: ["-y", "@session-hub/mcp-server"] };
+}
+
+/** Node entry path when installed from source or npm; else package name for npx. */
+export function resolveMcpServerEntry(): string {
+  const launch = resolveMcpServerLaunch();
+  if (launch.command === "node" && launch.args[0]) {
+    return launch.args[0];
+  }
+  return "@session-hub/mcp-server";
 }
 
 export function resolveClaudeDesktopMcpPath(): string {
@@ -65,10 +91,10 @@ export function resolveClaudeDesktopMcpPath(): string {
 }
 
 function mcpServerBlock(): Record<string, unknown> {
-  const entry = resolveMcpServerEntry();
+  const launch = resolveMcpServerLaunch();
   const block: Record<string, unknown> = {
-    command: "node",
-    args: [entry],
+    command: launch.command,
+    args: launch.args,
   };
   const env: Record<string, string> = {};
   if (process.env.SESSION_HUB_DB_PATH) {
@@ -99,14 +125,14 @@ function mergeCodexToml(
   filePath: string,
   dryRun: boolean,
 ): { changed: boolean; preview_toml: string } {
-  const entry = resolveMcpServerEntry();
+  const launch = resolveMcpServerLaunch();
   const dbPath = process.env.SESSION_HUB_DB_PATH;
   const existing = fs.existsSync(filePath)
     ? fs.readFileSync(filePath, "utf8")
     : "";
   const { text, changed } = mergeCodexConfigToml(
     existing,
-    entry,
+    launch,
     dbPath && dbPath.length > 0 ? dbPath : undefined,
   );
   if (changed && !dryRun) {
@@ -168,7 +194,7 @@ export function installMcp(
           ? {
               toml: preview_toml,
               block: sessionHubMcpTomlBlock(
-                resolveMcpServerEntry(),
+                resolveMcpServerLaunch(),
                 process.env.SESSION_HUB_DB_PATH,
               ),
             }
@@ -188,7 +214,14 @@ export function installMcp(
   return out;
 }
 
-function skillSourcePath(): string {
+export function skillSourcePath(): string {
+  const bundled = path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../assets/skills/session-hub/SKILL.md",
+  );
+  if (fs.existsSync(bundled)) {
+    return bundled;
+  }
   return path.join(repoRootFromModule(), "skills/session-hub/SKILL.md");
 }
 

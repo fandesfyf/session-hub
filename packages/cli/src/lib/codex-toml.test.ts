@@ -4,7 +4,8 @@ import { mergeCodexConfigToml, sessionHubMcpTomlBlock } from "./codex-toml.js";
 
 describe("codex config.toml merge", () => {
   it("appends session-hub block to empty file", () => {
-    const { text, changed } = mergeCodexConfigToml("", "/entry.js");
+    const launch = { command: "node", args: ["/entry.js"] };
+    const { text, changed } = mergeCodexConfigToml("", launch);
     expect(changed).toBe(true);
     expect(text).toContain("[mcp_servers.session-hub]");
     expect(text).toContain('args = ["/entry.js"]');
@@ -21,8 +22,9 @@ args = ["/old.js"]
 [mcp_servers.session-hub.env]
 SESSION_HUB_DB_PATH = "/tmp/a"
 `;
-    const first = mergeCodexConfigToml(initial, "/new.js", "/db/x");
-    const second = mergeCodexConfigToml(first.text, "/new.js", "/db/x");
+    const launch = { command: "node", args: ["/new.js"] };
+    const first = mergeCodexConfigToml(initial, launch, "/db/x");
+    const second = mergeCodexConfigToml(first.text, launch, "/db/x");
     expect(first.changed).toBe(true);
     expect(second.changed).toBe(false);
     expect(first.text).toContain('[mcp_servers.session-hub]');
@@ -40,7 +42,10 @@ approval_policy = "on-request"
 [other]
 x = 1
 `;
-    const { text, changed } = mergeCodexConfigToml(initial, "/e.js");
+    const { text, changed } = mergeCodexConfigToml(initial, {
+      command: "node",
+      args: ["/e.js"],
+    });
     expect(changed).toBe(true);
     expect(text).toContain('model = "gpt-5"');
     expect(text).toContain("approval_policy");
@@ -50,7 +55,7 @@ x = 1
   });
 
   it("preview block omits env when db path unset", () => {
-    const block = sessionHubMcpTomlBlock("/e.js");
+    const block = sessionHubMcpTomlBlock({ command: "node", args: ["/e.js"] });
     expect(block).not.toContain(".env]");
   });
 });
