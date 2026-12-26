@@ -23,6 +23,25 @@ function withTempHome(): string {
   return home;
 }
 
+const claudeGatewayEnvKeys = [
+  "ANTHROPIC_BASE_URL",
+  "CLAUDE_API_BASE",
+  "ANTHROPIC_API_KEY",
+  "CLAUDE_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "CLAUDE_OAUTH_TOKEN",
+  "CLAUDE_CONFIG_DIR",
+] as const;
+
+function isolateClaudeGatewayEnv(): void {
+  for (const key of claudeGatewayEnvKeys) {
+    vi.stubEnv(key, "");
+  }
+  delete process.env.ANTHROPIC_BASE_URL;
+  delete process.env.CLAUDE_API_BASE;
+}
+
 afterEach(() => {
   for (const home of tempHomes.splice(0)) {
     fs.rmSync(home, { recursive: true, force: true });
@@ -43,6 +62,7 @@ const JWT = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0In0.sig";
 
 describe("quota-fetcher", () => {
   it("parses Claude oauth usage and strips secrets from raw_json", async () => {
+    isolateClaudeGatewayEnv();
     const home = withTempHome();
     fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
     fs.writeFileSync(
@@ -144,10 +164,19 @@ describe("quota-fetcher", () => {
   });
 
   it("refreshProviderQuotas catches network errors", async () => {
+    isolateClaudeGatewayEnv();
+    vi.stubEnv("HTTP_PROXY", "");
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("ALL_PROXY", "");
+    vi.stubEnv("http_proxy", "");
+    vi.stubEnv("https_proxy", "");
+    vi.stubEnv("all_proxy", "");
     const home = withTempHome();
-    fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
+    const codexHome = path.join(home, ".codex");
+    vi.stubEnv("CODEX_HOME", codexHome);
+    fs.mkdirSync(codexHome, { recursive: true });
     fs.writeFileSync(
-      path.join(home, ".codex", "auth.json"),
+      path.join(codexHome, "auth.json"),
       JSON.stringify({ access_token: JWT }),
     );
     const fetchImpl = vi.fn(async () => {
@@ -164,7 +193,8 @@ describe("quota-fetcher", () => {
       },
       fetchImpl,
     });
-    expect(results[0]?.status).toBe("error");
+    const codex = results.find((r) => r.provider === "codex");
+    expect(codex?.status).toBe("error");
   });
 
   it("never writes tokens into snapshot for synthetic error results", () => {

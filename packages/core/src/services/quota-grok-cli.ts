@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFileStdout } from "./exec-file-async.js";
 
 import type { QuotaWindowSnapshot } from "./quota-fetch-types.js";
 
@@ -99,16 +99,13 @@ function normalizeIso(raw: string): string | undefined {
   return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
 }
 
-export function fetchGrokUsageViaCli(): unknown | undefined {
-  const result = spawnSync("grok", ["usage", "--json"], {
-    encoding: "utf8",
-    timeout: 15_000,
-  });
-  if (result.status !== 0 || !result.stdout?.trim()) {
+export async function fetchGrokUsageViaCli(): Promise<unknown | undefined> {
+  const stdout = await execFileStdout("grok", ["usage", "--json"], 15_000);
+  if (!stdout) {
     return undefined;
   }
   try {
-    return JSON.parse(result.stdout) as unknown;
+    return JSON.parse(stdout) as unknown;
   } catch {
     return undefined;
   }

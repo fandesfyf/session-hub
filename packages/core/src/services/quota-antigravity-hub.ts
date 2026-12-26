@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFileStdout } from "./exec-file-async.js";
 
 import type { QuotaFetchFn } from "./quota-fetch-http.js";
 import { quotaFetchInit } from "./quota-fetch-http.js";
@@ -314,15 +314,12 @@ export function planLabelFromAntigravityStatus(body: unknown): string | undefine
 }
 
 export async function fetchAntigravityQuotaViaAgy(): Promise<unknown | undefined> {
-  const result = spawnSync("agy", ["usage", "--json"], {
-    encoding: "utf8",
-    timeout: 15_000,
-  });
-  if (result.status !== 0 || !result.stdout?.trim()) {
+  const stdout = await execFileStdout("agy", ["usage", "--json"], 15_000);
+  if (!stdout) {
     return undefined;
   }
   try {
-    return JSON.parse(result.stdout) as unknown;
+    return JSON.parse(stdout) as unknown;
   } catch {
     return undefined;
   }

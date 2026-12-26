@@ -1,10 +1,9 @@
-import { execFileSync } from "node:child_process";
-
 import {
   CURSOR_LINUX_SECRET_ATTR_CANDIDATES,
   createDefaultLinuxSecretToolLookup,
   pythonSecretServiceLookupByLabels,
 } from "./quota-cursor-linux-secret.js";
+import { execFileStdout } from "./exec-file-async.js";
 import { createDecipheriv, pbkdf2Sync } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,7 +19,7 @@ export const LINUX_V10_KEY = pbkdf2Sha1("peanuts", 1);
 
 export type SecretToolLookup = (
   attrs: Record<string, string>,
-) => string | undefined;
+) => string | undefined | Promise<string | undefined>;
 
 export type DpapiDecryptFn = (blob: Buffer) => Buffer | undefined;
 
@@ -103,31 +102,23 @@ export function resolveCursorStateVscdbPath(): string | undefined {
   return undefined;
 }
 
-function defaultSecretToolLookup(attrs: Record<string, string>): string | undefined {
+async function defaultSecretToolLookup(
+  attrs: Record<string, string>,
+): Promise<string | undefined> {
   if (process.platform === "linux") {
     return createDefaultLinuxSecretToolLookup()(attrs);
   }
-  try {
-    const args = ["lookup"];
-    for (const [k, v] of Object.entries(attrs)) {
-      args.push(k, v);
-    }
-    const out = execFileSync("secret-tool", args, {
-      encoding: "utf8",
-      timeout: 5000,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    const trimmed = out.trim();
-    return trimmed || undefined;
-  } catch {
-    return undefined;
+  const args = ["lookup"];
+  for (const [k, v] of Object.entries(attrs)) {
+    args.push(k, v);
   }
+  return execFileStdout("secret-tool", args, 5000);
 }
 
-function linuxV11Key(
+async function linuxV11Key(
   lookup: SecretToolLookup,
   useLabelFallback: boolean,
-): Buffer | undefined {
+): Promise<Buffer | undefined> {
   const candidates =
     process.platform === "linux"
       ? CURSOR_LINUX_SECRET_ATTR_CANDIDATES
@@ -145,13 +136,13 @@ function linuxV11Key(
         ];
   let pass: string | undefined;
   for (const attrs of candidates) {
-    pass = lookup(attrs);
+    pass = await lookup(attrs);
     if (pass) {
       break;
     }
   }
   if (!pass && useLabelFallback && process.platform === "linux") {
-    pass = pythonSecretServiceLookupByLabels(
+    pass = await pythonSecretServiceLookupByLabels(
       ["Chromium Safe Storage", "Cursor Safe Storage"],
       "Cursor",
     );
@@ -209,36 +200,34 @@ function decryptWindowsGcm(key: Buffer, encrypted: Buffer): Buffer | undefined {
   }
 }
 
-function macosKeychainPassword(): string | undefined {
+async function macosKeychainPassword(): Promise<string | undefined> {
   if (process.platform !== "darwin") {
     return undefined;
   }
-  try {
-    for (const account of ["Cursor Key", "Cursor"]) {
-      try {
-        const out = execFileSync(
-          "/usr/bin/security",
-          ["find-generic-password", "-s", "Cursor Safe Storage", "-a", account, "-w"],
-          { encoding: "utf8", timeout: 8000 },
-        );
-        const trimmed = out.trim();
-        if (trimmed) {
-          return trimmed;
-        }
-      } catch {
-        /* try next account */
-      }
+  for (const account of ["Cursor Key", "Cursor"]) {
+    const trimmed = await execFileStdout(
+      "/usr/bin/security",
+      [
+        "find-generic-password",
+        "-s",
+        "Cursor Safe Storage",
+        "-a",
+        account,
+        "-w",
+      ],
+      8000,
+    );
+    if (trimmed) {
+      return trimmed;
     }
-  } catch {
-    return undefined;
   }
   return undefined;
 }
 
-export function decryptCursorSafeStoragePayload(
+export async function decryptCursorSafeStoragePayload(
   encryptedB64: string,
   deps: CursorSafeStorageDeps = {},
-): string | undefined {
+): Promise<string | undefined> {
   const readFile = deps.readFile ?? ((p: string) => fs.readFileSync(p, "utf8"));
   const lookup = deps.secretToolLookup ?? defaultSecretToolLookup;
   const useLabelFallback = deps.secretToolLookup === undefined;
@@ -258,7 +247,7 @@ export function decryptCursorSafeStoragePayload(
   if (platform === "linux") {
     if (prefix.equals(V11)) {
       const key =
-        linuxV11Key(lookup, useLabelFallback) ?? pbkdf2Sha1("", 1);
+        (await linuxV11Key(lookup, useLabelFallback)) ?? pbkdf2Sha1("", 1);
       const plain = plaintextUtf8(decryptAes128Cbc(key, body));
       if (plain) {
         return plain;
@@ -268,7 +257,7 @@ export function decryptCursorSafeStoragePayload(
   }
 
   if (platform === "darwin") {
-    const password = macosKeychainPassword();
+    const password = await macosKeychainPassword();
     if (!password) {
       return undefined;
     }
@@ -301,10 +290,10 @@ export function decryptCursorSafeStoragePayload(
 }
 
 /** Parse `cursor-safe-storage:v1:<base64>` wrapper from state.vscdb. */
-export function unwrapCursorSafeStorageToken(
+export async function unwrapCursorSafeStorageToken(
   stored: string,
   deps?: CursorSafeStorageDeps,
-): string | undefined {
+): Promise<string | undefined> {
   const trimmed = stored.trim();
   const marker = "cursor-safe-storage:v1:";
   const idx = trimmed.indexOf(marker);

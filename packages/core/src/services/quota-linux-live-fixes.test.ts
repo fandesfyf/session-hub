@@ -17,7 +17,7 @@ import {
   PYTHON_DBUS_LOOKUP_SCRIPT,
   PYTHON_LABEL_LOOKUP_SCRIPT,
   PYTHON_OPEN_PLAIN_SESSION_HELPER,
-  secretToolLookupSync,
+  secretToolLookup,
 } from "./quota-cursor-linux-secret.js";
 import { decryptCursorSafeStoragePayload } from "./quota-cursor-safe-storage.js";
 import {
@@ -68,20 +68,20 @@ describe("Linux live quota fixes", () => {
     ).toBe(true);
   });
 
-  it("linuxSecretPasswordLookup uses secret-tool then python without logging secrets", () => {
+  it("linuxSecretPasswordLookup uses secret-tool then python without logging secrets", async () => {
     const execCalls: string[][] = [];
-    const execFile = vi.fn((cmd: string, args: string[]) => {
+    const execFile = vi.fn(async (cmd: string, args: string[]) => {
       execCalls.push([cmd, ...args]);
       if (cmd === "secret-tool") {
         throw new Error("missing");
       }
       if (cmd === "python3") {
-        return "keyring-pass-from-python\n";
+        return { stdout: "keyring-pass-from-python\n", stderr: "" };
       }
       throw new Error("unexpected");
-    }) as unknown as typeof import("node:child_process").execFileSync;
+    }) as unknown as import("./exec-file-async.js").ExecFileAsync;
 
-    const pass = linuxSecretPasswordLookup(
+    const pass = await linuxSecretPasswordLookup(
       { application: "Cursor" },
       { execFile, platform: "linux" },
     );
@@ -92,7 +92,7 @@ describe("Linux live quota fixes", () => {
     expect(serialized).not.toContain("keyring-pass-from-python");
   });
 
-  it("decrypts Linux v11 with application=Cursor key via injected lookup", () => {
+  it("decrypts Linux v11 with application=Cursor key via injected lookup", async () => {
     const password = "real-cursor-keyring-secret";
     const key = pbkdf2Sync(password, Buffer.from("saltysalt"), 1, 16, "sha1");
     const iv = Buffer.alloc(16, 0x20);
@@ -103,7 +103,7 @@ describe("Linux live quota fixes", () => {
       cipher.update(plaintext, "utf8"),
       cipher.final(),
     ]);
-    const out = decryptCursorSafeStoragePayload(encrypted.toString("base64"), {
+    const out = await decryptCursorSafeStoragePayload(encrypted.toString("base64"), {
       secretToolLookup: (attrs) =>
         attrs.application === "Cursor" ? password : undefined,
     });
@@ -231,7 +231,7 @@ describe("Linux live quota fixes", () => {
     vi.spyOn(
       await import("./quota-grok-cli.js"),
       "fetchGrokUsageViaCli",
-    ).mockReturnValue({
+    ).mockResolvedValue({
       status: "ok",
       plan: "Pro+",
       period: "monthly",
@@ -257,7 +257,7 @@ describe("Linux live quota fixes", () => {
     );
     const usageSpy = vi
       .spyOn(await import("./quota-grok-cli.js"), "fetchGrokUsageViaCli")
-      .mockReturnValue({
+      .mockResolvedValue({
         status: "ok",
         plan: "Pro",
         usedPercent: 5,
@@ -402,12 +402,12 @@ describe("Linux live quota fixes", () => {
     expect(PYTHON_DBUS_LOOKUP_SCRIPT).not.toContain("via_ctypes");
   });
 
-  it("secretToolLookupSync never throws when secret-tool is absent", () => {
-    const execFile = vi.fn(() => {
+  it("secretToolLookup never throws when secret-tool is absent", async () => {
+    const execFile = vi.fn(async () => {
       throw new Error("ENOENT");
-    }) as unknown as typeof import("node:child_process").execFileSync;
-    expect(
-      secretToolLookupSync({ application: "Cursor" }, execFile),
-    ).toBeUndefined();
+    }) as unknown as import("./exec-file-async.js").ExecFileAsync;
+    await expect(
+      secretToolLookup({ application: "Cursor" }, execFile),
+    ).resolves.toBeUndefined();
   });
 });

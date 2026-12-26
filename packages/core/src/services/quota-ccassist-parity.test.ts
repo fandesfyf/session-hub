@@ -79,7 +79,7 @@ describe("quota ccassist parity", () => {
     expect(windows[1]?.label).toMatch(/On-Demand/);
   });
 
-  it("decrypts Linux v10 cursor-safe-storage with peanuts key", () => {
+  it("decrypts Linux v10 cursor-safe-storage with peanuts key", async () => {
     const key = pbkdf2Sync("peanuts", Buffer.from("saltysalt"), 1, 16, "sha1");
     const iv = Buffer.alloc(16, 0x20);
     const plaintext = "plain-cursor-jwt-token";
@@ -89,7 +89,7 @@ describe("quota ccassist parity", () => {
       cipher.update(plaintext, "utf8"),
       cipher.final(),
     ]);
-    const out = decryptCursorSafeStoragePayload(encrypted.toString("base64"), {
+    const out = await decryptCursorSafeStoragePayload(encrypted.toString("base64"), {
       secretToolLookup: () => undefined,
     });
     expect(out).toBe(plaintext);

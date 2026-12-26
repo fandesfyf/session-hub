@@ -95,9 +95,9 @@ export function readCursorItemString(
   }
 }
 
-export function resolveCursorAccessToken(
+export async function resolveCursorAccessToken(
   deps?: CursorSafeStorageDeps,
-): { token: string; source: "vscdb" | "env" } | undefined {
+): Promise<{ token: string; source: "vscdb" | "env" } | undefined> {
   const envRaw =
     process.env.CURSOR_SESSION_TOKEN?.trim() ||
     process.env.CURSOR_API_KEY?.trim();
@@ -120,9 +120,9 @@ export function resolveCursorAccessToken(
     return { token: access, source: "vscdb" };
   }
   const decrypted =
-    unwrapCursorSafeStorageToken(access, deps) ??
+    (await unwrapCursorSafeStorageToken(access, deps)) ??
     (access.includes(":")
-      ? decryptCursorSafeStoragePayload(
+      ? await decryptCursorSafeStoragePayload(
           access.split(":").pop() ?? "",
           deps,
         )

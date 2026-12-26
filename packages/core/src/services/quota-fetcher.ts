@@ -357,7 +357,7 @@ export async function fetchCursorQuota(
 ): Promise<ProviderQuotaResult> {
   const membership = lookupCursorMembershipSnapshot();
   const planLabel = membership?.membershipType;
-  const resolved = resolveCursorAccessToken();
+  const resolved = await resolveCursorAccessToken();
 
   if (!resolved && !planLabel) {
     return failResult("cursor", "not_logged_in", "未登录 Cursor", {
@@ -440,7 +440,7 @@ export async function fetchClaudeQuota(
   options?: { bypassCache?: boolean },
 ): Promise<ProviderQuotaResult> {
   const customGateway = detectClaudeCustomAnthropicGateway();
-  const creds = loadClaudeCredentials();
+  const creds = await loadClaudeCredentials();
   if (!creds) {
     if (customGateway) {
       return failResult(
@@ -483,7 +483,7 @@ export async function fetchClaudeQuota(
     res.status === 401 &&
     !options?.bypassCache
   ) {
-    const refreshed = loadClaudeCredentials();
+    const refreshed = await loadClaudeCredentials();
     if (refreshed?.accessToken) {
       token = refreshed.accessToken;
       res = await attempt();
@@ -731,8 +731,10 @@ export async function fetchAntigravityQuota(
   );
 }
 
-function grokResultFromCli(message: string): ProviderQuotaResult | undefined {
-  const body = fetchGrokUsageViaCli();
+async function grokResultFromCli(
+  message: string,
+): Promise<ProviderQuotaResult | undefined> {
+  const body = await fetchGrokUsageViaCli();
   if (!body) {
     return undefined;
   }
@@ -757,7 +759,7 @@ export async function fetchGrokQuota(
   if (!entry) {
     const authPath = join(homedir(), ".grok", "auth.json");
     if (!authFileExists([authPath])) {
-      const cliOnly = grokResultFromCli("来自 grok usage --json");
+      const cliOnly = await grokResultFromCli("来自 grok usage --json");
       if (cliOnly) {
         return cliOnly;
       }
@@ -765,7 +767,7 @@ export async function fetchGrokQuota(
         reason: "missing_credentials",
       });
     }
-    const cliFallback = grokResultFromCli("来自 grok usage --json");
+    const cliFallback = await grokResultFromCli("来自 grok usage --json");
     if (cliFallback) {
       return cliFallback;
     }
@@ -775,7 +777,7 @@ export async function fetchGrokQuota(
   }
 
   if (readGrokAuthUsesCursorOidc()) {
-    const cliPrimary = grokResultFromCli("来自 grok usage --json（Cursor OIDC）");
+    const cliPrimary = await grokResultFromCli("来自 grok usage --json（Cursor OIDC）");
     if (cliPrimary) {
       return cliPrimary;
     }
@@ -798,7 +800,7 @@ export async function fetchGrokQuota(
     const grpcErr = grpcWebStatusIndicatesError(res.headers);
     const buf = new Uint8Array(await res.arrayBuffer());
     if (!res.ok) {
-      const cli = grokResultFromCli("gRPC 失败，已回退 grok usage --json");
+      const cli = await grokResultFromCli("gRPC 失败，已回退 grok usage --json");
       if (cli) {
         return cli;
       }
@@ -810,7 +812,7 @@ export async function fetchGrokQuota(
       );
     }
     if (grpcErr.failed) {
-      const cli = grokResultFromCli(
+      const cli = await grokResultFromCli(
         "gRPC 鉴权失败，已回退 grok usage --json",
       );
       if (cli) {
@@ -825,7 +827,7 @@ export async function fetchGrokQuota(
     }
     const windows = parseGrokCreditsGrpcWebBody(buf);
     if (windows.length === 0) {
-      const cli = grokResultFromCli("gRPC 响应为空，已回退 grok usage --json");
+      const cli = await grokResultFromCli("gRPC 响应为空，已回退 grok usage --json");
       if (cli) {
         return cli;
       }
@@ -840,7 +842,7 @@ export async function fetchGrokQuota(
       recordedAt: nowIso(),
     };
   } catch {
-    const cli = grokResultFromCli("网络错误，已回退 grok usage --json");
+    const cli = await grokResultFromCli("网络错误，已回退 grok usage --json");
     if (cli) {
       return cli;
     }

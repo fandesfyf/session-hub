@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileStdout } from "./exec-file-async.js";
 import fs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -61,7 +61,9 @@ function credentialFileCandidates(): string[] {
   return out;
 }
 
-function readMacosKeychainCredentials(): ClaudeCredentialSnapshot | undefined {
+async function readMacosKeychainCredentials(): Promise<
+  ClaudeCredentialSnapshot | undefined
+> {
   if (process.platform !== "darwin") {
     return undefined;
   }
@@ -76,28 +78,24 @@ function readMacosKeychainCredentials(): ClaudeCredentialSnapshot | undefined {
       services.push(`Claude Code-credentials-${hash}`);
     }
     for (const service of services) {
-      try {
-        const raw = execFileSync(
-          "/usr/bin/security",
-          ["find-generic-password", "-s", service, "-w"],
-          { encoding: "utf8", timeout: 8000 },
-        ).trim();
-        if (!raw) {
-          continue;
-        }
-        const { token, expiresAtMs, subscriptionType } = tokenFromCredentialsJson(
-          JSON.parse(raw),
-        );
-        if (token) {
-          return {
-            accessToken: token,
-            ...(expiresAtMs !== undefined ? { expiresAtMs } : {}),
-            ...(subscriptionType ? { subscriptionType } : {}),
-            source: "keychain",
-          };
-        }
-      } catch {
-        /* next service */
+      const raw = await execFileStdout(
+        "/usr/bin/security",
+        ["find-generic-password", "-s", service, "-w"],
+        8000,
+      );
+      if (!raw) {
+        continue;
+      }
+      const { token, expiresAtMs, subscriptionType } = tokenFromCredentialsJson(
+        JSON.parse(raw),
+      );
+      if (token) {
+        return {
+          accessToken: token,
+          ...(expiresAtMs !== undefined ? { expiresAtMs } : {}),
+          ...(subscriptionType ? { subscriptionType } : {}),
+          source: "keychain",
+        };
       }
     }
   } catch {
@@ -110,7 +108,9 @@ export function isNonEmptyBearerToken(token: string): boolean {
   return token.trim().length > 0;
 }
 
-export function loadClaudeCredentials(): ClaudeCredentialSnapshot | undefined {
+export async function loadClaudeCredentials(): Promise<
+  ClaudeCredentialSnapshot | undefined
+> {
   for (const key of ["CLAUDE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) {
     const env = process.env[key]?.trim();
     if (env && isNonEmptyBearerToken(env)) {
@@ -141,5 +141,5 @@ export function loadClaudeCredentials(): ClaudeCredentialSnapshot | undefined {
     }
   }
 
-  return readMacosKeychainCredentials();
+  return await readMacosKeychainCredentials();
 }

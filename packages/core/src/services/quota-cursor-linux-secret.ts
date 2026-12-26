@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import type { ExecFileAsync } from "./exec-file-async.js";
+import { execFileStdout } from "./exec-file-async.js";
 
 /** Attribute sets Chromium/Electron uses for Cursor on Linux (case-sensitive). */
 export const CURSOR_LINUX_SECRET_ATTR_CANDIDATES: ReadonlyArray<
@@ -24,10 +25,8 @@ export const CURSOR_LINUX_SECRET_ATTR_CANDIDATES: ReadonlyArray<
   },
 ];
 
-export type SecretExecFn = typeof execFileSync;
-
 export interface LinuxSecretLookupDeps {
-  execFile?: SecretExecFn;
+  execFile?: ExecFileAsync;
   platform?: NodeJS.Platform;
 }
 
@@ -41,25 +40,15 @@ def _open_plain_session(svc):
         return svc.OpenSession("plain", dbus.String(""))[1]
 `.trim();
 
-export function secretToolLookupSync(
+export async function secretToolLookup(
   attrs: Record<string, string>,
-  execFile: SecretExecFn = execFileSync,
-): string | undefined {
-  try {
-    const args = ["lookup"];
-    for (const [k, v] of Object.entries(attrs)) {
-      args.push(k, v);
-    }
-    const out = execFile("secret-tool", args, {
-      encoding: "utf8",
-      timeout: 5000,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    const trimmed = out.trim();
-    return trimmed || undefined;
-  } catch {
-    return undefined;
+  execFile?: ExecFileAsync,
+): Promise<string | undefined> {
+  const args = ["lookup"];
+  for (const [k, v] of Object.entries(attrs)) {
+    args.push(k, v);
   }
+  return execFileStdout("secret-tool", args, 5000, execFile);
 }
 
 export const PYTHON_DBUS_LOOKUP_SCRIPT = `
@@ -124,94 +113,76 @@ sys.exit(1)
 `.trim();
 
 /** Best-effort Secret Service read without secret-tool (stdout only, no disk). */
-export function pythonLibsecretLookupSync(
+export async function pythonLibsecretLookup(
   attrs: Record<string, string>,
-  execFile: SecretExecFn = execFileSync,
-): string | undefined {
-  try {
-    const out = execFile(
-      "python3",
-      ["-c", PYTHON_DBUS_LOOKUP_SCRIPT, JSON.stringify(attrs)],
-      {
-        encoding: "utf8",
-        timeout: 8000,
-        stdio: ["ignore", "pipe", "ignore"],
-      },
-    );
-    const trimmed = out.trim();
-    return trimmed || undefined;
-  } catch {
-    return undefined;
-  }
+  execFile?: ExecFileAsync,
+): Promise<string | undefined> {
+  return execFileStdout(
+    "python3",
+    ["-c", PYTHON_DBUS_LOOKUP_SCRIPT, JSON.stringify(attrs)],
+    8000,
+    execFile,
+  );
 }
 
 /** Label-based search when attribute lookup misses (Chromium Safe Storage). */
-export function pythonSecretServiceLookupByLabels(
+export async function pythonSecretServiceLookupByLabels(
   labels: string[],
   application: string,
-  execFile: SecretExecFn = execFileSync,
-): string | undefined {
+  execFile?: ExecFileAsync,
+): Promise<string | undefined> {
   for (const app of [application, application === "Cursor" ? "cursor" : "Cursor"]) {
-    try {
-      const out = execFile(
-        "python3",
-        ["-c", PYTHON_LABEL_LOOKUP_SCRIPT, JSON.stringify(labels), app],
-        {
-          encoding: "utf8",
-          timeout: 8000,
-          stdio: ["ignore", "pipe", "ignore"],
-        },
-      );
-      const trimmed = out.trim();
-      if (trimmed) {
-        return trimmed;
-      }
-    } catch {
-      /* try next */
+    const out = await execFileStdout(
+      "python3",
+      ["-c", PYTHON_LABEL_LOOKUP_SCRIPT, JSON.stringify(labels), app],
+      8000,
+      execFile,
+    );
+    if (out) {
+      return out;
     }
   }
   return undefined;
 }
 
-export function linuxSecretPasswordLookup(
+export async function linuxSecretPasswordLookup(
   attrs: Record<string, string>,
   deps: LinuxSecretLookupDeps = {},
-): string | undefined {
-  const execFile = deps.execFile ?? execFileSync;
+): Promise<string | undefined> {
+  const execFile = deps.execFile;
   const platform = deps.platform ?? process.platform;
   if (platform !== "linux") {
     return undefined;
   }
   return (
-    secretToolLookupSync(attrs, execFile) ??
-    pythonLibsecretLookupSync(attrs, execFile)
+    (await secretToolLookup(attrs, execFile)) ??
+    (await pythonLibsecretLookup(attrs, execFile))
   );
 }
 
-export function lookupCursorLinuxSafeStoragePassword(
+export async function lookupCursorLinuxSafeStoragePassword(
   deps: LinuxSecretLookupDeps = {},
-): string | undefined {
-  const execFile = deps.execFile ?? execFileSync;
+): Promise<string | undefined> {
+  const execFile = deps.execFile;
   const platform = deps.platform ?? process.platform;
   if (platform !== "linux") {
     return undefined;
   }
   for (const attrs of CURSOR_LINUX_SECRET_ATTR_CANDIDATES) {
-    const pass = linuxSecretPasswordLookup(attrs, { execFile, platform });
+    const pass = await linuxSecretPasswordLookup(attrs, { execFile, platform });
     if (pass) {
       return pass;
     }
   }
-  const byLabel = pythonSecretServiceLookupByLabels(
+  return pythonSecretServiceLookupByLabels(
     ["Chromium Safe Storage", "Cursor Safe Storage"],
     "Cursor",
     execFile,
   );
-  return byLabel;
 }
 
 export function createDefaultLinuxSecretToolLookup(
   deps: LinuxSecretLookupDeps = {},
-): (attrs: Record<string, string>) => string | undefined {
+): (attrs: Record<string, string>) => Promise<string | undefined> {
   return (attrs) => linuxSecretPasswordLookup(attrs, deps);
 }
