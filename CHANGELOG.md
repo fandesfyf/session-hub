@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.2] - 2026-12-26
+
+### Added & Improved
+
+- **Redesigned icon**: new geometric converging-hub `128×128` `icon.png` and transparent monochrome Activity Bar `icon.svg`.
+- **Searchable project picker**: replaced native `<select>` with custom `ProjectSelectDropdown` (portal popover, live filter by folder name or `~` path, current workspace pinned, session counts).
+- **Single-row group headers & Antigravity workspace**: inferred `cwd` from Antigravity tool calls (falling back to `~`), single left-aligned row with folder name, truncated path, and copy-path button.
+- **Session detail polish**: fixed `h1–h6` headings, nested lists, and link-safe Markdown; folded consecutive intermediate thinking/tool turns into one summary row; exposed real turn timestamps/models and dropped bare `— · provider` footers; added header button tooltips and typography polish.
+- **Daemon reconnect & Dashboard**: clicking offline status bar item triggers `session-hub.reconnectDaemon`; added offline reconnect bar on Dashboard; collapsed "By Model" chart past Top 8 with expand/collapse toggle.
+- **Open VSX publishing**: automated publishing to Open VSX on `v*` tags via `OVSX_TOKEN`.
+
 ## [0.1.1] - 2026-12-25
 
 ### Fixed
@@ -31,5 +42,6 @@ First stable release of **session-hub**: local, offline, cross-CLI AI coding ses
 
 - `@session-hub/core`, `@session-hub/cli`, `@session-hub/mcp-server`, and marketplace VSIX `session-hub` **0.1.0**.
 
+[0.1.2]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.2
 [0.1.1]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.1
 [0.1.0]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.0

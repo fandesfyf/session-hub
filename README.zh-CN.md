@@ -35,14 +35,14 @@ shub install-skill --target cursor
 
 ### 2. 安装 VS Code / Cursor 插件（GitHub Releases）
 
-插件商店（VS Code Marketplace / Open VSX）正在上架中。当前 `v0.1.1` 请从 [GitHub Releases](https://github.com/fandesfyf/session-hub/releases/latest) 下载 `session-hub-0.1.1.vsix` 后本地安装：
+插件商店（VS Code Marketplace / Open VSX）正在上架中。当前 `v0.1.2` 请从 [GitHub Releases](https://github.com/fandesfyf/session-hub/releases/latest) 下载 `session-hub-0.1.2.vsix` 后本地安装：
 
 ```bash
 # VS Code
-code --install-extension session-hub-0.1.1.vsix --force
+code --install-extension session-hub-0.1.2.vsix --force
 
 # Cursor
-cursor --install-extension session-hub-0.1.1.vsix --force
+cursor --install-extension session-hub-0.1.2.vsix --force
 ```
 
 请确保已完成第 1 步安装全局 `shub`（或在插件设置中指定 `sessionHub.shubPath`），安装后执行一次 **Reload Window**。
