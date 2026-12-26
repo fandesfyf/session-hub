@@ -31,6 +31,16 @@ export interface LinuxSecretLookupDeps {
   platform?: NodeJS.Platform;
 }
 
+/** Embedded Python helpers (exported for unit tests — must not log secrets). */
+export const PYTHON_OPEN_PLAIN_SESSION_HELPER = `
+def _open_plain_session(svc):
+    import dbus
+    try:
+        return svc.OpenSession("plain", b"")[1]
+    except Exception:
+        return svc.OpenSession("plain", dbus.String(""))[1]
+`.trim();
+
 export function secretToolLookupSync(
   attrs: Record<string, string>,
   execFile: SecretExecFn = execFileSync,
@@ -52,9 +62,10 @@ export function secretToolLookupSync(
   }
 }
 
-const PYTHON_DBUS_LOOKUP_SCRIPT = `
+export const PYTHON_DBUS_LOOKUP_SCRIPT = `
 import json, sys
 attrs = json.loads(sys.argv[1])
+${PYTHON_OPEN_PLAIN_SESSION_HELPER}
 
 def via_dbus(a):
     import dbus
@@ -63,7 +74,7 @@ def via_dbus(a):
         bus.get_object("org.freedesktop.secrets", "/org/freedesktop/secrets"),
         "org.freedesktop.Secret.Service",
     )
-    _, session = svc.OpenSession("plain", dbus.ByteArray(b""))
+    session = _open_plain_session(svc)
     search = {str(k): dbus.String(str(v)) for k, v in a.items()}
     paths, _locked = svc.SearchItems(search)
     if not paths:
@@ -76,43 +87,39 @@ def via_dbus(a):
             sys.exit(0)
     return False
 
-def via_ctypes(a):
-    import ctypes
-    lib = ctypes.CDLL("libsecret-1.so.0")
-    lib.secret_password_lookup_sync.argtypes = [
-        ctypes.c_char_p,
-        ctypes.c_void_p,
-        ctypes.POINTER(ctypes.c_void_p),
-        ctypes.c_void_p,
-    ]
-    lib.secret_password_lookup_sync.restype = ctypes.c_char_p
-    lib.secret_password_lookup_new.argtypes = []
-    lib.secret_password_lookup_new.restype = ctypes.c_void_p
-    lib.secret_password_free.argtypes = [ctypes.c_void_p]
-    lib.secret_password_lookup_add_attribute.argtypes = [
-        ctypes.c_void_p,
-        ctypes.c_char_p,
-        ctypes.c_char_p,
-    ]
-    schema = lib.secret_schema_get_generic()
-    lookup = lib.secret_password_lookup_new()
-    for k, v in a.items():
-        lib.secret_password_lookup_add_attribute(
-            lookup, k.encode("utf-8"), v.encode("utf-8"),
-        )
-    err = ctypes.c_void_p()
-    pw = lib.secret_password_lookup_sync(b"session", schema, lookup, ctypes.byref(err))
-    lib.secret_password_free(lookup)
-    if pw:
-        sys.stdout.write(pw.decode("utf-8"))
-        sys.exit(0)
-    return False
+try:
+    via_dbus(attrs)
+except Exception:
+    pass
+sys.exit(1)
+`.trim();
 
-for fn in (via_dbus, via_ctypes):
-    try:
-        fn(attrs)
-    except Exception:
-        pass
+export const PYTHON_LABEL_LOOKUP_SCRIPT = `
+import json, sys
+labels = set(json.loads(sys.argv[1]))
+application = sys.argv[2]
+try:
+    import dbus
+except ImportError:
+    sys.exit(1)
+${PYTHON_OPEN_PLAIN_SESSION_HELPER}
+bus = dbus.SessionBus()
+svc = dbus.Interface(
+    bus.get_object("org.freedesktop.secrets", "/org/freedesktop/secrets"),
+    "org.freedesktop.Secret.Service",
+)
+session = _open_plain_session(svc)
+paths, _ = svc.SearchItems({"application": dbus.String(application)})
+if not paths:
+    paths, _ = svc.SearchItems({"application": dbus.String(application.swapcase())})
+if not paths:
+    sys.exit(1)
+secrets = svc.GetSecrets(paths, session)
+for path, secret in secrets.items():
+    attrs, label, _ctype, value, _prop = secret
+    if str(label) in labels and value:
+        sys.stdout.write(bytes(value).decode("utf-8"))
+        sys.exit(0)
 sys.exit(1)
 `.trim();
 
@@ -144,38 +151,11 @@ export function pythonSecretServiceLookupByLabels(
   application: string,
   execFile: SecretExecFn = execFileSync,
 ): string | undefined {
-  const script = `
-import json, sys
-labels = set(json.loads(sys.argv[1]))
-application = sys.argv[2]
-try:
-    import dbus
-except ImportError:
-    sys.exit(1)
-bus = dbus.SessionBus()
-svc = dbus.Interface(
-    bus.get_object("org.freedesktop.secrets", "/org/freedesktop/secrets"),
-    "org.freedesktop.Secret.Service",
-)
-_, session = svc.OpenSession("plain", dbus.ByteArray(b""))
-paths, _ = svc.SearchItems({"application": dbus.String(application)})
-if not paths:
-    paths, _ = svc.SearchItems({"application": dbus.String(application.swapcase())})
-if not paths:
-    sys.exit(1)
-secrets = svc.GetSecrets(paths, session)
-for path, secret in secrets.items():
-    attrs, label, _ctype, value, _prop = secret
-    if str(label) in labels and value:
-        sys.stdout.write(bytes(value).decode("utf-8"))
-        sys.exit(0)
-sys.exit(1)
-`.trim();
   for (const app of [application, application === "Cursor" ? "cursor" : "Cursor"]) {
     try {
       const out = execFile(
         "python3",
-        ["-c", script, JSON.stringify(labels), app],
+        ["-c", PYTHON_LABEL_LOOKUP_SCRIPT, JSON.stringify(labels), app],
         {
           encoding: "utf8",
           timeout: 8000,

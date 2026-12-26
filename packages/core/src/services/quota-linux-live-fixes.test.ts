@@ -14,6 +14,9 @@ import { readCodexCustomModelProvider } from "./quota-codex-auth.js";
 import {
   CURSOR_LINUX_SECRET_ATTR_CANDIDATES,
   linuxSecretPasswordLookup,
+  PYTHON_DBUS_LOOKUP_SCRIPT,
+  PYTHON_LABEL_LOOKUP_SCRIPT,
+  PYTHON_OPEN_PLAIN_SESSION_HELPER,
   secretToolLookupSync,
 } from "./quota-cursor-linux-secret.js";
 import { decryptCursorSafeStoragePayload } from "./quota-cursor-safe-storage.js";
@@ -356,6 +359,20 @@ describe("Linux live quota fixes", () => {
     const result = await fetchClaudeQuota(vi.fn() as typeof fetch);
     expect(result.status).toBe("unsupported");
     expect(result.message).toMatch(/127\.0\.0\.1:19999/);
+  });
+
+  it("Python dbus scripts use plain b'' OpenSession, not dbus.ByteArray", () => {
+    for (const src of [
+      PYTHON_OPEN_PLAIN_SESSION_HELPER,
+      PYTHON_DBUS_LOOKUP_SCRIPT,
+      PYTHON_LABEL_LOOKUP_SCRIPT,
+    ]) {
+      expect(src).not.toContain("ByteArray");
+      expect(src).toMatch(/OpenSession\("plain", b""\)/);
+      expect(src).toContain('OpenSession("plain", dbus.String(""))');
+    }
+    expect(PYTHON_DBUS_LOOKUP_SCRIPT).not.toContain("secret_schema_get_generic");
+    expect(PYTHON_DBUS_LOOKUP_SCRIPT).not.toContain("via_ctypes");
   });
 
   it("secretToolLookupSync never throws when secret-tool is absent", () => {
