@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { MCP_TOOL_NAMES } from "@session-hub/core";
 
 import { runMcpCli } from "./cli.js";
@@ -31,11 +34,18 @@ export function listMcpToolNames(): readonly string[] {
   return MCP_TOOL_NAMES;
 }
 
-const isMain =
-  process.argv[1]?.endsWith("/dist/index.js") ||
-  process.argv[1]?.endsWith("/src/index.ts");
+function isMcpCliMain(argv1: string | undefined): boolean {
+  if (!argv1) return false;
+  try {
+    return fs.realpathSync(argv1) === fileURLToPath(import.meta.url);
+  } catch {
+    return (
+      argv1.endsWith("/dist/index.js") || argv1.endsWith("/src/index.ts")
+    );
+  }
+}
 
-if (isMain) {
+if (isMcpCliMain(process.argv[1])) {
   runMcpCli(process.argv.slice(2)).catch((err: unknown) => {
     console.error("[session-hub-mcp] fatal:", err);
     process.exit(1);

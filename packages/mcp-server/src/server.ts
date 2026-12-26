@@ -1,4 +1,9 @@
-import { MCP_TOOL_NAMES, McpToolInputSchemas, type McpToolName } from "@session-hub/core";
+import {
+  MCP_TOOL_NAMES,
+  McpToolInputSchemas,
+  readNearestPackageVersion,
+  type McpToolName,
+} from "@session-hub/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { ToolInputError, toolErrorPayload } from "./errors.js";
@@ -20,7 +25,7 @@ export function createSessionHubMcpServer(host: McpToolHost): McpServer {
   const server = new McpServer(
     {
       name: "session-hub",
-      version: "0.0.0",
+      version: readNearestPackageVersion(import.meta.url),
     },
     {
       instructions:
