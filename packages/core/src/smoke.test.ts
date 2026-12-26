@@ -12,7 +12,7 @@ import {
 
 describe("@session-hub/core smoke", () => {
   it("exports version and all MCP tool input schemas", () => {
-    expect(SESSION_HUB_CORE_VERSION).toBe("0.0.0");
+    expect(SESSION_HUB_CORE_VERSION).toBe("0.1.2");
     expect(MCP_TOOL_NAMES).toHaveLength(7);
     for (const name of MCP_TOOL_NAMES) {
       expect(McpToolInputSchemas[name]).toBeDefined();

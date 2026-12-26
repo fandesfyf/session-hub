@@ -17,7 +17,7 @@ import { buildAntigravityResumeCommand } from "./resume-commands.js";
 import { calculateCost } from "../services/pricing.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
 
-export const ANTIGRAVITY_PARSER_VERSION = "1.1.5";
+export const ANTIGRAVITY_PARSER_VERSION = "1.1.6";
 
 const TRANSCRIPT_SUFFIX =
   ".system_generated/logs/transcript_full.jsonl";
@@ -393,7 +393,7 @@ export async function parseAntigravityFile(
       if (model) modelsUsed.add(model);
       const thinking =
         typeof rec.thinking === "string" && rec.thinking.trim()
-          ? `[thinking]\n${rec.thinking.trim()}`
+          ? `[thinking]\n${rec.thinking.trim()}\n[/thinking]`
           : "";
       const body =
         typeof rec.content === "string"

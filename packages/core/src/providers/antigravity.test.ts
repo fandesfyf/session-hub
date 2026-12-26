@@ -48,7 +48,51 @@ describe("antigravity provider", () => {
   it("exports adapter metadata", () => {
     expect(antigravityAdapter.id).toBe("antigravity");
     expect(antigravityAdapter.parserVersion).toBe(ANTIGRAVITY_PARSER_VERSION);
-    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.5");
+    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.6");
+  });
+
+  it("closes planner thinking blocks so body text does not leak", async () => {
+    const brainRoot = join(
+      fs.mkdtempSync(join(tmpdir(), "shub-agy-think-")),
+      "brain",
+      "think-close",
+    );
+    tempDirs.push(dirname(dirname(brainRoot)));
+    const file = join(
+      brainRoot,
+      ".system_generated",
+      "logs",
+      "transcript_full.jsonl",
+    );
+    fs.mkdirSync(dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      [
+        {
+          type: "USER_INPUT",
+          created_at: "2026-01-01T00:00:00Z",
+          content: "go",
+        },
+        {
+          type: "PLANNER_RESPONSE",
+          created_at: "2026-01-01T00:00:01Z",
+          model: "gemini-demo",
+          input_tokens: 1,
+          output_tokens: 1,
+          thinking: "internal plan",
+          content: "### Answer\nvisible",
+        },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+    );
+    const { turns } = await parseAntigravityFile(file);
+    const assistant = turns.find((t) => t.assistant?.text)?.assistant?.text ?? "";
+    expect(assistant).toContain("[thinking]\ninternal plan\n[/thinking]");
+    expect(assistant).toContain("### Answer");
+    expect(assistant.indexOf("[/thinking]")).toBeLessThan(
+      assistant.indexOf("### Answer"),
+    );
   });
 
   it("builds agy resume command from raw brain id", () => {

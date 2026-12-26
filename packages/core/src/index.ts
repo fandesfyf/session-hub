@@ -18,5 +18,11 @@ export {
   type ScanProgress,
 } from "./indexer.js";
 
-/** Monorepo package marker for smoke tests. */
-export const SESSION_HUB_CORE_VERSION = "0.0.0";
+import { readNearestPackageVersion } from "./package-version.js";
+
+export { readNearestPackageVersion };
+
+/** Published @session-hub/core version (from package.json). */
+export const SESSION_HUB_CORE_VERSION = readNearestPackageVersion(
+  import.meta.url,
+);
