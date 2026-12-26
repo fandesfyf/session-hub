@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
 import { ProjectSelectDropdown } from "../components/ProjectSelectDropdown.js";
@@ -129,6 +129,7 @@ export function SessionsView({
   const [projectFilter, setProjectFilter] = useState<string>("");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>({ kind: "all" });
   const [localQuery, setLocalQuery] = useState("");
+  const deferredQuery = useDeferredValue(localQuery);
   const [searchMode, setSearchMode] = useState<"quick" | "deep">("quick");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [visibleCount, setVisibleCount] = useState<Record<string, number>>({});
@@ -153,7 +154,7 @@ export function SessionsView({
     return sortProjectSelectItems(rows, currentWorkspace);
   }, [sessions, currentWorkspace, facets?.byProject]);
 
-  const rawLocalQuery = localQuery.trim();
+  const rawLocalQuery = deferredQuery.trim();
   const isAtFileQuery = rawLocalQuery.startsWith("@");
   const fileStem = isAtFileQuery ? rawLocalQuery.slice(1).trim() : "";
 

@@ -632,7 +632,9 @@ export function App() {
         sessionsScreen={sessionsScreen}
         onChange={(v) => {
           setView(v);
-          if (v === "sessions") setSessionsScreen("list");
+          if (v === "sessions" && view === "sessions") {
+            setSessionsScreen("list");
+          }
         }}
         onRefresh={refreshAll}
         refreshing={refreshing}
@@ -645,7 +647,10 @@ export function App() {
         />
       ) : null}
       <main className="app-main">
-        {view === "sessions" ? (
+        <div
+          style={{ display: view === "sessions" ? undefined : "none" }}
+          aria-hidden={view !== "sessions"}
+        >
           <SessionsView
             sessions={listSessions}
             loadedCount={listSessions.length}
@@ -677,7 +682,7 @@ export function App() {
             onToast={setToast}
             onViewDiff={openDiffForSession}
           />
-        ) : null}
+        </div>
         {view === "session" ? (
           <SessionDetailView
             key={sessionId ?? "session-none"}
