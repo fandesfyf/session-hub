@@ -149,6 +149,12 @@ export async function startDaemon(
     onDataWritten: (n) => dataRevision.bumpIf(n > 0),
   });
 
+  const quotaState: {
+    quotaRefreshInFlight?:
+      | Promise<{ results: unknown; quota_snapshots: unknown }>
+      | undefined;
+  } = {};
+
   const server = http.createServer(async (req, res) => {
     const auth = req.headers.authorization;
     const expected = `Bearer ${token}`;
@@ -171,6 +177,7 @@ export async function startDaemon(
         watcherEnabled,
         bgIndexer,
         dataRevision,
+        quotaState,
       );
     } catch (e) {
       if (e instanceof HttpReplyError) {
@@ -236,6 +243,11 @@ async function route(
   watcherEnabled: boolean,
   bgIndexer: BackgroundIndexer,
   dataRevision: ReturnType<typeof createDataRevisionTracker>,
+  quotaState: {
+    quotaRefreshInFlight?:
+      | Promise<{ results: unknown; quota_snapshots: unknown }>
+      | undefined;
+  },
 ): Promise<void> {
   const method = req.method ?? "GET";
   const path = url.pathname;
@@ -414,13 +426,23 @@ async function route(
       ...cfgInput,
     };
     const providers = parsed.data.providers as ProviderId[] | undefined;
-    const results = await refreshProviderQuotas({
-      config,
-      ...(providers ? { providers: providers as never } : {}),
-    });
-    recordQuotaRefreshResults(db, results);
-    const quota_snapshots = listQuotaSnapshotsForUsage(db);
-    sendJson(res, 200, { ok: true, data: { results, quota_snapshots } });
+    if (!quotaState.quotaRefreshInFlight) {
+      quotaState.quotaRefreshInFlight = (async () => {
+        const results = await refreshProviderQuotas({
+          config,
+          ...(providers ? { providers: providers as never } : {}),
+        });
+        recordQuotaRefreshResults(db, results);
+        return {
+          results,
+          quota_snapshots: listQuotaSnapshotsForUsage(db),
+        };
+      })().finally(() => {
+        quotaState.quotaRefreshInFlight = undefined;
+      });
+    }
+    const data = await quotaState.quotaRefreshInFlight;
+    sendJson(res, 200, { ok: true, data });
     return;
   }
 
