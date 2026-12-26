@@ -68,6 +68,7 @@ import {
   isLikelyProxyNetworkFailure,
   isNonEmptyBearerToken,
   quotaFetchInit,
+  quotaFetchInitForDirectRetry,
   QUOTA_FETCH_TIMEOUT_MS,
   type QuotaFetchFn,
 } from "./quota-fetch-http.js";
@@ -188,7 +189,10 @@ async function fetchJson(
   } catch (e) {
     if (hasProxyEnv() && isLikelyProxyNetworkFailure(e)) {
       try {
-        const res = await directQuotaFetch(url, init);
+        const res = await directQuotaFetch(
+          url,
+          quotaFetchInitForDirectRetry(init),
+        );
         return await readFetchResponse(res);
       } catch (directErr) {
         const msg =

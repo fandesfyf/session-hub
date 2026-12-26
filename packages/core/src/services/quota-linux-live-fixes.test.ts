@@ -115,27 +115,16 @@ describe("Linux live quota fixes", () => {
     expect(hasProxyEnv()).toBe(true);
     expect(isLikelyProxyNetworkFailure(new Error("fetch failed"))).toBe(true);
     expect(isLikelyProxyNetworkFailure(new Error("ECONNRESET"))).toBe(true);
+    const t = new Error("timed out");
+    t.name = "TimeoutError";
+    expect(isLikelyProxyNetworkFailure(t)).toBe(true);
   });
 
   it("fetchCursorQuota retries cursor.com without proxy after proxy failure", async () => {
     vi.stubEnv("CURSOR_SESSION_TOKEN", "eyJhbG.a.b");
     vi.stubEnv("HTTPS_PROXY", "http://127.0.0.1:7897");
-    let calls = 0;
     const fetchImpl = vi.fn(async () => {
-      calls += 1;
-      if (calls === 1) {
-        throw new Error("ECONNRESET");
-      }
-      return {
-        ok: true,
-        status: 200,
-        headers: new Headers(),
-        text: async () =>
-          JSON.stringify({
-            membershipType: "pro",
-            individualUsage: { plan: { totalPercentUsed: 8 } },
-          }),
-      };
+      throw new Error("ECONNRESET");
     }) as typeof fetch;
 
     const directSpy = vi
@@ -151,6 +140,44 @@ describe("Linux live quota fixes", () => {
           }),
       } as Response);
 
+    const result = await fetchCursorQuota(fetchImpl);
+    expect(result.status).toBe("ok");
+    expect(directSpy).toHaveBeenCalled();
+    const retryInit = (directSpy.mock.calls[0] as [string, RequestInit])[1];
+    expect(retryInit.signal?.aborted).toBe(false);
+    directSpy.mockRestore();
+  });
+
+  it("fetchCursorQuota direct-retries on proxy timeout with fresh signal", async () => {
+    vi.stubEnv("CURSOR_SESSION_TOKEN", "eyJhbG.a.b");
+    vi.stubEnv("HTTPS_PROXY", "http://127.0.0.1:7897");
+    const stale = new AbortController();
+    stale.abort();
+    const staleSignal = stale.signal;
+    const fetchImpl = vi.fn(async () => {
+      const err = new Error("The operation was aborted");
+      err.name = "TimeoutError";
+      throw err;
+    }) as typeof fetch;
+
+    const directSpy = vi
+      .spyOn(await import("./quota-fetch-http.js"), "directQuotaFetch")
+      .mockImplementation(async (_url, init) => {
+        expect(init?.signal).not.toBe(staleSignal);
+        expect(init?.signal?.aborted).toBe(false);
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          text: async () =>
+            JSON.stringify({
+              membershipType: "pro",
+              individualUsage: { plan: { totalPercentUsed: 3 } },
+            }),
+        } as Response;
+      });
+
+    void staleSignal;
     const result = await fetchCursorQuota(fetchImpl);
     expect(result.status).toBe("ok");
     expect(directSpy).toHaveBeenCalled();

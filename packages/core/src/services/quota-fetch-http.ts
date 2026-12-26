@@ -1,6 +1,18 @@
 import { Agent, ProxyAgent, fetch as undiciFetch } from "undici";
 
-export const QUOTA_FETCH_TIMEOUT_MS = 8_000;
+export const QUOTA_FETCH_TIMEOUT_MS = 15_000;
+
+export function quotaUndiciConnectOptions(): {
+  family: 4;
+  autoSelectFamily: false;
+  timeout: number;
+} {
+  return {
+    family: 4,
+    autoSelectFamily: false,
+    timeout: QUOTA_FETCH_TIMEOUT_MS,
+  };
+}
 
 export type QuotaFetchFn = (
   url: string,
@@ -62,6 +74,27 @@ export function resolveProxyUrl(): string | undefined {
 }
 
 let cachedQuotaFetch: QuotaFetchFn | undefined;
+let cachedIpv4Agent: Agent | undefined;
+
+function getQuotaIpv4Agent(): Agent {
+  if (!cachedIpv4Agent) {
+    cachedIpv4Agent = new Agent({ connect: quotaUndiciConnectOptions() });
+  }
+  return cachedIpv4Agent;
+}
+
+/** undici fetch with IPv4-only connect (avoids Happy Eyeballs hang to cursor.com). */
+async function undiciQuotaFetch(
+  url: string,
+  init?: RequestInit,
+  dispatcher?: Agent | ProxyAgent,
+): Promise<Response> {
+  const res = await undiciFetch(url, {
+    ...(init ?? {}),
+    dispatcher: dispatcher ?? getQuotaIpv4Agent(),
+  } as Parameters<typeof undiciFetch>[1]);
+  return res as unknown as Response;
+}
 
 /** Node `fetch` ignores `HTTPS_PROXY`; use undici `ProxyAgent` when set. */
 export function createQuotaFetch(): QuotaFetchFn {
@@ -70,22 +103,17 @@ export function createQuotaFetch(): QuotaFetchFn {
   }
   const proxy = resolveProxyUrl();
   if (!proxy) {
-    cachedQuotaFetch = globalThis.fetch.bind(globalThis);
+    cachedQuotaFetch = async (url, init) => undiciQuotaFetch(url, init);
     return cachedQuotaFetch;
   }
   const agent = new ProxyAgent(proxy);
-  cachedQuotaFetch = async (url, init) => {
-    const res = await undiciFetch(url, {
-      ...(init ?? {}),
-      dispatcher: agent,
-    } as Parameters<typeof undiciFetch>[1]);
-    return res as unknown as Response;
-  };
+  cachedQuotaFetch = async (url, init) => undiciQuotaFetch(url, init, agent);
   return cachedQuotaFetch;
 }
 
 export function resetQuotaFetchForTests(): void {
   cachedQuotaFetch = undefined;
+  cachedIpv4Agent = undefined;
 }
 
 export function hasProxyEnv(): boolean {
@@ -93,9 +121,14 @@ export function hasProxyEnv(): boolean {
 }
 
 const PROXY_NETWORK_ERROR_RE =
-  /ECONNRESET|ECONNREFUSED|ETIMEDOUT|ECONNABORTED|fetch failed|socket hang up|network/i;
+  /ECONNRESET|ECONNREFUSED|ETIMEDOUT|ECONNABORTED|fetch failed|socket hang up|network|timeout|aborted/i;
 
 export function isLikelyProxyNetworkFailure(error: unknown): boolean {
+  if (error instanceof Error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      return true;
+    }
+  }
   const msg = error instanceof Error ? error.message : String(error);
   if (PROXY_NETWORK_ERROR_RE.test(msg)) {
     return true;
@@ -103,28 +136,34 @@ export function isLikelyProxyNetworkFailure(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : undefined;
   if (cause) {
     const causeMsg = cause instanceof Error ? cause.message : String(cause);
-    return PROXY_NETWORK_ERROR_RE.test(causeMsg);
+    if (
+      (cause instanceof Error &&
+        (cause.name === "TimeoutError" || cause.name === "AbortError")) ||
+      PROXY_NETWORK_ERROR_RE.test(causeMsg)
+    ) {
+      return true;
+    }
   }
   return false;
 }
 
-let cachedDirectAgent: Agent | undefined;
+/** Direct retry must not reuse an aborted or nearly-expired AbortSignal.timeout. */
+export function quotaFetchInitForDirectRetry(init: RequestInit): RequestInit {
+  const { signal: _dropped, ...rest } = init;
+  return {
+    ...rest,
+    signal: AbortSignal.timeout(QUOTA_FETCH_TIMEOUT_MS),
+  };
+}
 
 /** Single request bypassing HTTP(S)_PROXY (for localhost-sensitive Cursor API). */
 export async function directQuotaFetch(
   url: string,
   init?: RequestInit,
 ): Promise<Response> {
-  if (!cachedDirectAgent) {
-    cachedDirectAgent = new Agent();
-  }
-  const res = await undiciFetch(url, {
-    ...(init ?? {}),
-    dispatcher: cachedDirectAgent,
-  } as Parameters<typeof undiciFetch>[1]);
-  return res as unknown as Response;
+  return undiciQuotaFetch(url, init, getQuotaIpv4Agent());
 }
 
 export function resetDirectQuotaFetchForTests(): void {
-  cachedDirectAgent = undefined;
+  cachedIpv4Agent = undefined;
 }
