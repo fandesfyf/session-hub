@@ -1,3 +1,8 @@
+import type { ProviderId } from "../types.js";
+import { uiLocale } from "./i18n.js";
+
+export type QuotaLocale = "zh-CN" | "en";
+
 /** Webview-side quota parsing (Codex legacy + live fetch payloads). */
 
 export type QuotaDisplayWindow = {
@@ -185,20 +190,101 @@ export function formatQuotaAge(recordedAt: string): string {
   return new Date(t).toLocaleString();
 }
 
-export function countdownToReset(resetsAt: string): string {
-  const t = Date.parse(resetsAt);
-  if (!Number.isFinite(t)) {
+/** Format billing-cycle / window reset countdown (i18n-aware). */
+export function formatResetCountdown(
+  resetsAt: string,
+  nowMs: number = Date.now(),
+  locale: QuotaLocale = uiLocale(),
+): string {
+  const end = Date.parse(resetsAt);
+  if (!Number.isFinite(end)) {
     return "";
   }
-  const sec = Math.max(0, Math.floor((t - Date.now()) / 1000));
+  const sec = Math.max(0, Math.floor((end - nowMs) / 1000));
   if (sec < 60) {
-    return `${sec} 秒后重置`;
+    return dictReset(locale, "soon");
   }
-  const m = Math.floor(sec / 60);
-  if (m < 60) {
-    return `${m} 分钟后重置`;
+  const totalM = Math.floor(sec / 60);
+  const totalH = Math.floor(totalM / 60);
+  const remM = totalM % 60;
+
+  if (totalH >= 24) {
+    const days = Math.floor(totalH / 24);
+    const hours = totalH % 24;
+    if (hours > 0) {
+      return dictReset(locale, "daysHours", { d: days, h: hours });
+    }
+    return dictReset(locale, "days", { d: days });
   }
-  const h = Math.floor(m / 60);
-  const rm = m % 60;
-  return rm > 0 ? `${h} 小时 ${rm} 分钟后重置` : `${h} 小时后重置`;
+  if (totalH >= 1) {
+    if (remM > 0) {
+      return dictReset(locale, "hoursMinutes", { h: totalH, m: remM });
+    }
+    return dictReset(locale, "hours", { h: totalH });
+  }
+  return dictReset(locale, "minutes", { m: totalM });
+}
+
+function dictReset(
+  locale: QuotaLocale,
+  kind: string,
+  vars?: Record<string, string | number>,
+): string {
+  const en: Record<string, string> = {
+    soon: "Resets soon",
+    daysHours: "Resets in {d}d {h}h",
+    days: "Resets in {d}d",
+    hoursMinutes: "Resets in {h}h {m}m",
+    hours: "Resets in {h}h",
+    minutes: "Resets in {m}m",
+  };
+  const zh: Record<string, string> = {
+    soon: "即将重置",
+    daysHours: "{d} 天 {h} 小时后重置",
+    days: "{d} 天后重置",
+    hoursMinutes: "{h} 小时 {m} 分钟后重置",
+    hours: "{h} 小时后重置",
+    minutes: "{m} 分钟后重置",
+  };
+  let text = (locale === "zh-CN" ? zh : en)[kind] ?? kind;
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      text = text.replaceAll(`{${k}}`, String(v));
+    }
+  }
+  return text;
+}
+
+export function countdownToReset(resetsAt: string): string {
+  return formatResetCountdown(resetsAt);
+}
+
+/** Providers with live quota windows sort before empty / unsupported cards. */
+export function quotaProviderSortRank(
+  snapshot: { raw_json: string } | undefined,
+): number {
+  const meta = snapshot ? parseQuotaDisplayMeta(snapshot.raw_json) : null;
+  const status = meta?.status ?? (snapshot ? "ok" : "not_logged_in");
+  const hasWindows = (meta?.windows ?? []).length > 0;
+  if (hasWindows || status === "ok") {
+    return 0;
+  }
+  if (status === "error" || status === "disabled") {
+    return 1;
+  }
+  return 2;
+}
+
+export function sortQuotaProviderIds(
+  ids: readonly ProviderId[],
+  getSnapshot: (id: ProviderId) => { raw_json: string } | undefined,
+): ProviderId[] {
+  return [...ids].sort((a, b) => {
+    const ra = quotaProviderSortRank(getSnapshot(a));
+    const rb = quotaProviderSortRank(getSnapshot(b));
+    if (ra !== rb) {
+      return ra - rb;
+    }
+    return ids.indexOf(a) - ids.indexOf(b);
+  });
 }

@@ -821,9 +821,9 @@ select {
 }
 
 .quota-cards {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .quota-card {
@@ -852,8 +852,18 @@ select {
 .quota-window-label {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
   font-size: 0.9em;
   margin-bottom: 4px;
+}
+
+.quota-window-label > span:first-child {
+  min-width: 0;
+}
+
+.quota-window-label > span:last-child {
+  flex-shrink: 0;
 }
 
 .quota-bar {

@@ -9,6 +9,7 @@ import {
   formatQuotaAge,
   parseQuotaDisplayMeta,
   paceMarkerPct,
+  sortQuotaProviderIds,
   type QuotaDisplayMeta,
 } from "../lib/dashboard-quota.js";
 import { formatTokens, formatUsd } from "../lib/format.js";
@@ -121,6 +122,15 @@ export function DashboardView({
     }
     return map;
   }, [data?.quota_snapshots]);
+
+  const quotaProviderOrder = useMemo(
+    () =>
+      sortQuotaProviderIds(PRIMARY_PROVIDER_IDS, (p) => {
+        const snap = quotaByProvider.get(p);
+        return snap ? { raw_json: snap.raw_json } : undefined;
+      }),
+    [quotaByProvider],
+  );
 
   const tokenNote =
     "Cursor 等来源的 token 来自本机 composerData 上下文占用估算快照，拆成输入/输出仅为展示，不是官方账单累计值。";
@@ -381,7 +391,7 @@ export function DashboardView({
               </div>
             </div>
             <div className="quota-cards">
-              {PRIMARY_PROVIDER_IDS.map((provider) => {
+              {quotaProviderOrder.map((provider) => {
                 const snapshot = quotaByProvider.get(provider);
                 return (
                   <ProviderQuotaCard
