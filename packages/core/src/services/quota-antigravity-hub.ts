@@ -106,11 +106,18 @@ export async function antigravityConnectRpc(
   try {
     const res = await fetchImpl(
       url,
-      quotaFetchInit({
-        "Content-Type": "application/json",
-        "Connect-Protocol-Version": "1",
-        "X-Codeium-Csrf-Token": hub.csrfToken,
-      }),
+      {
+        ...quotaFetchInit({
+          "Content-Type": "application/json",
+          "Connect-Protocol-Version": "1",
+          "X-Codeium-Csrf-Token": hub.csrfToken,
+        }),
+        method: "POST",
+        body: JSON.stringify({
+          metadata: { ideName: "antigravity" },
+          ..._body,
+        }),
+      },
     );
     const text = await res.text();
     let data: unknown = null;
@@ -139,6 +146,20 @@ function pctFromRemainingFraction(fraction: number): number {
   return Math.round((100 - remaining * 100) * 10) / 10;
 }
 
+function readRemainingFraction(bucket: Record<string, unknown>): number | undefined {
+  const frac =
+    bucket.remainingFraction ?? bucket.remaining_fraction;
+  if (typeof frac === "number" && Number.isFinite(frac) && frac >= 0 && frac <= 1) {
+    return frac;
+  }
+  const usedFrac = bucket.usedFraction ?? bucket.used_fraction;
+  if (typeof usedFrac === "number" && Number.isFinite(usedFrac)) {
+    const u = usedFrac <= 1 ? usedFrac : usedFrac / 100;
+    return Math.min(1, Math.max(0, 1 - u));
+  }
+  return undefined;
+}
+
 function parseBucket(
   bucket: Record<string, unknown>,
   id: string,
@@ -147,8 +168,8 @@ function parseBucket(
   if (bucket.disabled === true) {
     return undefined;
   }
-  const frac = bucket.remainingFraction;
-  if (typeof frac !== "number" || !Number.isFinite(frac) || frac < 0 || frac > 1) {
+  const frac = readRemainingFraction(bucket);
+  if (frac === undefined) {
     return undefined;
   }
   const usedPct = pctFromRemainingFraction(frac);
@@ -184,14 +205,52 @@ function bucketLabel(bucketId: string): { id: string; label: string } {
   return { id, label: id };
 }
 
+function extractAntigravityGroups(body: unknown): unknown[] {
+  if (!body || typeof body !== "object") {
+    return [];
+  }
+  const root = body as Record<string, unknown>;
+  const candidates: unknown[] = [
+    root.groups,
+    (root.response as Record<string, unknown> | undefined)?.groups,
+    (root.data as Record<string, unknown> | undefined)?.groups,
+    (
+      (root.command as Record<string, unknown> | undefined)?.data as
+        | Record<string, unknown>
+        | undefined
+    )?.groups,
+  ];
+  for (const g of candidates) {
+    if (Array.isArray(g)) {
+      return g;
+    }
+  }
+  return [];
+}
+
+function groupDisplayLabel(group: Record<string, unknown>): string | undefined {
+  for (const key of [
+    "label",
+    "name",
+    "groupName",
+    "group_name",
+    "windowLabel",
+    "window_label",
+    "window",
+  ]) {
+    const v = group[key];
+    if (typeof v === "string" && v.trim()) {
+      return v.trim();
+    }
+  }
+  return undefined;
+}
+
 export function buildWindowsFromAntigravityQuotaSummary(
   body: unknown,
 ): QuotaWindowSnapshot[] {
-  const root = body as Record<string, unknown>;
-  const summary =
-    (root.response as Record<string, unknown> | undefined) ?? root;
-  const groups = summary.groups;
-  if (!Array.isArray(groups)) {
+  const groups = extractAntigravityGroups(body);
+  if (groups.length === 0) {
     return [];
   }
   const windows: QuotaWindowSnapshot[] = [];
@@ -208,13 +267,18 @@ export function buildWindowsFromAntigravityQuotaSummary(
         continue;
       }
       const b = bucket as Record<string, unknown>;
+      const gRec = group as Record<string, unknown>;
+      const groupPrefix = groupDisplayLabel(gRec);
       const bucketId =
         typeof b.bucketId === "string"
           ? b.bucketId
-          : typeof b.id === "string"
-            ? b.id
-            : `bucket-${windows.length}`;
-      const { id, label } = bucketLabel(bucketId);
+          : typeof b.bucket_id === "string"
+            ? b.bucket_id
+            : typeof b.id === "string"
+              ? b.id
+              : `bucket-${windows.length}`;
+      const { id, label: baseLabel } = bucketLabel(bucketId);
+      const label = groupPrefix ? `${groupPrefix} · ${baseLabel}` : baseLabel;
       const w = parseBucket(b, id, label);
       if (w) {
         windows.push(w);

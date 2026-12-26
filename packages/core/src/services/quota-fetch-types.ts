@@ -15,7 +15,8 @@ export type QuotaFetchReason =
   | "parse_error"
   | "disabled"
   | "unsupported"
-  | "network_error";
+  | "network_error"
+  | "custom_provider";
 
 export interface QuotaWindowSnapshot {
   id: string;
