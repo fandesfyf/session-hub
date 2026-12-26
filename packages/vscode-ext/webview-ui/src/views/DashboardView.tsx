@@ -472,11 +472,16 @@ function ProviderQuotaCard({
           {meta.message ?? statusMessage(status, provider)}
         </p>
       ) : (
-        <div className="quota-window-list">
-          {meta.windows.map((w) => (
-            <QuotaWindowRow key={w.id} window={w} showRemaining={showRemaining} />
-          ))}
-        </div>
+        <>
+          <div className="quota-window-list">
+            {meta.windows.map((w) => (
+              <QuotaWindowRow key={w.id} window={w} showRemaining={showRemaining} />
+            ))}
+          </div>
+          {meta.message && status !== "ok" ? (
+            <p className="muted quota-note">{meta.message}</p>
+          ) : null}
+        </>
       )}
     </div>
   );

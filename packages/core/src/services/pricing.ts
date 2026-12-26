@@ -116,34 +116,34 @@ const BUILTIN_MODELS: Record<string, ModelPricingRates> = {
   },
   // Cursor Gemini-family slugs (offline estimate; override via pricing.json).
   "gemini-4-hydrogen": {
-    inputPerMillion: 1.25,
-    outputPerMillion: 10,
-    cacheReadPerMillion: 0.31,
+    inputPerMillion: 1.5,
+    outputPerMillion: 7.5,
+    cacheReadPerMillion: 0.075,
   },
   "gemini-helium": {
-    inputPerMillion: 1.25,
-    outputPerMillion: 10,
-    cacheReadPerMillion: 0.31,
+    inputPerMillion: 1.5,
+    outputPerMillion: 7.5,
+    cacheReadPerMillion: 0.075,
   },
   "gemini-4-argon": {
-    inputPerMillion: 1.25,
-    outputPerMillion: 10,
-    cacheReadPerMillion: 0.31,
+    inputPerMillion: 1.5,
+    outputPerMillion: 7.5,
+    cacheReadPerMillion: 0.075,
   },
   "gemini-4-neon": {
-    inputPerMillion: 1.25,
-    outputPerMillion: 10,
-    cacheReadPerMillion: 0.31,
+    inputPerMillion: 3,
+    outputPerMillion: 15,
+    cacheReadPerMillion: 0.15,
   },
   "gemini-4-carbon": {
-    inputPerMillion: 1.25,
+    inputPerMillion: 2,
     outputPerMillion: 10,
-    cacheReadPerMillion: 0.31,
+    cacheReadPerMillion: 0.1,
   },
   "gemini-3.8-flash": {
-    inputPerMillion: 0.15,
-    outputPerMillion: 0.6,
-    cacheReadPerMillion: 0.04,
+    inputPerMillion: 0.75,
+    outputPerMillion: 3.75,
+    cacheReadPerMillion: 0.075,
   },
 };
 
