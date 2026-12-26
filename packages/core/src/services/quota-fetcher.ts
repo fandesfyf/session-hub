@@ -2,13 +2,36 @@ import fs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import Database from "better-sqlite3";
-
 import type { PrimaryProviderId, QuotaSnapshot } from "../types.js";
 import {
   lookupCursorMembershipSnapshot,
 } from "../providers/cursor-composer.js";
-import { defaultCursorStateVscdbPath } from "../providers/cursor-composer.js";
+import { loadClaudeCredentials } from "./quota-claude-credentials.js";
+import { buildWindowsFromClaudeUsage } from "./quota-claude-usage.js";
+import { fetchClaudeUsageViaCli } from "./quota-claude-cli.js";
+import {
+  cursorAuthHeaderOrCookie,
+  resolveCursorAccessToken,
+} from "./quota-cursor-auth.js";
+import { parseCursorUsageSummary } from "./quota-cursor-usage-summary.js";
+import {
+  codexUsesKeyringStorage,
+  readCodexAuth,
+} from "./quota-codex-auth.js";
+import { fetchCodexRateLimitsViaAppServer } from "./quota-codex-app-server.js";
+import {
+  antigravityConnectRpc,
+  buildWindowsFromAntigravityQuotaSummary,
+  discoverAntigravityHub,
+  fetchAntigravityQuotaViaAgy,
+  planLabelFromAntigravityStatus,
+} from "./quota-antigravity-hub.js";
+import { loadGrokAuthEntry } from "./quota-grok-auth.js";
+import {
+  GROK_CREDITS_RPC_URL,
+  parseGrokCreditsGrpcWebBody,
+} from "./quota-grok-billing.js";
+import { encodeGrpcWebEmptyRequest } from "./protobuf-lite.js";
 import {
   quotaResetsAtFromRateLimits,
   quotaUsedPctFromRateLimits,
@@ -29,9 +52,9 @@ import {
 import { loadLatestCodexRolloutRateLimits } from "./quota-codex-local.js";
 import {
   createQuotaFetch,
-  isCursorEncryptedCredential,
-  looksLikeJwt,
+  isNonEmptyBearerToken,
   quotaFetchInit,
+  QUOTA_FETCH_TIMEOUT_MS,
   type QuotaFetchFn,
 } from "./quota-fetch-http.js";
 import { sanitizeQuotaPayloadForStorage } from "./quota-sanitize.js";
@@ -104,35 +127,14 @@ function authFileExists(paths: string[]): boolean {
   });
 }
 
-function readJsonFile(path: string): unknown {
-  return JSON.parse(fs.readFileSync(path, "utf8")) as unknown;
-}
-
-function readCursorItemString(key: string, dbPath = defaultCursorStateVscdbPath()): string | undefined {
-  try {
-    const db = new Database(dbPath, { readonly: true, fileMustExist: true });
-    const row = db
-      .prepare("SELECT value FROM ItemTable WHERE key = ?")
-      .get(key) as { value: Buffer | string } | undefined;
-    db.close();
-    if (!row?.value) {
-      return undefined;
-    }
-    const s =
-      typeof row.value === "string"
-        ? row.value
-        : row.value.toString("utf8");
-    return s.trim() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 async function fetchJson(
   fetchImpl: QuotaFetchFn,
   url: string,
   init: RequestInit,
-): Promise<{ ok: true; data: unknown } | { ok: false; status?: number; error: string }> {
+): Promise<
+  | { ok: true; data: unknown }
+  | { ok: false; status?: number; error: string; retryAfterSec?: number }
+> {
   try {
     const res = await fetchImpl(url, init);
     const text = await res.text();
@@ -143,13 +145,22 @@ async function fetchJson(
       data = null;
     }
     if (!res.ok) {
+      const retryHeader = res.headers.get("retry-after");
+      const retryAfterSec = retryHeader
+        ? Number(retryHeader)
+        : undefined;
       return {
         ok: false,
         status: res.status,
         error:
           res.status === 401 || res.status === 403
             ? "凭据已过期或未授权"
-            : "接口暂不可用",
+            : res.status === 429
+              ? "请求过于频繁（429）"
+              : "接口暂不可用",
+        ...(Number.isFinite(retryAfterSec) && retryAfterSec! > 0
+          ? { retryAfterSec: Math.floor(retryAfterSec!) }
+          : {}),
       };
     }
     return { ok: true, data };
@@ -232,83 +243,20 @@ function buildWindowsFromCodexWham(body: unknown): {
   return { windows, planLabel, primaryRateLimits };
 }
 
-function buildWindowsFromClaudeUsage(body: unknown): QuotaWindowSnapshot[] {
-  const root = body as Record<string, unknown>;
-  const windows: QuotaWindowSnapshot[] = [];
-  const specs: Array<{ key: string; id: string; label: string; minutes?: number }> = [
-    { key: "five_hour", id: "five_hour", label: "5 小时", minutes: 300 },
-    { key: "seven_day", id: "seven_day", label: "7 天", minutes: 7 * 24 * 60 },
-  ];
-  for (const spec of specs) {
-    const w = root[spec.key] as Record<string, unknown> | undefined;
-    if (!w) {
-      continue;
-    }
-    const usedPct = pctFromUsed(w.utilization) ?? pctFromUsed(w.used_percent);
-    const resetsAt =
-      parseResetsAt(w.resets_at) ??
-      parseResetsAt(w.resetsAt);
-    if (usedPct === undefined && !resetsAt) {
-      continue;
-    }
-    windows.push({
-      id: spec.id,
-      label: spec.label,
-      ...(usedPct !== undefined ? { usedPct, remainingPct: remainingFromUsedPct(usedPct) } : {}),
-      ...(resetsAt ? { resetsAt } : {}),
-      ...(spec.minutes !== undefined ? { windowMinutes: spec.minutes } : {}),
-    });
-  }
-  return windows;
-}
-
-function buildWindowsFromCursorUsage(body: unknown): QuotaWindowSnapshot[] {
-  const root = body as Record<string, unknown>;
-  const windows: QuotaWindowSnapshot[] = [];
-  const candidates = [
-    root,
-    root.usage as Record<string, unknown>,
-    root.data as Record<string, unknown>,
-  ].filter(Boolean);
-  for (const c of candidates) {
-    if (!c || typeof c !== "object") {
-      continue;
-    }
-    for (const [id, raw] of Object.entries(c)) {
-      if (raw == null || typeof raw !== "object") {
-        continue;
-      }
-      const w = raw as Record<string, unknown>;
-      const usedPct =
-        pctFromUsed(w.usedPercentage) ??
-        pctFromUsed(w.used_percent) ??
-        pctFromUsed(w.percentUsed);
-      const resetsAt = parseResetsAt(w.resetDate) ?? parseResetsAt(w.resetsAt);
-      if (usedPct === undefined && !resetsAt) {
-        continue;
-      }
-      windows.push({
-        id,
-        label: id,
-        ...(usedPct !== undefined ? { usedPct, remainingPct: remainingFromUsedPct(usedPct) } : {}),
-        ...(resetsAt ? { resetsAt } : {}),
-      });
-    }
-    if (windows.length > 0) {
-      break;
-    }
-  }
-  return windows;
-}
-
 export function providerQuotaResultToSnapshot(result: ProviderQuotaResult): QuotaSnapshot {
   const primary = result.windows[0];
+  const stale =
+    result.status === "error" &&
+    result.windows.length > 0 &&
+    typeof result.message === "string" &&
+    result.message.includes("保留");
   const payload: Record<string, unknown> = {
     status: result.status,
     source: "quota_fetch",
     ...(result.planLabel ? { planLabel: result.planLabel } : {}),
     ...(result.message ? { message: result.message } : {}),
     ...(result.reason ? { reason: result.reason } : {}),
+    ...(stale ? { stale: true } : {}),
     windows: result.windows,
   };
 
@@ -371,128 +319,70 @@ export async function fetchCursorQuota(
 ): Promise<ProviderQuotaResult> {
   const membership = lookupCursorMembershipSnapshot();
   const planLabel = membership?.membershipType;
-  const access = readCursorItemString("cursorAuth/accessToken");
+  const resolved = resolveCursorAccessToken();
 
-  if (!access && !planLabel) {
+  if (!resolved && !planLabel) {
     return failResult("cursor", "not_logged_in", "未登录 Cursor", {
       reason: "missing_credentials",
     });
   }
 
-  const envBearer =
-    process.env.CURSOR_API_KEY?.trim() ||
-    process.env.CURSOR_SESSION_TOKEN?.trim();
-  const usableAccess =
-    access && !isCursorEncryptedCredential(access)
-      ? access
-      : envBearer && (looksLikeJwt(envBearer) || envBearer.length > 20)
-        ? envBearer
-        : undefined;
-
-  if (!usableAccess) {
+  if (!resolved) {
     return {
       provider: "cursor",
       status: planLabel ? "error" : "not_logged_in",
-      reason: access ? "encrypted_credentials" : "missing_credentials",
+      reason: "encrypted_credentials",
       planLabel,
       windows: [],
       message: planLabel
-        ? access && isCursorEncryptedCredential(access)
-          ? "本机套餐可读，但 Cursor 令牌经 Electron safeStorage 加密，守护进程无法解密；可设置 CURSOR_API_KEY 后重试"
-          : "本机套餐可读，但缺少可拉取用量的访问令牌"
+        ? "本机套餐可读，但 Cursor 令牌经 Electron safeStorage 加密，守护进程无法解密；可设置 CURSOR_SESSION_TOKEN（或 CURSOR_API_KEY）后重试"
         : "未登录 Cursor",
       recordedAt: nowIso(),
     };
   }
 
-  const headers: Record<string, string> = {};
-  if (looksLikeJwt(usableAccess)) {
-    headers.Authorization = `Bearer ${usableAccess}`;
-  } else {
-    headers.Cookie = `WorkosCursorSessionToken=${encodeURIComponent(usableAccess)}`;
-  }
+  const headers: Record<string, string> = {
+    ...cursorAuthHeaderOrCookie(resolved.token),
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
+  };
 
-  const urls = [
-    "https://www.cursor.com/api/usage",
-    "https://cursor.com/api/usage",
-  ];
-  for (const url of urls) {
-    const res = await fetchJson(fetchImpl, url, quotaFetchInit(headers));
-    if (!res.ok) {
-      continue;
-    }
-    const windows = buildWindowsFromCursorUsage(res.data);
-    if (windows.length === 0) {
-      continue;
-    }
+  const url = "https://cursor.com/api/usage-summary";
+  const res = await fetchJson(fetchImpl, url, quotaFetchInit(headers));
+  if (!res.ok) {
     return {
       provider: "cursor",
-      status: "ok",
+      status: res.status === 401 ? "not_logged_in" : "error",
+      reason: res.status === 401 ? "missing_credentials" : "http_error",
       planLabel,
-      windows,
+      windows: [],
+      message: res.error,
       recordedAt: nowIso(),
     };
   }
 
+  const parsed = parseCursorUsageSummary(res.data);
+  if (parsed.windows.length === 0) {
+    return failResult("cursor", "error", "用量响应无可用窗口", {
+      reason: "parse_error",
+      planLabel: parsed.planLabel ?? planLabel,
+    });
+  }
   return {
     provider: "cursor",
-    status: "error",
-    reason: "http_error",
-    planLabel,
-    windows: [],
-    message: planLabel
-      ? "套餐已识别，远程用量接口暂不可用"
-      : "远程用量接口暂不可用",
+    status: "ok",
+    planLabel: parsed.planLabel ?? planLabel,
+    windows: parsed.windows,
     recordedAt: nowIso(),
   };
 }
 
-function claudeCredentialsPath(): string | undefined {
-  const candidates = [
-    join(homedir(), ".claude", ".credentials.json"),
-    join(homedir(), ".claude", "credentials.json"),
-    join(homedir(), ".config", "claude", "credentials.json"),
-    join(homedir(), ".config", "claude", ".credentials.json"),
-  ];
-  return candidates.find((p) => {
-    try {
-      return fs.existsSync(p) && fs.statSync(p).isFile();
-    } catch {
-      return false;
-    }
-  });
-}
-
-export async function fetchClaudeQuota(
+async function fetchClaudeUsageOnce(
   fetchImpl: QuotaFetchFn,
-): Promise<ProviderQuotaResult> {
-  const credPath = claudeCredentialsPath();
-  if (!credPath) {
-    return failResult("claude", "not_logged_in", "未找到 Claude Code 登录凭据", {
-      reason: "missing_credentials",
-    });
-  }
-
-  let token: string | undefined;
-  try {
-    const parsed = readJsonFile(credPath) as Record<string, unknown>;
-    const oauth = (parsed.claudeAiOauth ?? parsed.oauth) as
-      | Record<string, unknown>
-      | undefined;
-    const t = oauth?.accessToken ?? oauth?.access_token ?? parsed.accessToken;
-    token = typeof t === "string" ? t.trim() : undefined;
-  } catch {
-    return failResult("claude", "error", "无法读取 Claude 凭据文件", {
-      reason: "parse_error",
-    });
-  }
-
-  if (!token || !looksLikeJwt(token)) {
-    return failResult("claude", "not_logged_in", "Claude 凭据无效或已过期", {
-      reason: "missing_credentials",
-    });
-  }
-
+  token: string,
+): Promise<
+  | { ok: true; data: unknown }
+  | { ok: false; status?: number; error: string; retryAfterSec?: number }
+> {
   const res = await fetchJson(
     fetchImpl,
     "https://api.anthropic.com/api/oauth/usage",
@@ -502,9 +392,77 @@ export async function fetchClaudeQuota(
     }),
   );
   if (!res.ok) {
-    return failResult("claude", res.status === 401 ? "not_logged_in" : "error", res.error, {
-      reason: res.status === 401 ? "missing_credentials" : "http_error",
+    return res;
+  }
+  return { ok: true, data: res.data };
+}
+
+export async function fetchClaudeQuota(
+  fetchImpl: QuotaFetchFn,
+  options?: { bypassCache?: boolean },
+): Promise<ProviderQuotaResult> {
+  const creds = loadClaudeCredentials();
+  if (!creds) {
+    return failResult("claude", "not_logged_in", "未找到 Claude Code 登录凭据", {
+      reason: "missing_credentials",
     });
+  }
+  const planFromCreds = creds.subscriptionType;
+
+  if (!isNonEmptyBearerToken(creds.accessToken)) {
+    return failResult("claude", "not_logged_in", "Claude 凭据无效或已过期", {
+      reason: "missing_credentials",
+    });
+  }
+
+  let token = creds.accessToken;
+  const attempt = async () => fetchClaudeUsageOnce(fetchImpl, token);
+
+  let res = await attempt();
+  if (
+    !res.ok &&
+    res.status === 401 &&
+    !options?.bypassCache
+  ) {
+    const refreshed = loadClaudeCredentials();
+    if (refreshed?.accessToken) {
+      token = refreshed.accessToken;
+      res = await attempt();
+    }
+  }
+
+  if (!res.ok && res.status === 429) {
+    const retry = res.retryAfterSec ?? 60;
+    return failResult(
+      "claude",
+      "error",
+      `Anthropic 限流，约 ${retry} 秒后重试`,
+      { reason: "http_error" },
+    );
+  }
+
+  if (!res.ok) {
+    const cliBody = await fetchClaudeUsageViaCli();
+    if (cliBody) {
+      const windows = buildWindowsFromClaudeUsage(cliBody);
+      if (windows.length > 0) {
+        return {
+          provider: "claude",
+          status: "ok",
+          message: "远程 OAuth 失败，已回退 claude CLI get_usage",
+          windows,
+          recordedAt: nowIso(),
+          ...(planFromCreds ? { planLabel: planFromCreds } : {}),
+        };
+      }
+    }
+    const fail = res as { ok: false; status?: number; error: string };
+    return failResult(
+      "claude",
+      fail.status === 401 ? "not_logged_in" : "error",
+      fail.error,
+      { reason: fail.status === 401 ? "missing_credentials" : "http_error" },
+    );
   }
 
   const windows = buildWindowsFromClaudeUsage(res.data);
@@ -518,17 +476,8 @@ export async function fetchClaudeQuota(
     status: "ok",
     windows,
     recordedAt: nowIso(),
+    ...(planFromCreds ? { planLabel: planFromCreds } : {}),
   };
-}
-
-function codexAuthPaths(): string[] {
-  const home =
-    process.env.CODEX_HOME?.trim() || join(homedir(), ".codex");
-  return [
-    join(home, "auth.json"),
-    join(home, "sessions", "auth.json"),
-    join(homedir(), ".config", "codex", "auth.json"),
-  ];
 }
 
 function codexOkFromLocalRollout(message: string): ProviderQuotaResult | undefined {
@@ -558,42 +507,51 @@ function codexOkFromLocalRollout(message: string): ProviderQuotaResult | undefin
 export async function fetchCodexQuota(
   fetchImpl: QuotaFetchFn,
 ): Promise<ProviderQuotaResult> {
-  let token: string | undefined;
-  for (const p of codexAuthPaths()) {
-    try {
-      if (!fs.existsSync(p)) {
-        continue;
-      }
-      const parsed = readJsonFile(p) as Record<string, unknown>;
-      const t =
-        parsed.access_token ??
-        parsed.accessToken ??
-        (parsed.tokens as Record<string, unknown> | undefined)?.access_token;
-      if (typeof t === "string" && looksLikeJwt(t.trim())) {
-        token = t.trim();
-        break;
-      }
-    } catch {
-      /* try next */
-    }
-  }
+  const auth = readCodexAuth();
+  const token = auth?.accessToken;
 
   if (!token) {
+    const rpc = await fetchCodexRateLimitsViaAppServer();
+    if (rpc) {
+      const built = providerResultFromCodexRateLimits({
+        limits: rpc,
+        recordedAt: nowIso(),
+        message: "来自 codex app-server 的额度",
+      });
+      if (built.windows.length > 0) {
+        return {
+          provider: "codex",
+          status: "ok",
+          message: "来自 codex app-server 的额度",
+          windows: built.windows,
+          recordedAt: nowIso(),
+        };
+      }
+    }
     const local = codexOkFromLocalRollout("来自本机 Codex rollout 的额度快照（无 auth.json）");
     if (local) {
       return local;
     }
-    return failResult("codex", "not_logged_in", "Codex CLI 未登录（无 auth.json），且未找到含 rate_limits 的 rollout", {
+    const keyring = codexUsesKeyringStorage();
+    const hint = keyring
+      ? "Codex 凭据在系统钥匙串（keyring）中，未找到 auth.json；请安装 codex CLI 或检查登录状态"
+      : "Codex CLI 未登录（无 auth.json），且未找到含 rate_limits 的 rollout";
+    return failResult("codex", "not_logged_in", hint, {
       reason: "missing_credentials",
     });
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+  };
+  if (auth?.accountId) {
+    headers["ChatGPT-Account-Id"] = auth.accountId;
   }
 
   const res = await fetchJson(
     fetchImpl,
     "https://chatgpt.com/backend-api/wham/usage",
-    quotaFetchInit({
-      Authorization: `Bearer ${token}`,
-    }),
+    quotaFetchInit(headers),
   );
   if (!res.ok) {
     const local = codexOkFromLocalRollout(
@@ -626,11 +584,13 @@ export async function fetchCodexQuota(
 }
 
 export async function fetchAntigravityQuota(
-  _fetchImpl: QuotaFetchFn,
+  fetchImpl: QuotaFetchFn,
+  options?: { manualRefresh?: boolean },
 ): Promise<ProviderQuotaResult> {
   const roots = [
     join(homedir(), ".gemini", "antigravity"),
     join(homedir(), ".gemini", "antigravity-ide"),
+    join(homedir(), ".gemini", "antigravity-cli"),
   ];
   const hasData = roots.some((r) => {
     try {
@@ -644,51 +604,122 @@ export async function fetchAntigravityQuota(
       reason: "missing_credentials",
     });
   }
+
+  const hub = discoverAntigravityHub();
+  if (hub) {
+    const summaryRes = await antigravityConnectRpc(
+      fetchImpl,
+      hub,
+      "RetrieveUserQuotaSummary",
+      {},
+    );
+    let windows: QuotaWindowSnapshot[] = [];
+    let planLabel: string | undefined;
+    if (summaryRes.ok) {
+      windows = buildWindowsFromAntigravityQuotaSummary(summaryRes.data);
+    }
+    const statusRes = await antigravityConnectRpc(
+      fetchImpl,
+      hub,
+      "GetUserStatus",
+      {},
+    );
+    if (statusRes.ok) {
+      planLabel = planLabelFromAntigravityStatus(statusRes.data);
+    }
+    if (windows.length > 0) {
+      return {
+        provider: "antigravity",
+        status: "ok",
+        windows,
+        recordedAt: nowIso(),
+        ...(planLabel ? { planLabel } : {}),
+      };
+    }
+  }
+
+  if (options?.manualRefresh || !hub) {
+    const agy = await fetchAntigravityQuotaViaAgy();
+    if (agy) {
+      const windows = buildWindowsFromAntigravityQuotaSummary(agy);
+      if (windows.length > 0) {
+        return {
+          provider: "antigravity",
+          status: "ok",
+          message: "来自 agy usage --json",
+          windows,
+          recordedAt: nowIso(),
+        };
+      }
+    }
+  }
+
   return failResult(
     "antigravity",
-    "unsupported",
-    "Antigravity 暂无稳定公开配额接口，已保留展示位",
-    { reason: "unsupported" },
+    hub ? "error" : "unsupported",
+    hub
+      ? "Antigravity 本机服务已发现，但配额响应为空"
+      : "Antigravity 语言服务未运行；打开 IDE 或运行 agy --hub 后重试，或在刷新时回退 agy usage --json",
+    { reason: hub ? "parse_error" : "unsupported" },
   );
 }
 
 export async function fetchGrokQuota(
-  _fetchImpl: QuotaFetchFn,
+  fetchImpl: QuotaFetchFn,
 ): Promise<ProviderQuotaResult> {
-  const roots = [
-    join(homedir(), ".grok"),
-    join(homedir(), ".config", "Grok Bot"),
-  ];
-  const hasSession = roots.some((r) => {
-    try {
-      return fs.existsSync(join(r, "sessions")) || fs.existsSync(r);
-    } catch {
-      return false;
+  const entry = loadGrokAuthEntry();
+  if (!entry) {
+    const authPath = join(homedir(), ".grok", "auth.json");
+    if (!authFileExists([authPath])) {
+      return failResult("grok", "not_logged_in", "未找到 Grok CLI 凭据（~/.grok/auth.json）", {
+        reason: "missing_credentials",
+      });
     }
-  });
-  if (!hasSession) {
-    return failResult("grok", "not_logged_in", "未找到 Grok 本机会话数据", {
+    return failResult("grok", "not_logged_in", "Grok 凭据已过期或无可用的 key", {
       reason: "missing_credentials",
     });
   }
-  const credCandidates = [
-    join(homedir(), ".grok", "credentials.json"),
-    join(homedir(), ".grok", "auth.json"),
-  ];
-  if (!authFileExists(credCandidates)) {
-    return failResult(
-      "grok",
-      "unsupported",
-      "Grok 暂无公开配额接口，已保留展示位",
-      { reason: "unsupported" },
+
+  try {
+    const res = await fetchImpl(
+      GROK_CREDITS_RPC_URL,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/grpc-web+proto",
+          "x-grpc-web": "1",
+          Authorization: `Bearer ${entry.accessToken}`,
+        },
+        body: encodeGrpcWebEmptyRequest(),
+        signal: AbortSignal.timeout(QUOTA_FETCH_TIMEOUT_MS),
+      },
     );
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (!res.ok) {
+      return failResult(
+        "grok",
+        res.status === 401 ? "not_logged_in" : "error",
+        res.status === 401 ? "凭据已过期或未授权" : "Grok 配额接口暂不可用",
+        { reason: res.status === 401 ? "missing_credentials" : "http_error" },
+      );
+    }
+    const windows = parseGrokCreditsGrpcWebBody(buf);
+    if (windows.length === 0) {
+      return failResult("grok", "error", "Grok 配额响应无法解析", {
+        reason: "parse_error",
+      });
+    }
+    return {
+      provider: "grok",
+      status: "ok",
+      windows,
+      recordedAt: nowIso(),
+    };
+  } catch {
+    return failResult("grok", "error", "请求 Grok 配额失败", {
+      reason: "network_error",
+    });
   }
-  return failResult(
-    "grok",
-    "unsupported",
-    "Grok 配额端点未接入，已保留展示位",
-    { reason: "unsupported" },
-  );
 }
 
 const FETCHERS: Record<

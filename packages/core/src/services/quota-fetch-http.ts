@@ -29,6 +29,11 @@ export function looksLikeJwt(value: string): boolean {
   );
 }
 
+/** Any non-empty bearer/cookie secret (Claude OAuth `sk-ant-oat01-...`, etc.). */
+export function isNonEmptyBearerToken(value: string): boolean {
+  return value.trim().length > 0;
+}
+
 export function isCursorEncryptedCredential(value: string): boolean {
   const trimmed = value.trim();
   return (

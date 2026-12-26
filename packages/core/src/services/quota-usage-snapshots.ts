@@ -14,6 +14,7 @@ import { loadLatestCodexRolloutRateLimits } from "./quota-codex-local.js";
 import {
   providerResultFromCodexRateLimits,
 } from "./quota-codex-rate-limits.js";
+import { mergeQuotaResultWithPriorSnapshot } from "./quota-snapshot-preserve.js";
 
 function codexFallbackBeforePersist(
   db: SessionHubDatabase,
@@ -42,20 +43,38 @@ function codexFallbackBeforePersist(
   for (const snap of db.getRecentQuotaSnapshots("codex", 12)) {
     const fallback = codexFallbackFromIndexedSnapshot(snap);
     if (fallback) {
-      return {
-        ...fallback,
-        message: fallback.message ?? "刷新失败，已保留最近有效 Codex 快照",
-      };
+      return mergeQuotaResultWithPriorSnapshot(
+        {
+          ...fallback,
+          status: "error",
+          message: fallback.message ?? "刷新失败，已保留最近有效 Codex 快照",
+        },
+        snap,
+      );
     }
   }
   return undefined;
+}
+
+function preservePriorOnFailure(
+  db: SessionHubDatabase,
+  result: ProviderQuotaResult,
+): ProviderQuotaResult {
+  if (result.status === "ok") {
+    return result;
+  }
+  const prior = db.getLatestQuota(result.provider);
+  if (!prior) {
+    return result;
+  }
+  return mergeQuotaResultWithPriorSnapshot(result, prior);
 }
 
 export function recordQuotaRefreshResults(
   db: SessionHubDatabase,
   results: ProviderQuotaResult[],
 ): void {
-  for (const result of results) {
+  for (let result of results) {
     if (result.provider === "codex" && result.status !== "ok") {
       const fallback = codexFallbackBeforePersist(db, result);
       if (fallback) {
@@ -63,7 +82,11 @@ export function recordQuotaRefreshResults(
         continue;
       }
     }
-    db.recordQuotaSnapshot(providerQuotaResultToSnapshot(result));
+    if (result.status !== "ok") {
+      result = preservePriorOnFailure(db, result);
+    }
+    const snapshot = providerQuotaResultToSnapshot(result);
+    db.recordQuotaSnapshot(snapshot);
   }
 }
 

@@ -171,7 +171,7 @@ describe("antigravity provider", () => {
     ];
     fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join("\n"));
     const { session } = await parseAntigravityFile(file);
-    expect(session.totalCost).toBe(1.4);
+    expect(session.totalCost).toBe(3.75);
   });
 
   it("falls back to homedir when transcript has no workspace hints", async () => {
@@ -230,7 +230,7 @@ describe("antigravity provider", () => {
     expect(pickAntigravityWorkspace(new Map(), homedir())).toBe(homedir());
   });
 
-  it("does not add cache_read_tokens into offline USD (input/output only)", async () => {
+  it("includes cache_read_tokens in offline USD (ccassist parity)", async () => {
     const brainRoot = join(
       fs.mkdtempSync(join(tmpdir(), "shub-agy-cache-")),
       "brain",
@@ -257,7 +257,7 @@ describe("antigravity provider", () => {
     );
     const { session } = await parseAntigravityFile(file);
     expect(session.cacheReadTokens).toBe(10_000_000);
-    expect(session.totalCost).toBe(1.25);
+    expect(session.totalCost).toBe(2.25);
   });
 });
 

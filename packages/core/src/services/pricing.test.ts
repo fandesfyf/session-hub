@@ -51,7 +51,7 @@ describe("pricing", () => {
       "gemini-helium-high",
       getBuiltinPricingTable(),
     );
-    expect(rates?.inputPerMillion).toBe(1.25);
+    expect(rates?.inputPerMillion).toBe(1.5);
   });
 
   it("calculates offline estimate for Cursor gemini-4-hydrogen", () => {
@@ -59,19 +59,19 @@ describe("pricing", () => {
       inputTokens: 1_000_000,
       outputTokens: 0,
     });
-    expect(cost.totalUsd).toBe(1.25);
+    expect(cost.totalUsd).toBe(1.5);
   });
 
   it("calculates offline estimates for Antigravity gemini slugs", () => {
     expect(
       calculateCost("gemini-4-neon-medium", { inputTokens: 1_000_000 }).totalUsd,
-    ).toBe(1.25);
+    ).toBe(3);
     expect(
       calculateCost("gemini-4-carbon-high", { inputTokens: 1_000_000 }).totalUsd,
-    ).toBe(1.25);
+    ).toBe(2);
     expect(
       calculateCost("gemini-3.8-flash", { inputTokens: 1_000_000 }).totalUsd,
-    ).toBe(0.15);
+    ).toBe(0.75);
   });
 
   it("calculates estimated cost for Cursor composer-2.5 models", () => {
