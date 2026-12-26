@@ -1,4 +1,4 @@
-import { ProxyAgent, fetch as undiciFetch } from "undici";
+import { Agent, ProxyAgent, fetch as undiciFetch } from "undici";
 
 export const QUOTA_FETCH_TIMEOUT_MS = 8_000;
 
@@ -43,12 +43,14 @@ export function isCursorEncryptedCredential(value: string): boolean {
   );
 }
 
-function resolveProxyUrl(): string | undefined {
+export function resolveProxyUrl(): string | undefined {
   const candidates = [
     process.env.HTTPS_PROXY,
     process.env.https_proxy,
     process.env.HTTP_PROXY,
     process.env.http_proxy,
+    process.env.ALL_PROXY,
+    process.env.all_proxy,
   ];
   for (const c of candidates) {
     const trimmed = c?.trim();
@@ -84,4 +86,45 @@ export function createQuotaFetch(): QuotaFetchFn {
 
 export function resetQuotaFetchForTests(): void {
   cachedQuotaFetch = undefined;
+}
+
+export function hasProxyEnv(): boolean {
+  return resolveProxyUrl() !== undefined;
+}
+
+const PROXY_NETWORK_ERROR_RE =
+  /ECONNRESET|ECONNREFUSED|ETIMEDOUT|ECONNABORTED|fetch failed|socket hang up|network/i;
+
+export function isLikelyProxyNetworkFailure(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  if (PROXY_NETWORK_ERROR_RE.test(msg)) {
+    return true;
+  }
+  const cause = error instanceof Error ? error.cause : undefined;
+  if (cause) {
+    const causeMsg = cause instanceof Error ? cause.message : String(cause);
+    return PROXY_NETWORK_ERROR_RE.test(causeMsg);
+  }
+  return false;
+}
+
+let cachedDirectAgent: Agent | undefined;
+
+/** Single request bypassing HTTP(S)_PROXY (for localhost-sensitive Cursor API). */
+export async function directQuotaFetch(
+  url: string,
+  init?: RequestInit,
+): Promise<Response> {
+  if (!cachedDirectAgent) {
+    cachedDirectAgent = new Agent();
+  }
+  const res = await undiciFetch(url, {
+    ...(init ?? {}),
+    dispatcher: cachedDirectAgent,
+  } as Parameters<typeof undiciFetch>[1]);
+  return res as unknown as Response;
+}
+
+export function resetDirectQuotaFetchForTests(): void {
+  cachedDirectAgent = undefined;
 }

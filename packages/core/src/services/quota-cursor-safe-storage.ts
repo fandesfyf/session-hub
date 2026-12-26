@@ -1,4 +1,10 @@
 import { execFileSync } from "node:child_process";
+
+import {
+  CURSOR_LINUX_SECRET_ATTR_CANDIDATES,
+  createDefaultLinuxSecretToolLookup,
+  pythonSecretServiceLookupByLabels,
+} from "./quota-cursor-linux-secret.js";
 import { createDecipheriv, pbkdf2Sync } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -98,6 +104,9 @@ export function resolveCursorStateVscdbPath(): string | undefined {
 }
 
 function defaultSecretToolLookup(attrs: Record<string, string>): string | undefined {
+  if (process.platform === "linux") {
+    return createDefaultLinuxSecretToolLookup()(attrs);
+  }
   try {
     const args = ["lookup"];
     for (const [k, v] of Object.entries(attrs)) {
@@ -115,18 +124,38 @@ function defaultSecretToolLookup(attrs: Record<string, string>): string | undefi
   }
 }
 
-function linuxV11Key(lookup: SecretToolLookup): Buffer | undefined {
-  const pass =
-    lookup({ application: "cursor" }) ??
-    lookup({ application: "Cursor" }) ??
-    lookup({
-      service: "chrome_libsecret_os_crypt_password_v2",
-      application: "cursor",
-    }) ??
-    lookup({
-      service: "chrome_libsecret_os_crypt_password_v2",
-      application: "Cursor",
-    });
+function linuxV11Key(
+  lookup: SecretToolLookup,
+  useLabelFallback: boolean,
+): Buffer | undefined {
+  const candidates =
+    process.platform === "linux"
+      ? CURSOR_LINUX_SECRET_ATTR_CANDIDATES
+      : [
+          { application: "cursor" },
+          { application: "Cursor" },
+          {
+            service: "chrome_libsecret_os_crypt_password_v2",
+            application: "cursor",
+          },
+          {
+            service: "chrome_libsecret_os_crypt_password_v2",
+            application: "Cursor",
+          },
+        ];
+  let pass: string | undefined;
+  for (const attrs of candidates) {
+    pass = lookup(attrs);
+    if (pass) {
+      break;
+    }
+  }
+  if (!pass && useLabelFallback && process.platform === "linux") {
+    pass = pythonSecretServiceLookupByLabels(
+      ["Chromium Safe Storage", "Cursor Safe Storage"],
+      "Cursor",
+    );
+  }
   return pass ? pbkdf2Sha1(pass, 1) : undefined;
 }
 
@@ -212,6 +241,7 @@ export function decryptCursorSafeStoragePayload(
 ): string | undefined {
   const readFile = deps.readFile ?? ((p: string) => fs.readFileSync(p, "utf8"));
   const lookup = deps.secretToolLookup ?? defaultSecretToolLookup;
+  const useLabelFallback = deps.secretToolLookup === undefined;
   let encrypted: Buffer;
   try {
     encrypted = Buffer.from(encryptedB64.trim(), "base64");
@@ -227,7 +257,8 @@ export function decryptCursorSafeStoragePayload(
 
   if (platform === "linux") {
     if (prefix.equals(V11)) {
-      const key = linuxV11Key(lookup) ?? pbkdf2Sha1("", 1);
+      const key =
+        linuxV11Key(lookup, useLabelFallback) ?? pbkdf2Sha1("", 1);
       const plain = plaintextUtf8(decryptAes128Cbc(key, body));
       if (plain) {
         return plain;
