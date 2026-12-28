@@ -22,6 +22,11 @@ import {
   ProviderGlyph,
 } from "../components/icons.js";
 import { HighlightText } from "../lib/highlight.js";
+import {
+  mergeSessionSearchResults,
+  sessionMatchesLocalFields,
+  shouldRunSidebarSearchPreview,
+} from "../lib/merge-session-search-results.js";
 import { formatUsd } from "../lib/format.js";
 import type { SessionListPrefs } from "../lib/session-list-prefs.js";
 import {
@@ -73,6 +78,9 @@ export function SessionsView({
   onPreviewFile,
   onClearFilePreview,
   sidebarFilePreview,
+  onPreviewMessageSearch,
+  onClearMessageSearchPreview,
+  sidebarMessageSearchPreview,
   onLoadAll,
   onToast,
   onViewDiff,
@@ -115,6 +123,13 @@ export function SessionsView({
       change_count: number;
       last_modified: string;
     }>;
+    loading: boolean;
+  } | null;
+  onPreviewMessageSearch: (query: string) => void;
+  onClearMessageSearchPreview: () => void;
+  sidebarMessageSearchPreview: {
+    query: string;
+    sessions: SessionAnchor[];
     loading: boolean;
   } | null;
   onLoadAll: () => void;
@@ -167,6 +182,44 @@ export function SessionsView({
     return () => window.clearTimeout(t);
   }, [isAtFileQuery, fileStem, onPreviewFile, onClearFilePreview]);
 
+  useEffect(() => {
+    if (isAtFileQuery || !shouldRunSidebarSearchPreview(rawLocalQuery)) {
+      onClearMessageSearchPreview();
+      return;
+    }
+    const t = window.setTimeout(() => onPreviewMessageSearch(rawLocalQuery), 180);
+    return () => window.clearTimeout(t);
+  }, [
+    isAtFileQuery,
+    rawLocalQuery,
+    onPreviewMessageSearch,
+    onClearMessageSearchPreview,
+  ]);
+
+  const loadedById = useMemo(
+    () => new Map(sessions.map((s) => [s.session_id, s])),
+    [sessions],
+  );
+
+  const applySourceAndProjectFilters = useMemo(() => {
+    return (list: SessionAnchor[]) => {
+      let out = list;
+      if (sourceFilter.kind === "provider") {
+        out = out.filter((s) => s.provider === sourceFilter.provider);
+      } else if (sourceFilter.kind === "model") {
+        out = out.filter(
+          (s) =>
+            s.provider === sourceFilter.provider &&
+            (s.model?.trim() || "（未知模型）") === sourceFilter.model,
+        );
+      }
+      if (projectFilter) {
+        out = out.filter((s) => projectKey(s) === projectFilter);
+      }
+      return out;
+    };
+  }, [sourceFilter, projectFilter]);
+
   const filtered = useMemo(() => {
     let list: SessionAnchor[] = sessions;
     if (isAtFileQuery && fileStem.length >= 3) {
@@ -194,40 +247,36 @@ export function SessionsView({
         list = [];
       }
     }
-    if (sourceFilter.kind === "provider") {
-      list = list.filter((s) => s.provider === sourceFilter.provider);
-    } else if (sourceFilter.kind === "model") {
-      list = list.filter(
-        (s) =>
-          s.provider === sourceFilter.provider &&
-          (s.model?.trim() || "（未知模型）") === sourceFilter.model,
-      );
-    }
-    if (projectFilter) {
-      list = list.filter((s) => projectKey(s) === projectFilter);
-    }
-    if (!isAtFileQuery) {
-      const q = rawLocalQuery.toLowerCase();
-      if (q) {
-        list = list.filter(
-          (s) =>
-            s.title.toLowerCase().includes(q) ||
-            (s.preview?.toLowerCase().includes(q) ?? false) ||
-            (s.cwd?.toLowerCase().includes(q) ?? false) ||
-            s.provider.toLowerCase().includes(q) ||
-            (s.model?.toLowerCase().includes(q) ?? false),
+    list = applySourceAndProjectFilters(list);
+    if (!isAtFileQuery && rawLocalQuery) {
+      const localMatched = list.filter((s) => sessionMatchesLocalFields(s, rawLocalQuery));
+      const previewReady =
+        sidebarMessageSearchPreview?.query === rawLocalQuery &&
+        !sidebarMessageSearchPreview.loading;
+      if (shouldRunSidebarSearchPreview(rawLocalQuery) && previewReady) {
+        const remoteFiltered = applySourceAndProjectFilters(
+          sidebarMessageSearchPreview.sessions,
         );
+        list = mergeSessionSearchResults(
+          loadedById,
+          localMatched,
+          remoteFiltered,
+          rawLocalQuery,
+        );
+      } else if (rawLocalQuery) {
+        list = localMatched;
       }
     }
     return list;
   }, [
     sessions,
-    sourceFilter,
-    projectFilter,
+    loadedById,
+    applySourceAndProjectFilters,
     rawLocalQuery,
     isAtFileQuery,
     fileStem,
     sidebarFilePreview,
+    sidebarMessageSearchPreview,
   ]);
 
   const groups = useMemo(
@@ -241,6 +290,12 @@ export function SessionsView({
     isAtFileQuery &&
     fileStem.length >= 3 &&
     (sidebarFilePreview?.file !== fileStem || Boolean(sidebarFilePreview?.loading));
+
+  const messageSearchPreviewPending =
+    !isAtFileQuery &&
+    shouldRunSidebarSearchPreview(rawLocalQuery) &&
+    (sidebarMessageSearchPreview?.query !== rawLocalQuery ||
+      Boolean(sidebarMessageSearchPreview?.loading));
 
   if (history) {
     return (
@@ -355,7 +410,9 @@ export function SessionsView({
         </p>
       ) : rawLocalQuery ? (
         <p className="muted search-enter-hint">
-          ↵ 按回车在全部消息正文中搜索 &quot;{rawLocalQuery}&quot;
+          {messageSearchPreviewPending
+            ? `正在搜索消息正文「${rawLocalQuery}」…`
+            : `↵ 按回车在全部消息正文中搜索 "${rawLocalQuery}"`}
         </p>
       ) : null}
 
@@ -363,6 +420,8 @@ export function SessionsView({
         {groups.length === 0 ? (
           filePreviewPending ? (
             <p className="muted empty-hint">正在查找改过「{fileStem}」的会话…</p>
+          ) : messageSearchPreviewPending ? (
+            <p className="muted empty-hint">正在搜索消息正文…</p>
           ) : shouldShowSessionsInitialLoading(sessions.length, loading, listEverLoaded) ? (
             <div className="sessions-loading-center" role="status">
               <span className="sessions-loading-spinner" aria-hidden />
@@ -486,6 +545,11 @@ function ProjectGroupBlock({
                 session={s}
                 compactRows={compactRows}
                 highlightQuery={highlightQuery}
+                bodyPreviewQuery={
+                  highlightQuery && !s.title.toLowerCase().includes(highlightQuery.toLowerCase())
+                    ? highlightQuery
+                    : undefined
+                }
                 onOpen={() => onOpen(s.session_id)}
                 onOpenPanel={() => onOpenPanel(s.session_id)}
                 send={send}
@@ -532,6 +596,7 @@ function SessionRow({
   session,
   compactRows,
   highlightQuery,
+  bodyPreviewQuery,
   onOpen,
   onOpenPanel,
   send,
@@ -540,6 +605,8 @@ function SessionRow({
   session: SessionAnchor;
   compactRows?: boolean;
   highlightQuery?: string;
+  /** When set, show session.preview snippet (message-body hit) under the title. */
+  bodyPreviewQuery?: string;
   onOpen: () => void;
   onOpenPanel: () => void;
   send: BridgeSend;
@@ -637,12 +704,19 @@ function SessionRow({
         <span className="pv-badge">
           <ProviderGlyph provider={session.provider} size={15} />
         </span>
-        <span className="session-title-ellipsis">
-          {highlightQuery ? (
-            <HighlightText text={session.title} query={highlightQuery} />
-          ) : (
-            session.title
-          )}
+        <span className="session-title-block">
+          <span className="session-title-ellipsis">
+            {highlightQuery ? (
+              <HighlightText text={session.title} query={highlightQuery} />
+            ) : (
+              session.title
+            )}
+          </span>
+          {bodyPreviewQuery && session.preview ? (
+            <span className="session-row-preview muted" title={session.preview}>
+              <HighlightText text={session.preview} query={bodyPreviewQuery} />
+            </span>
+          ) : null}
         </span>
         <span className="session-time-wrap tabular">
           <span className="session-time">{timeAgo(session.last_modified)}</span>

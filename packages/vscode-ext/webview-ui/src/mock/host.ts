@@ -238,6 +238,21 @@ export function handleMockMessage(
       });
       break;
     }
+    case "search/preview": {
+      const q = message.query.toLowerCase();
+      const sessions = mockSessions.filter(
+        (s) =>
+          s.title.toLowerCase().includes(q) ||
+          (s.preview?.toLowerCase().includes(q) ?? false),
+      );
+      reply({
+        type: "search/preview-results",
+        requestId: rid,
+        query: message.query,
+        sessions: sessions.slice(0, message.limit ?? 100),
+      });
+      break;
+    }
     case "session/open": {
       const anchor = mockSessions.find((s) => s.session_id === message.sessionId);
       const meta: SessionDetailMeta = {

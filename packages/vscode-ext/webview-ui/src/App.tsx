@@ -116,6 +116,12 @@ export function App() {
     entries: FileTimelineEntry[];
     loading: boolean;
   } | null>(null);
+  const sidebarMessageSearchRequestIdRef = useRef<string | undefined>(undefined);
+  const [sidebarMessageSearchPreview, setSidebarMessageSearchPreview] = useState<{
+    query: string;
+    sessions: SessionAnchor[];
+    loading: boolean;
+  } | null>(null);
   const listLimitRef = useRef(10_000);
   const listNextOffsetRef = useRef(0);
   const [listEverLoaded, setListEverLoaded] = useState(false);
@@ -317,6 +323,20 @@ export function App() {
         setTimelineFile(message.fileQuery);
         setTimelineEntries(message.sessions);
         setTimelineLoading(false);
+        break;
+      case "search/preview-results":
+        if (
+          message.requestId &&
+          sidebarMessageSearchRequestIdRef.current &&
+          message.requestId !== sidebarMessageSearchRequestIdRef.current
+        ) {
+          break;
+        }
+        setSidebarMessageSearchPreview({
+          query: message.query,
+          sessions: message.sessions,
+          loading: false,
+        });
         break;
       case "ui/toast":
         setToast(message.message);
@@ -573,6 +593,21 @@ export function App() {
     setSidebarFilePreview(null);
   }, []);
 
+  const clearSidebarMessageSearchPreview = useCallback(() => {
+    sidebarMessageSearchRequestIdRef.current = undefined;
+    setSidebarMessageSearchPreview(null);
+  }, []);
+
+  const previewMessageSearchInSidebar = useCallback(
+    (query: string) => {
+      const requestId = nextRequestId();
+      sidebarMessageSearchRequestIdRef.current = requestId;
+      setSidebarMessageSearchPreview({ query, sessions: [], loading: true });
+      bridge.send({ type: "search/preview", requestId, query, limit: 100 });
+    },
+    [bridge],
+  );
+
   const previewFileInSidebar = useCallback(
     (file: string) => {
       const requestId = nextRequestId();
@@ -679,6 +714,9 @@ export function App() {
             onPreviewFile={previewFileInSidebar}
             onClearFilePreview={clearSidebarFilePreview}
             sidebarFilePreview={sidebarFilePreview}
+            onPreviewMessageSearch={previewMessageSearchInSidebar}
+            onClearMessageSearchPreview={clearSidebarMessageSearchPreview}
+            sidebarMessageSearchPreview={sidebarMessageSearchPreview}
             onLoadAll={loadAllSessions}
             onToast={setToast}
             onViewDiff={openDiffForSession}

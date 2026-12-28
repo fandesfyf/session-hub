@@ -42,6 +42,12 @@ export type WebviewToUiMessage =
       nextCursor?: string;
     }
   | {
+      type: "search/preview-results";
+      requestId?: string;
+      query: string;
+      sessions: import("./types.js").SessionAnchor[];
+    }
+  | {
       type: "session/detail";
       requestId?: string;
       sessionId: SessionId;
@@ -110,6 +116,12 @@ export type UiFromWebviewMessage =
       turn?: number;
     }
   | { type: "timeline/open"; requestId?: string; file: string; limit?: number }
+  | {
+      type: "search/preview";
+      requestId?: string;
+      query: string;
+      limit?: number;
+    }
   | {
       type: "apply/preview";
       requestId?: string;

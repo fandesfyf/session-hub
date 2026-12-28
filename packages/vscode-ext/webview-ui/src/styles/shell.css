@@ -666,6 +666,21 @@
   opacity: 0.95;
 }
 
+.session-title-block {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.session-row-preview {
+  font-size: 11px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .session-time-wrap {
   display: inline-flex;
   align-items: center;
