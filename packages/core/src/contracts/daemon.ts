@@ -44,6 +44,10 @@ export const HealthResponseSchema = z.object({
   uptime_seconds: z.number().nonnegative(),
   /** Monotonic counter for cross-window list sync (optional for older daemons). */
   data_revision: z.number().int().nonnegative().optional(),
+  /** Git commit at daemon build time (optional for older daemons). */
+  commit: z.string().optional(),
+  /** Build timestamp `YYYY-MM-DD HH:mm` (optional for older daemons). */
+  build_date: z.string().optional(),
 });
 
 // --- GET /index/status ---
