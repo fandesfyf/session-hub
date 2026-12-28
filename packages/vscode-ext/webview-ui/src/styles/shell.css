@@ -1683,6 +1683,17 @@
   color: var(--sh-muted);
 }
 
+.session-usage-sparkline {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 18px;
+}
+
+.history-filters--search-only .history-search {
+  width: 100%;
+  flex: 1 1 100%;
+}
+
 .session-context-dismiss {
   flex-shrink: 0;
   border: none;
@@ -1805,6 +1816,32 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.session-changes-deltas {
+  flex-shrink: 0;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.session-changes-status {
+  flex-shrink: 0;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.session-changes-status.status-created {
+  color: var(--sh-add);
+}
+
+.session-changes-status.status-updated {
+  color: color-mix(in srgb, var(--sh-accent) 70%, var(--sh-fg));
+}
+
+.session-changes-status.status-deleted {
+  color: var(--sh-del);
 }
 
 /* Sidebar narrow layout */

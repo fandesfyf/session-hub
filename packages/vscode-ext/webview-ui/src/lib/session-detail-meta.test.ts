@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildSparklinePolyline,
   formatSessionDetailMetaLine,
+  sessionCacheHitPercent,
   sessionContextUsage,
   sessionCumulativeUsageLabel,
+  turnTokenSparklineSeries,
 } from "./session-detail-meta.js";
 
 describe("formatSessionDetailMetaLine", () => {
@@ -56,13 +59,69 @@ describe("sessionContextUsage", () => {
   });
 });
 
+describe("sessionCacheHitPercent", () => {
+  it("uses cache read over all token columns", () => {
+    const pct = sessionCacheHitPercent({
+      inputTokens: 100,
+      outputTokens: 100,
+      cacheReadTokens: 200,
+      cacheCreationTokens: 0,
+    });
+    expect(pct).toBeCloseTo(50, 0);
+  });
+});
+
 describe("sessionCumulativeUsageLabel", () => {
-  it("labels session totals without a window denominator", () => {
+  it("labels session totals with cache, cost, and turns", () => {
     expect(
       sessionCumulativeUsageLabel(
-        { inputTokens: 2_000_000, outputTokens: 300_000, cacheReadTokens: 0 },
-        40,
+        {
+          inputTokens: 2_000_000,
+          outputTokens: 300_000,
+          cacheReadTokens: 1_150_000,
+          totalCost: 6.97,
+        },
+        3,
       ),
-    ).toBe("累计 2.3M · 40 轮");
+    ).toBe("累计 3.5M · 缓存 33% · $6.97 · 3 轮");
+  });
+
+  it("prefers context snapshot over cumulative wording", () => {
+    expect(
+      sessionCumulativeUsageLabel(
+        {
+          contextUsedTokens: 422_000,
+          contextWindow: 1_000_000,
+          cacheReadTokens: 400_000,
+          inputTokens: 10,
+          totalCost: 6.97,
+        },
+        3,
+      ),
+    ).toContain("422.0k / 1.0M");
+    expect(
+      sessionCumulativeUsageLabel(
+        {
+          contextUsedTokens: 422_000,
+          contextWindow: 1_000_000,
+          cacheReadTokens: 400_000,
+          inputTokens: 10,
+          totalCost: 6.97,
+        },
+        3,
+      ),
+    ).not.toContain("累计");
+  });
+});
+
+describe("turnTokenSparklineSeries", () => {
+  it("builds cumulative series and polyline", () => {
+    const series = turnTokenSparklineSeries([
+      { turn_index: 0, input_tokens: 10 },
+      { turn_index: 1, output_tokens: 5 },
+      { turn_index: 2 },
+    ]);
+    expect(series).toEqual([10, 15]);
+    expect(buildSparklinePolyline([10, 15, 20])).toMatch(/[\d.]+,[\d.]+/);
   });
 });

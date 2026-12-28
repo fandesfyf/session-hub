@@ -6,18 +6,23 @@ import {
   IconEdit,
   IconOpenPanel,
   IconPin,
-  IconRefresh,
   IconScrollDown,
 } from "../components/icons.js";
 import { splitAssistantThinking } from "../lib/assistant-display.js";
 import { buildChatItems, workSummaryLabel } from "../lib/turn-display.js";
-import { formatTokens } from "../lib/format.js";
 import { Markdown } from "../lib/markdown.js";
 import {
+  aggregateFileChanges,
+  fileChangeStatusLabel,
+  shortenFilePath,
+} from "../lib/aggregate-file-changes.js";
+import {
+  buildSparklinePolyline,
   formatSessionDetailMetaLine,
   sessionContextUsage,
   sessionCumulativeUsageLabel,
   sessionDetailMetaTooltip,
+  turnTokenSparklineSeries,
 } from "../lib/session-detail-meta.js";
 import { formatWallTime, formatWallTimeLabel } from "../lib/session-meta.js";
 import type { FileChangeSummary, SessionDetailMeta, SessionId, SessionTurn } from "../types.js";
@@ -57,7 +62,6 @@ export function SessionDetailView({
 }) {
   const [sortOrder, setSortOrder] = useState<SortOrder>("old");
   const [msgQuery, setMsgQuery] = useState("");
-  const [fileFilter, setFileFilter] = useState("");
   const [toolOpen, setToolOpen] = useState<Record<number, boolean>>({});
   const files = changeFiles ?? [];
   const [changesFooterOpen, setChangesFooterOpen] = useState(false);
@@ -107,23 +111,24 @@ export function SessionDetailView({
     });
   }, [orderedTurns, msgQuery]);
 
-  const fileOptions = useMemo(() => {
-    const paths = new Set<string>();
-    for (const f of files) paths.add(f.file_path);
-    return [...paths].sort();
-  }, [files]);
+  const aggregatedFiles = useMemo(() => aggregateFileChanges(files), [files]);
 
   const changeStats = useMemo(() => {
     let additions = 0;
     let deletions = 0;
-    for (const f of files) {
+    for (const f of aggregatedFiles) {
       additions += f.additions;
       deletions += f.deletions;
     }
-    return { count: files.length, additions, deletions };
-  }, [files]);
+    return { count: aggregatedFiles.length, additions, deletions };
+  }, [aggregatedFiles]);
 
-  const hasChangesFooter = files.length > 0;
+  const hasChangesFooter = aggregatedFiles.length > 0;
+
+  const sparklinePoints = useMemo(() => {
+    const series = turnTokenSparklineSeries(turns);
+    return buildSparklinePolyline(series);
+  }, [turns]);
 
   const onChatScroll = useCallback(() => {
     const el = chatRef.current;
@@ -307,45 +312,13 @@ export function SessionDetailView({
         </div>
       </header>
 
-      <div className="history-filters">
+      <div className="history-filters history-filters--search-only">
         <input
           className="history-search"
           value={msgQuery}
           onChange={(e) => setMsgQuery(e.target.value)}
           placeholder="搜索消息…"
         />
-        <select
-          className="history-file-select"
-          value={fileFilter}
-          onChange={(e) => setFileFilter(e.target.value)}
-        >
-          <option value="">所有文件</option>
-          {fileOptions.map((f) => (
-            <option key={f} value={f}>
-              {f}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="icon-tab"
-          title={t("detail.refresh")}
-          onClick={() => {
-            send({
-              type: "session/open",
-              requestId: nextRequestId(),
-              sessionId,
-            });
-            send({
-              type: "changes/load",
-              requestId: nextRequestId(),
-              sessionId,
-              format: "summary",
-            });
-          }}
-        >
-          <IconRefresh size={14} />
-        </button>
       </div>
 
       {loading && filteredTurns.length === 0 ? (
@@ -374,7 +347,6 @@ export function SessionDetailView({
                   [item.turn.turn_index]: !o[item.turn.turn_index],
                 }))
               }
-              fileFilter={fileFilter}
               onCopy={copyText}
               showFoot
             />
@@ -399,7 +371,20 @@ export function SessionDetailView({
           {showContextBar ? (
             <div className="session-context-usage-bar">
               <div className="session-context-usage-main">
-                {contextUsage ? (
+                {sparklinePoints ? (
+                  <svg
+                    className="session-usage-sparkline"
+                    viewBox="0 0 56 18"
+                    aria-hidden
+                  >
+                    <polyline
+                      fill="none"
+                      stroke="var(--sh-accent)"
+                      strokeWidth="1.5"
+                      points={sparklinePoints}
+                    />
+                  </svg>
+                ) : contextUsage ? (
                   <div className="session-context-progress" aria-hidden>
                     <div
                       className="session-context-progress-fill"
@@ -408,9 +393,7 @@ export function SessionDetailView({
                   </div>
                 ) : null}
                 <span className="session-context-usage-text tabular">
-                  {contextUsage
-                    ? `${formatTokens(contextUsage.used)} / ${formatTokens(contextUsage.window)} · ${totalTurns} 轮`
-                    : cumulativeLabel}
+                  {cumulativeLabel}
                 </span>
               </div>
               <button
@@ -466,24 +449,36 @@ export function SessionDetailView({
               </div>
               {changesFooterOpen ? (
                 <ul className="session-changes-list">
-                  {files.map((f) => (
-                    <li key={f.file_path}>
-                      <button
-                        type="button"
-                        className="session-changes-file"
-                        title={f.file_path}
-                        onClick={() => {
-                          if (onViewDiff) onViewDiff(f.file_path);
-                          else setFileFilter(f.file_path);
-                        }}
-                      >
-                        <span className="session-changes-path">{f.file_path}</span>
-                        <span className="tabular muted">
-                          +{f.additions} −{f.deletions}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                  {aggregatedFiles.map((f) => {
+                    const status = fileChangeStatusLabel(f.operation);
+                    return (
+                      <li key={f.file_path}>
+                        <button
+                          type="button"
+                          className="session-changes-file"
+                          title={f.file_path}
+                          onClick={() => onViewDiff?.(f.file_path)}
+                        >
+                          <span className="session-changes-path">
+                            {shortenFilePath(f.file_path)}
+                          </span>
+                          <span className="tabular session-changes-deltas">
+                            {f.additions > 0 ? (
+                              <span className="add-stat">+{f.additions}</span>
+                            ) : null}
+                            {f.deletions > 0 ? (
+                              <span className="del-stat">−{f.deletions}</span>
+                            ) : null}
+                          </span>
+                          <span
+                            className={`session-changes-status status-${status.toLowerCase()}`}
+                          >
+                            {status}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : null}
             </div>
@@ -571,24 +566,15 @@ function TurnBlock({
   turn,
   toolOpen,
   onToggleTools,
-  fileFilter,
   onCopy,
   showFoot = true,
 }: {
   turn: SessionTurn;
   toolOpen: boolean;
   onToggleTools: () => void;
-  fileFilter: string;
   onCopy: (t: string) => void;
   showFoot?: boolean;
 }) {
-  if (fileFilter) {
-    const hay = `${turn.user_text ?? ""} ${turn.assistant_text ?? ""} ${(turn.tool_summaries ?? []).join(" ")}`;
-    if (!hay.includes(fileFilter) && !hay.includes(fileFilter.split("/").pop() ?? "")) {
-      return null;
-    }
-  }
-
   const userTs = formatWallTimeLabel(turn.timestamp);
   const footTs = formatWallTimeLabel(turn.timestamp);
   const footModel = turn.model?.trim();

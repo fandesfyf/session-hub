@@ -4,7 +4,28 @@ import {
   formatDurationMs,
   shortSessionId,
 } from "./session-meta.js";
-import type { SessionDetailMeta, SessionId } from "../types.js";
+import type { SessionDetailMeta, SessionId, SessionTurn } from "../types.js";
+
+function metaTokenTotal(meta: SessionDetailMeta | null | undefined): number {
+  if (!meta) return 0;
+  return (
+    (meta.inputTokens ?? 0) +
+    (meta.outputTokens ?? 0) +
+    (meta.cacheReadTokens ?? 0) +
+    (meta.cacheCreationTokens ?? 0)
+  );
+}
+
+/** Cache read share of all token columns (matches dashboard cache hit formula). */
+export function sessionCacheHitPercent(
+  meta: SessionDetailMeta | null | undefined,
+): number | null {
+  if (!meta) return null;
+  const read = meta.cacheReadTokens ?? 0;
+  const total = metaTokenTotal(meta);
+  if (total <= 0 || read <= 0) return null;
+  return (read / total) * 100;
+}
 
 export function formatSessionDetailMetaLine(input: {
   sessionId: SessionId;
@@ -144,23 +165,69 @@ export function sessionContextUsage(meta: SessionDetailMeta | null | undefined):
   return { used, window, pct };
 }
 
-/** Session-wide token totals (not a context-window snapshot). */
+/** Bottom usage bar: context snapshot or cumulative tokens + cache / cost / turns. */
 export function sessionCumulativeUsageLabel(
   meta: SessionDetailMeta | null | undefined,
   totalTurns: number,
 ): string | null {
-  if (!meta) return totalTurns > 0 ? `${totalTurns} 轮` : null;
-  const total =
-    (meta.inputTokens ?? 0) +
-    (meta.outputTokens ?? 0) +
-    (meta.cacheReadTokens ?? 0) +
-    (meta.cacheCreationTokens ?? 0);
+  const context = sessionContextUsage(meta);
   const parts: string[] = [];
-  if (total > 0) {
-    parts.push(`累计 ${formatTokens(total)}`);
+  if (context) {
+    parts.push(
+      `${formatTokens(context.used)} / ${formatTokens(context.window)}`,
+    );
+  } else {
+    const total = metaTokenTotal(meta);
+    if (total > 0) {
+      parts.push(`累计 ${formatTokens(total)}`);
+    }
+  }
+  const cachePct = sessionCacheHitPercent(meta);
+  if (cachePct !== null) {
+    parts.push(`缓存 ${Math.round(cachePct)}%`);
+  }
+  if (meta?.totalCost !== undefined && meta.totalCost > 0) {
+    parts.push(formatUsd(meta.totalCost));
   }
   if (totalTurns > 0) {
     parts.push(`${totalTurns} 轮`);
   }
-  return parts.length > 0 ? parts.join(" · ") : null;
+  if (parts.length > 0) return parts.join(" · ");
+  return totalTurns > 0 ? `${totalTurns} 轮` : null;
+}
+
+/** Per-turn cumulative token totals for sparkline (skips turns with no token columns). */
+export function turnTokenSparklineSeries(turns: SessionTurn[]): number[] {
+  const series: number[] = [];
+  let cumulative = 0;
+  for (const t of turns) {
+    const step =
+      (t.input_tokens ?? 0) +
+      (t.output_tokens ?? 0) +
+      (t.cache_read_tokens ?? 0);
+    if (step <= 0) continue;
+    cumulative += step;
+    series.push(cumulative);
+  }
+  return series;
+}
+
+export function buildSparklinePolyline(
+  values: number[],
+  width = 56,
+  height = 18,
+  pad = 2,
+): string | null {
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const lastIdx = values.length - 1;
+  return values
+    .map((v, i) => {
+      const x = pad + (i / lastIdx) * (width - pad * 2);
+      const y = height - pad - ((v - min) / span) * (height - pad * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
 }
