@@ -109,6 +109,7 @@ shub usage
 
 ## Documentation
 
+- [Feature baseline for agents (zh-CN)](docs/FEATURES.md)
 - [Installation & Deployment Guide (zh-CN)](docs/install.md)
 - [Architecture & Security Boundaries (zh-CN)](docs/architecture.md)
 - [Changelog](CHANGELOG.md)

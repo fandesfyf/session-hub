@@ -109,6 +109,7 @@ shub usage
 
 ## 文档导航
 
+- [功能清单与防回归基线](docs/FEATURES.md)
 - [安装、部署与接入指南](docs/install.md)
 - [架构设计与安全边界](docs/architecture.md)
 - [更新日志（`CHANGELOG.md`）](CHANGELOG.md)
