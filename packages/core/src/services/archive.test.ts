@@ -52,6 +52,18 @@ describe("archive", () => {
     archived: false,
   });
 
+  it("sanitizes session id colons in archive file names", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "shub-arch-colon-"));
+    tmpDirs.push(root);
+    const source = path.join(root, "src.jsonl");
+    fs.writeFileSync(source, '{"type":"msg"}\n');
+    const archivesDir = path.join(root, "archives");
+    const record = archiveSessionJsonl("codex:test-1-1798450861852", source, archivesDir);
+    expect(path.basename(record.archivePath)).toMatch(/^codex_test-1-1798450861852-/);
+    expect(path.basename(record.archivePath)).not.toContain(":");
+    expect(verifyArchive(record).ok).toBe(true);
+  });
+
   it("archives JSONL with sha256 verification and restore", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "shub-arch-"));
     tmpDirs.push(root);

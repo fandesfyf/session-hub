@@ -48,7 +48,7 @@ export function archiveSessionJsonl(
   }
   fs.mkdirSync(archivesDir, { recursive: true });
 
-  const safeName = sessionId.replace(/[^a-zA-Z0-9:._-]/g, "_");
+  const safeName = sessionId.replace(/[:\\/*?"<>|]/g, "_");
   const archiveFileName = `${safeName}-${Date.now()}.jsonl`;
   const archivePath = path.join(archivesDir, archiveFileName);
 
