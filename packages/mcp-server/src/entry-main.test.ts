@@ -51,6 +51,8 @@ describe("session-hub-mcp main entry", () => {
       expect(info?.version).toMatch(/^\d+\.\d+\.\d+/);
       const { tools } = await client.listTools();
       expect(tools.length).toBeGreaterThanOrEqual(7);
+      clients.pop();
+      await client.close();
       fs.rmSync(dir, { recursive: true, force: true });
     },
     30_000,
