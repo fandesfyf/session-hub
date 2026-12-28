@@ -27,6 +27,8 @@ export interface CursorSafeStorageDeps {
   secretToolLookup?: SecretToolLookup;
   dpapiDecrypt?: DpapiDecryptFn;
   readFile?: (p: string) => string;
+  /** Test / cross-platform override (default `process.platform`). */
+  platform?: NodeJS.Platform;
 }
 
 function pbkdf2Sha1(password: string, iterations: number): Buffer {
@@ -242,7 +244,7 @@ export async function decryptCursorSafeStoragePayload(
     return undefined;
   }
   const { prefix, body } = parts;
-  const platform = process.platform;
+  const platform = deps.platform ?? process.platform;
 
   if (platform === "linux") {
     if (prefix.equals(V11)) {

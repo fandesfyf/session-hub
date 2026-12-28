@@ -30,6 +30,7 @@ function withTempHome(): string {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "shub-quota-"));
   tempHomes.push(home);
   vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
   vi.spyOn(os, "homedir").mockReturnValue(home);
   return home;
 }
@@ -91,6 +92,7 @@ describe("quota ccassist parity", () => {
     ]);
     const out = await decryptCursorSafeStoragePayload(encrypted.toString("base64"), {
       secretToolLookup: () => undefined,
+      platform: "linux",
     });
     expect(out).toBe(plaintext);
   });

@@ -35,6 +35,7 @@ describe("recordQuotaRefreshResults", () => {
       })}\n`,
     );
     vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
     vi.spyOn(os, "homedir").mockReturnValue(home);
     const dbPath = path.join(home, "test.db");
     const db = new SessionHubDatabase(dbPath);

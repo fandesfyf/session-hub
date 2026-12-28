@@ -19,6 +19,7 @@ function withTempHome(): string {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "shub-home-"));
   tempHomes.push(home);
   vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
   vi.spyOn(os, "homedir").mockReturnValue(home);
   return home;
 }
