@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildResumeCommandForSession,
@@ -13,14 +13,19 @@ describe("buildResumeCommandForSession", () => {
   });
 
   it("builds cursor agent resume with cd into cwd", () => {
-    expect(
-      buildResumeCommandForSession({
-        sessionId: "cursor:11111111-2222-3333-4444-555555555555",
-        cwd: "/tmp/my project",
-      }),
-    ).toBe(
-      "cd '/tmp/my project' && agent --resume 11111111-2222-3333-4444-555555555555",
-    );
+    const platform = vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+    try {
+      expect(
+        buildResumeCommandForSession({
+          sessionId: "cursor:11111111-2222-3333-4444-555555555555",
+          cwd: "/tmp/my project",
+        }),
+      ).toBe(
+        "cd '/tmp/my project' && agent --resume 11111111-2222-3333-4444-555555555555",
+      );
+    } finally {
+      platform.mockRestore();
+    }
   });
 
   it("builds grok resume with --resume flag", () => {
