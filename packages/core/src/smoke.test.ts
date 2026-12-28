@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,9 +11,15 @@ import {
   SESSION_HUB_CORE_VERSION,
 } from "./index.js";
 
+const pkgVersion = (
+  JSON.parse(
+    fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  ) as { version: string }
+).version;
+
 describe("@session-hub/core smoke", () => {
   it("exports version and all MCP tool input schemas", () => {
-    expect(SESSION_HUB_CORE_VERSION).toBe("0.1.2");
+    expect(SESSION_HUB_CORE_VERSION).toBe(pkgVersion);
     expect(MCP_TOOL_NAMES).toHaveLength(7);
     for (const name of MCP_TOOL_NAMES) {
       expect(McpToolInputSchemas[name]).toBeDefined();

@@ -34,6 +34,7 @@ describe("loadLatestCodexRolloutRateLimits", () => {
       })}\n`,
     );
     const now = Date.now();
+    fs.utimesSync(older, now / 1000 - 60, now / 1000 - 60);
     fs.writeFileSync(
       newer,
       `${JSON.stringify({
