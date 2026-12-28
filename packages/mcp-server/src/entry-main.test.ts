@@ -28,11 +28,15 @@ describe("session-hub-mcp main entry", () => {
       }
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shub-mcp-link-"));
       const link = path.join(dir, "session-hub-mcp");
-      fs.symlinkSync(distIndex, link);
+      let entryPath = distIndex;
+      if (process.platform !== "win32") {
+        fs.symlinkSync(distIndex, link);
+        entryPath = link;
+      }
       const dbPath = path.join(dir, "test.db");
       const transport = new StdioClientTransport({
         command: process.execPath,
-        args: [link],
+        args: [entryPath],
         env: {
           ...process.env,
           SESSION_HUB_DB_PATH: dbPath,
