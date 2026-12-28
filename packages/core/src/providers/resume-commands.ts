@@ -7,31 +7,30 @@ export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
-export function buildCursorResumeCommand(rawId: string, cwd?: string): string {
+export function buildCursorResumeCommand(rawId: string): string {
   const id = rawId.trim();
   if (!id) {
     return "# Missing Cursor session id";
   }
-  const parts = ["agent", "--resume", shellQuote(id)];
-  const ws = cwd?.trim();
-  if (ws) {
-    parts.push("--workspace", shellQuote(ws));
+  return ["agent", "--resume", shellQuote(id)].join(" ");
+}
+
+/** Prefix `cd` when cwd is known to exist (caller validates disk). */
+export function wrapResumeWithCd(resumeCommand: string, cwd?: string): string {
+  const dir = cwd?.trim();
+  if (!dir || resumeCommand.startsWith("#")) {
+    return resumeCommand;
   }
-  return parts.join(" ");
+  return `cd ${shellQuote(dir)} && ${resumeCommand}`;
 }
 
 export function buildCodexResumeCommand(rawId: string): string {
   return `codex resume ${rawId}`;
 }
 
-export function buildGrokResumeCommand(rawId: string, cwd?: string): string {
+export function buildGrokResumeCommand(rawId: string): string {
   const id = rawId.trim();
-  const parts = ["grok", "--resume", shellQuote(id)];
-  const dir = cwd?.trim();
-  if (dir) {
-    parts.push("--cwd", shellQuote(dir));
-  }
-  return parts.join(" ");
+  return ["grok", "--resume", shellQuote(id)].join(" ");
 }
 
 /** `agy --resume` / `--conversation` resume a saved conversation by brain id. */

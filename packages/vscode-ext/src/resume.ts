@@ -6,6 +6,7 @@ import {
   buildCursorResumeCommand,
   buildGrokResumeCommand,
   getProviderAdapter,
+  wrapResumeWithCd,
   type ProviderId,
   type SessionId,
 } from "@session-hub/core";
@@ -39,20 +40,27 @@ export function buildResumeCommandForSession(
     return `# No resume CLI for provider ${provider}`;
   }
 
+  let inner: string;
   switch (provider) {
     case "cursor":
-      return buildCursorResumeCommand(rawId, cwd);
+      inner = buildCursorResumeCommand(rawId);
+      break;
     case "codex":
-      return buildCodexResumeCommand(rawId);
+      inner = buildCodexResumeCommand(rawId);
+      break;
     case "grok":
-      return buildGrokResumeCommand(rawId, cwd);
+      inner = buildGrokResumeCommand(rawId);
+      break;
     case "claude":
-      return `claude --resume ${shellQuote(rawId)}`;
+      inner = `claude --resume ${shellQuote(rawId)}`;
+      break;
     case "antigravity":
-      return buildAntigravityResumeCommand(rawId);
+      inner = buildAntigravityResumeCommand(rawId);
+      break;
     default:
-      return adapter.buildResumeCommand({ rawId, provider });
+      inner = adapter.buildResumeCommand({ rawId, provider });
   }
+  return wrapResumeWithCd(inner, cwd);
 }
 
 export function resolveResumeTerminalCwd(cwd: string | undefined): string | undefined {

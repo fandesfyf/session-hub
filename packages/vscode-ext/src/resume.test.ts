@@ -12,14 +12,14 @@ describe("buildResumeCommandForSession", () => {
     );
   });
 
-  it("builds cursor agent resume with workspace", () => {
+  it("builds cursor agent resume with cd into cwd", () => {
     expect(
       buildResumeCommandForSession({
         sessionId: "cursor:11111111-2222-3333-4444-555555555555",
         cwd: "/tmp/my project",
       }),
     ).toBe(
-      "agent --resume 11111111-2222-3333-4444-555555555555 --workspace '/tmp/my project'",
+      "cd '/tmp/my project' && agent --resume 11111111-2222-3333-4444-555555555555",
     );
   });
 

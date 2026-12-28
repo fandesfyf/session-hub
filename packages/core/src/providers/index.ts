@@ -74,3 +74,8 @@ export const ALL_PROVIDERS: readonly ProviderAdapter[] = [
 export function getProviderAdapter(id: ProviderId): ProviderAdapter | undefined {
   return ALL_PROVIDERS.find((p) => p.id === id);
 }
+
+export {
+  shellQuote,
+  wrapResumeWithCd,
+} from "./resume-commands.js";
