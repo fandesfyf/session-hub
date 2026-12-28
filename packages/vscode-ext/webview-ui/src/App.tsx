@@ -648,6 +648,7 @@ export function App() {
       ) : null}
       <main className="app-main">
         <div
+          className="sessions-tab-host"
           style={{ display: view === "sessions" ? undefined : "none" }}
           aria-hidden={view !== "sessions"}
         >

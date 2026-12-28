@@ -20,11 +20,44 @@
   overflow-x: hidden;
 }
 
-.app-main:has(> .history-view) {
+.app-main:has(> .history-view),
+.app-main:has(> .sessions-tab-host[aria-hidden="false"]) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding-bottom: 0;
+}
+
+.sessions-tab-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sessions-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sessions-view > *:not(.session-groups) {
+  flex-shrink: 0;
+}
+
+.session-groups {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 10px;
+}
+
+.history-filters {
+  flex-shrink: 0;
 }
 
 .sessions-view,
