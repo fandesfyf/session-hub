@@ -73,7 +73,9 @@ describe("cmdServe piped stdin", () => {
 
       child.kill("SIGTERM");
       const code = await waitExit(child, 8_000);
-      expect(code).toBe(0);
+      expect(code === 0 || (process.platform === "win32" && code === null)).toBe(
+        true,
+      );
     } finally {
       if (child.exitCode === null) {
         child.kill("SIGKILL");

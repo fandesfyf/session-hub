@@ -39,7 +39,7 @@ describe("installSkill", () => {
 describe("resolveMcpServerLaunch", () => {
   it("prefers monorepo dist entry when present", () => {
     const launch = resolveMcpServerLaunch();
-    const monorepoEntry = launch.args[0] ?? "";
+    const monorepoEntry = (launch.args[0] ?? "").replace(/\\/g, "/");
     if (launch.command === "node" && monorepoEntry.includes("packages/mcp-server")) {
       expect(fs.existsSync(monorepoEntry)).toBe(true);
     } else {
