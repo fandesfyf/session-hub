@@ -29,6 +29,9 @@ describe("sessions-grouping paths", () => {
       "~/workspace/session-hub",
     );
     expect(abbreviateHomePath("/home/dev", "/home/dev")).toBe("~");
+    expect(abbreviateHomePath("C:\\Users\\alice\\workspace\\app")).toBe(
+      "~/workspace/app",
+    );
   });
 
   it("uses last path segment for normal project dirs", () => {

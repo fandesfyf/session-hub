@@ -10,7 +10,8 @@ import {
 /** Unix home directory path (/home/user or /Users/user). */
 export function isHomeDirectoryPath(path: string): boolean {
   const n = normalizePath(path);
-  return /^\/(?:home|Users)\/[^/]+$/.test(n);
+  if (/^\/(?:home|Users)\/[^/]+$/.test(n)) return true;
+  return /^[A-Za-z]:\/Users\/[^/]+$/i.test(n);
 }
 
 export function projectFolderName(path: string): string {
@@ -32,6 +33,11 @@ export function abbreviateHomePath(path: string, homePrefix?: string): string {
   const m = n.match(/^\/(?:home|Users)\/[^/]+(\/.*)?$/);
   if (m) {
     const rest = m[1] ?? "";
+    return rest ? `~${rest}` : "~";
+  }
+  const win = n.match(/^[A-Za-z]:\/Users\/[^/]+(\/.*)?$/i);
+  if (win) {
+    const rest = win[1] ?? "";
     return rest ? `~${rest}` : "~";
   }
   return n;

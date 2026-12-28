@@ -168,9 +168,10 @@ export function collectAntigravityWorkspaceHints(
 }
 
 function isNoiseWorkspaceDir(dir: string): boolean {
+  const n = dir.replace(/\\/g, "/");
   return (
-    /(?:^|\/)\.(?:agents|cursor|claude|codex|gemini|memory)(?:\/|$)/.test(dir) ||
-    /(?:^|\/)tmp(?:\/|$)/.test(dir)
+    /(?:^|\/)\.(?:agents|cursor|claude|codex|gemini|memory)(?:\/|$)/.test(n) ||
+    /(?:^|\/)tmp(?:\/|$)/.test(n)
   );
 }
 
