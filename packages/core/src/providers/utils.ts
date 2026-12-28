@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix } from "node:path";
 
@@ -15,9 +16,44 @@ export function expandTilde(filePath: string): string {
  * Decode Cursor project folder slug `home-user-repo-part` → `/home/user/repo/part`.
  * ponytail: heuristic — non-`home-*` slugs stay opaque.
  */
-export function decodeCursorProjectSlug(slug: string): string | undefined {
+const decodedSlugCache = new Map<string, string>();
+
+function resolveTokensAgainstFs(
+  base: string,
+  tokens: string[],
+  idx: number,
+  exists: (p: string) => boolean,
+): string | undefined {
+  if (idx >= tokens.length) {
+    return base;
+  }
+  for (let end = tokens.length; end > idx; end -= 1) {
+    const segment = tokens.slice(idx, end).join("-");
+    const candidate = posix.join(base, segment);
+    if (!exists(candidate)) {
+      continue;
+    }
+    const resolved = resolveTokensAgainstFs(candidate, tokens, end, exists);
+    if (resolved) {
+      return resolved;
+    }
+  }
+  return undefined;
+}
+
+export function decodeCursorProjectSlug(
+  slug: string,
+  exists: (p: string) => boolean = existsSync,
+): string | undefined {
   if (!slug.startsWith("home-")) {
     return undefined;
+  }
+  const useCache = exists === existsSync;
+  if (useCache) {
+    const hit = decodedSlugCache.get(slug);
+    if (hit !== undefined) {
+      return hit;
+    }
   }
   const rest = slug.slice("home-".length);
   const dash = rest.indexOf("-");
@@ -25,8 +61,17 @@ export function decodeCursorProjectSlug(slug: string): string | undefined {
     return undefined;
   }
   const user = rest.slice(0, dash);
-  const tail = rest.slice(dash + 1).replace(/-/g, "/");
-  return posix.join("/home", user, tail);
+  const base = posix.join("/home", user);
+  const tailRaw = rest.slice(dash + 1);
+  const tokens = tailRaw.split("-").filter(Boolean);
+  const resolved =
+    (exists(base)
+      ? resolveTokensAgainstFs(base, tokens, 0, exists)
+      : undefined) ?? posix.join(base, tailRaw.replace(/-/g, "/"));
+  if (useCache) {
+    decodedSlugCache.set(slug, resolved);
+  }
+  return resolved;
 }
 
 const STRIP_XML_TAGS = /<\/?[a-zA-Z0-9_-]+[^>]*>/g;
