@@ -30,7 +30,7 @@ export function loadCliBuildInfo(): CliBuildInfo {
     commit: process.env.SESSION_HUB_COMMIT_SHA8?.trim() || undefined,
     build_date: process.env.SESSION_HUB_BUILD_DATE?.trim() || undefined,
   };
-  const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const distDir = path.dirname(fileURLToPath(import.meta.url));
   const fromFile = readJsonBuildInfo(path.join(distDir, "build-info.json"));
   return {
     version: fromFile?.version ?? fromEnv.version,
