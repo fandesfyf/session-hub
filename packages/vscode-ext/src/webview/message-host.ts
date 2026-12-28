@@ -135,6 +135,12 @@ export type HostToWebviewMessage =
       type: "settings/quota";
       requestId?: string;
       payloadJson: string;
+    }
+  | {
+      type: "search/preview-results";
+      requestId?: string;
+      query: string;
+      sessions: EnrichedSessionRow[];
     };
 
 export interface SessionHubMessageHostDeps {
@@ -530,6 +536,20 @@ export class SessionHubMessageHost {
       case "agents/scan":
         this.postAgentsScan(msg.requestId);
         break;
+      case "search/preview": {
+        const res = await this.deps.daemon.search({
+          query: msg.query,
+          mode: "quick",
+          limit: msg.limit ?? 100,
+        });
+        this.deps.post({
+          type: "search/preview-results",
+          query: msg.query,
+          sessions: enrichSessions(res.sessions, this.deps.metaStore),
+          requestId: msg.requestId,
+        });
+        break;
+      }
       case "host/open-file": {
         const resolved = path.resolve(msg.path);
         if (

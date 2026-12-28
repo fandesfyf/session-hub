@@ -89,7 +89,13 @@ export type UiExtensionMessage =
     }
   | { type: "host/copy-text"; requestId?: string; text: string; label?: string }
   | { type: "agents/scan"; requestId?: string }
-  | { type: "host/open-file"; requestId?: string; path: string };
+  | { type: "host/open-file"; requestId?: string; path: string }
+  | {
+      type: "search/preview";
+      requestId?: string;
+      query: string;
+      limit?: number;
+    };
 
 export type ParsedInbound =
   | { kind: "official"; message: UiFromWebviewMessage }
@@ -346,6 +352,20 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
         return {
           kind: "extension",
           message: { type: "host/open-file", requestId, path: filePath },
+        };
+      }
+      case "search/preview": {
+        const query = typeof o.query === "string" ? o.query.trim() : "";
+        if (!query) {
+          break;
+        }
+        const limit =
+          typeof o.limit === "number" && Number.isFinite(o.limit)
+            ? Math.floor(o.limit)
+            : undefined;
+        return {
+          kind: "extension",
+          message: { type: "search/preview", requestId, query, limit },
         };
       }
       default:
