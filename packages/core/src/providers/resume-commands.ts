@@ -1,5 +1,7 @@
 /** Pure resume CLI strings — safe for VSIX bundle (no sqlite / fs discovery). */
 
+import { platform as nodePlatform } from "node:os";
+
 export function shellQuote(value: string): string {
   if (/^[A-Za-z0-9_./:@%+=,-]+$/.test(value)) {
     return value;
@@ -15,11 +17,27 @@ export function buildCursorResumeCommand(rawId: string): string {
   return ["agent", "--resume", shellQuote(id)].join(" ");
 }
 
+/** cmd.exe style double-quoted path (spaces, `%`, embedded `"`). */
+export function windowsCmdQuotePath(value: string): string {
+  const escaped = value.replace(/%/g, "%%").replace(/"/g, '\\"');
+  if (/^[A-Za-z0-9_./:\\-]+$/.test(value)) {
+    return value;
+  }
+  return `"${escaped}"`;
+}
+
 /** Prefix `cd` when cwd is known to exist (caller validates disk). */
-export function wrapResumeWithCd(resumeCommand: string, cwd?: string): string {
+export function wrapResumeWithCd(
+  resumeCommand: string,
+  cwd?: string,
+  platform: NodeJS.Platform = nodePlatform(),
+): string {
   const dir = cwd?.trim();
   if (!dir || resumeCommand.startsWith("#")) {
     return resumeCommand;
+  }
+  if (platform === "win32") {
+    return `cd /d ${windowsCmdQuotePath(dir)} && ${resumeCommand}`;
   }
   return `cd ${shellQuote(dir)} && ${resumeCommand}`;
 }

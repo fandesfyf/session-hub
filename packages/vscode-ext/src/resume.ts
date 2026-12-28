@@ -60,7 +60,7 @@ export function buildResumeCommandForSession(
     default:
       inner = adapter.buildResumeCommand({ rawId, provider });
   }
-  return wrapResumeWithCd(inner, cwd);
+  return wrapResumeWithCd(inner, cwd, process.platform);
 }
 
 export function resolveResumeTerminalCwd(cwd: string | undefined): string | undefined {

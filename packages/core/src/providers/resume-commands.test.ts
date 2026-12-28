@@ -34,4 +34,23 @@ describe("resume-commands", () => {
     expect(wrapResumeWithCd("agent --resume abc", "")).toBe("agent --resume abc");
     expect(wrapResumeWithCd("# Missing id", "/tmp")).toBe("# Missing id");
   });
+
+  it("wrapResumeWithCd uses POSIX cd on linux and darwin", () => {
+    const cwd = "/tmp/my project";
+    const inner = "agent --resume abc";
+    expect(wrapResumeWithCd(inner, cwd, "linux")).toBe(
+      `cd ${shellQuote(cwd)} && ${inner}`,
+    );
+    expect(wrapResumeWithCd(inner, cwd, "darwin")).toBe(
+      `cd ${shellQuote(cwd)} && ${inner}`,
+    );
+  });
+
+  it("wrapResumeWithCd uses cmd cd /d on win32", () => {
+    const cwd = String.raw`C:\Users\alice\my project`;
+    const inner = "agent --resume abc";
+    expect(wrapResumeWithCd(inner, cwd, "win32")).toBe(
+      `cd /d "C:\\Users\\alice\\my project" && ${inner}`,
+    );
+  });
 });
