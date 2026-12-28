@@ -1,5 +1,10 @@
 # Change Log
 
+## [0.1.4] - 2026-12-28
+
+- Cross-platform slug decoding (hidden dot-dirs, macOS `/Users`, Windows drive letters), Windows `cd /d` resume quoting, safe archive filenames, and 3-OS CI matrix.
+- Sessions list `groupBy` selector (`project` / `none` / `provider` / `model`), `docs/FEATURES.md` regression baseline, instant anchor pre-seeding for Resume/Copy while loading, and CCAssist-style detail usage/changes footer.
+
 ## [0.1.3] - 2026-12-28
 
 - Live quota fetching for all 5 providers (#11, #12) with Cursor Included/On-Demand dual windows, single-column quota list, and day/hour/minute countdowns.

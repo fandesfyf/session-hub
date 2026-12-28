@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.4] - 2026-12-28
+
+### Added & Fixed
+
+- **Cross-platform support (Linux / macOS / Windows)**: `decodeCursorProjectSlug` now resolves hidden dot-dirs (e.g. `.config`), preserves trailing hyphenated names (e.g. `mr-2433-34`), and supports macOS `/Users/...` and Windows drive-letter paths; `wrapResumeWithCd` supports POSIX `cd '...' &&` and Windows `cd /d "..." &&`; sanitized `:` and illegal characters in archive filenames; added 3-OS GitHub Actions CI matrix (ubuntu + windows green).
+- **Sessions list & detail UX**: added `groupBy` selector (`project` default, `none`, `provider`, `model`); added `docs/FEATURES.md` regression baseline; removed redundant `所有文件` dropdown in detail view; added CCAssist-style bottom usage strip (cache hit %, cost, turns, sparkline) and deduplicated expandable changed-files drawer; pre-seeded title/meta/`cwd` on `openSession` so Resume and Copy Resume work immediately while loading.
+
 ## [0.1.3] - 2026-12-28
 
 ### Added & Fixed
@@ -52,6 +59,7 @@ First stable release of **session-hub**: local, offline, cross-CLI AI coding ses
 
 - `@session-hub/core`, `@session-hub/cli`, `@session-hub/mcp-server`, and marketplace VSIX `session-hub` **0.1.0**.
 
+[0.1.4]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.4
 [0.1.3]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.3
 [0.1.2]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.2
 [0.1.1]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.1
