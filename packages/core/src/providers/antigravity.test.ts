@@ -48,7 +48,7 @@ describe("antigravity provider", () => {
   it("exports adapter metadata", () => {
     expect(antigravityAdapter.id).toBe("antigravity");
     expect(antigravityAdapter.parserVersion).toBe(ANTIGRAVITY_PARSER_VERSION);
-    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.6");
+    expect(ANTIGRAVITY_PARSER_VERSION).toBe("1.1.7");
   });
 
   it("closes planner thinking blocks so body text does not leak", async () => {

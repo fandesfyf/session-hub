@@ -17,7 +17,7 @@ import { buildAntigravityResumeCommand } from "./resume-commands.js";
 import { calculateCost } from "../services/pricing.js";
 import { safeParseJson, streamJsonlLines } from "./streamLines.js";
 
-export const ANTIGRAVITY_PARSER_VERSION = "1.1.6";
+export const ANTIGRAVITY_PARSER_VERSION = "1.1.7";
 
 const TRANSCRIPT_SUFFIX =
   ".system_generated/logs/transcript_full.jsonl";
@@ -167,6 +167,13 @@ export function collectAntigravityWorkspaceHints(
   }
 }
 
+function isNoiseWorkspaceDir(dir: string): boolean {
+  return (
+    /(?:^|\/)\.(?:agents|cursor|claude|codex|gemini|memory)(?:\/|$)/.test(dir) ||
+    /(?:^|\/)tmp(?:\/|$)/.test(dir)
+  );
+}
+
 export function pickAntigravityWorkspace(
   votes: Map<string, number>,
   fallback = homedir(),
@@ -175,7 +182,7 @@ export function pickAntigravityWorkspace(
   let bestScore = 0;
   for (const [dir, score] of votes) {
     const n = dir.replace(/\\/g, "/").replace(/\/+$/, "");
-    if (!n || isUnderAntigravityBrain(n)) continue;
+    if (!n || isUnderAntigravityBrain(n) || isNoiseWorkspaceDir(n)) continue;
     if (
       score > bestScore ||
       (score === bestScore && n.length > best.length)
