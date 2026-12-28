@@ -25,7 +25,7 @@ describe("resume-commands", () => {
 
   it("wrapResumeWithCd quotes paths with spaces", () => {
     const cwd = "/tmp/my project";
-    expect(wrapResumeWithCd("agent --resume abc", cwd)).toBe(
+    expect(wrapResumeWithCd("agent --resume abc", cwd, "linux")).toBe(
       `cd ${shellQuote(cwd)} && agent --resume abc`,
     );
   });
