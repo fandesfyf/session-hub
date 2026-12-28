@@ -494,11 +494,27 @@ export function App() {
       const requestId = nextRequestId();
       activeSessionIdRef.current = id;
       sessionOpenRequestIdRef.current = requestId;
+      const anchor =
+        listSessions.find((s) => s.session_id === id) ??
+        searchResults.find((s) => s.session_id === id);
       setSessionId(id);
       setJumpTurn(turn);
       setTurns([]);
-      setSessionTitle("");
-      setSessionMeta(null);
+      setSessionTitle(anchor?.title ?? "");
+      setSessionMeta(
+        anchor
+          ? {
+              cwd: anchor.cwd,
+              provider: anchor.provider,
+              lastModified: anchor.last_modified,
+              modelsUsed: anchor.model ? [anchor.model] : undefined,
+              filesChanged: anchor.files_changed,
+              messageCount: anchor.message_count,
+              totalTurns: anchor.turn_count,
+              totalCost: anchor.estimated_cost_usd,
+            }
+          : null,
+      );
       setSessionTruncated(false);
       setChanges(null);
       setDetailLoading(true);
@@ -515,7 +531,7 @@ export function App() {
         turn,
       });
     },
-    [bridge],
+    [bridge, listSessions, searchResults],
   );
 
   const openPanel = useCallback(
