@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.3] - 2026-12-28
+
+### Added & Fixed
+
+- **npm packaging fixes**: symlink-safe `session-hub-mcp` entry (`realpathSync`), `shub install-mcp --help` & npm-aware launch resolution, bundled `SKILL.md` in `@session-hub/cli/assets`, and dynamic package version reporting (`core` / `cli` / `mcp-server` / `/health`).
+- **Live quota parity (#11, #12)**: Linux Secret Service / dbus decryption for Cursor with Included + On-Demand dual windows, `agy usage --json` for Antigravity, `grok usage --json` (Cursor OIDC) for Grok, custom-gateway/provider messages for Claude/Codex, and Antigravity cache-read offline pricing.
+- **Async non-blocking daemon**: converted quota CLI/secret subprocess calls to async `execFile`, added `POST /quota/refresh` in-flight deduplication, and stopped treating request timeouts as stale daemon transports.
+- **Sidebar live FTS search**: debounced 180ms `search/preview` (`quick` mode) merges full-text message hits with local title/project matches right in the sidebar, with highlighted snippets and zero empty flash.
+- **UI & state polish**: unified sidebar labels (`会话 / 仪表盘 / 配置 / 设置`), single-column quota list with active providers first and day/hour/minute reset countdowns, preserved Sessions state across tab switches with `useDeferredValue`, pinned controls in both list and detail views, single clear button in project picker, i18n completion, and Antigravity `[thinking]…[/thinking]` delimiter + noise-dir filter.
+
 ## [0.1.2] - 2026-12-26
 
 ### Added & Improved
@@ -42,6 +52,7 @@ First stable release of **session-hub**: local, offline, cross-CLI AI coding ses
 
 - `@session-hub/core`, `@session-hub/cli`, `@session-hub/mcp-server`, and marketplace VSIX `session-hub` **0.1.0**.
 
+[0.1.3]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.3
 [0.1.2]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.2
 [0.1.1]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.1
 [0.1.0]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.0

@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.1.3] - 2026-12-28
+
+- Live quota fetching for all 5 providers (#11, #12) with Cursor Included/On-Demand dual windows, single-column quota list, and day/hour/minute countdowns.
+- Async quota subprocesses, `/quota/refresh` deduplication, and no reconnect thrashing on timeouts.
+- Sidebar live FTS message search as you type, preserved Sessions tab state, deferred search clearing, and pinned list/detail controls.
+- Fixed npm `session-hub-mcp` symlink entry, `install-mcp --help`, bundled `SKILL.md`, dynamic versions, Antigravity `[thinking]` delimiters and workspace filtering, and i18n polish.
+
 ## [0.1.2] - 2026-12-26
 
 - Redesigned geometric converging-hub extension icon (`icon.png` + monochrome Activity Bar `icon.svg`).
