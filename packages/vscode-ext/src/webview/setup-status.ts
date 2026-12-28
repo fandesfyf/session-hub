@@ -2,6 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import type { VersionTriple } from "@session-hub/core";
+
 function claudeDesktopMcpPath(): string {
   const home = os.homedir();
   if (process.platform === "darwin") {
@@ -28,10 +30,21 @@ export interface TargetSetupFlags {
   skillPath: string;
 }
 
-export interface SetupStatusPayload {
+export interface SetupVersionInfo {
+  extension: VersionTriple;
+  daemon: VersionTriple | null;
+  daemonConnected: boolean;
+  mismatch: boolean;
+}
+
+export interface SetupTargetsStatus {
   cursor: TargetSetupFlags;
   claude: TargetSetupFlags;
   codex: TargetSetupFlags;
+}
+
+export interface SetupStatusPayload extends SetupTargetsStatus {
+  versionInfo: SetupVersionInfo;
 }
 
 function readText(filePath: string): string | undefined {
@@ -75,7 +88,7 @@ function fileExists(dest: string): boolean {
 }
 
 /** Checks local MCP + Skill install state (read-only). */
-export function collectSetupStatus(): SetupStatusPayload {
+export function collectSetupStatus(): SetupTargetsStatus {
   const home = os.homedir();
   const cursorMcpPath = path.join(home, ".cursor", "mcp.json");
   const cursorSkillPath = path.join(home, ".cursor", "skills", "session-hub", "SKILL.md");

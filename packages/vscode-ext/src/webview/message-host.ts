@@ -6,6 +6,7 @@ import {
   type SessionId,
   type UiFromWebviewMessage,
   type WebviewToUiMessage,
+  versionsMismatch,
 } from "@session-hub/core";
 
 import * as vscode from "vscode";
@@ -39,7 +40,12 @@ import {
   providerFromSessionId,
   type EnrichedSessionRow,
 } from "./sessions-enrich.js";
-import { collectSetupStatus, type SetupStatusPayload } from "./setup-status.js";
+import { getExtensionBuildMeta } from "../ext-build-meta.js";
+import {
+  collectSetupStatus,
+  type SetupStatusPayload,
+  type SetupVersionInfo,
+} from "./setup-status.js";
 import { buildUsageDashboardPayload } from "./dashboard-payload.js";
 import {
   collectAgentOpenPaths,
@@ -254,11 +260,33 @@ export class SessionHubMessageHost {
     }
   }
 
-  private postSetupStatus(requestId?: string): void {
+  private async postSetupStatus(requestId?: string): Promise<void> {
+    const base = collectSetupStatus();
+    const extension = getExtensionBuildMeta();
+    const versionInfo: SetupVersionInfo = {
+      extension,
+      daemon: null,
+      daemonConnected: false,
+      mismatch: false,
+    };
+    try {
+      const health = await this.deps.daemon.health();
+      versionInfo.daemonConnected = true;
+      const daemon = {
+        version: health.version,
+        commit: health.commit,
+        buildDate: health.build_date,
+      };
+      versionInfo.daemon = daemon;
+      versionInfo.mismatch = versionsMismatch(extension, daemon);
+    } catch {
+      /* offline */
+    }
+    const status: SetupStatusPayload = { ...base, versionInfo };
     this.deps.post({
       type: "setup/status",
       requestId,
-      status: collectSetupStatus(),
+      status,
     });
   }
 
@@ -293,7 +321,7 @@ export class SessionHubMessageHost {
   private async dispatchExtension(msg: UiExtensionMessage): Promise<void> {
     switch (msg.type) {
       case "setup/status":
-        this.postSetupStatus(msg.requestId);
+        await this.postSetupStatus(msg.requestId);
         break;
       case "setup/install-mcp": {
         const { code, output } = await runShubCli(this.deps.context, [
@@ -310,7 +338,7 @@ export class SessionHubMessageHost {
           requestId: msg.requestId,
           message: summarizeInstallMcpOutput(output),
         });
-        this.postSetupStatus(msg.requestId);
+        await this.postSetupStatus(msg.requestId);
         break;
       }
       case "setup/install-skill": {
@@ -328,7 +356,7 @@ export class SessionHubMessageHost {
           requestId: msg.requestId,
           message: summarizeInstallSkillOutput(output),
         });
-        this.postSetupStatus(msg.requestId);
+        await this.postSetupStatus(msg.requestId);
         break;
       }
       case "setup/install-all": {
@@ -355,7 +383,7 @@ export class SessionHubMessageHost {
           requestId: msg.requestId,
           message: `${summarizeInstallMcpOutput(mcpRes.output)}；${summarizeInstallSkillOutput(skillRes.output)}`,
         });
-        this.postSetupStatus(msg.requestId);
+        await this.postSetupStatus(msg.requestId);
         break;
       }
       case "daemon/restart": {
@@ -793,7 +821,7 @@ export class SessionHubMessageHost {
       case "init": {
         // Push local VS Code settings immediately so Settings never stalls on daemon startup.
         this.postQuotaSettings(msg.requestId);
-        this.postSetupStatus(msg.requestId);
+        await this.postSetupStatus(msg.requestId);
         let connected = false;
         try {
           await this.deps.daemon.ensureStarted();

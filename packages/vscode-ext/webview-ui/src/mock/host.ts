@@ -119,6 +119,20 @@ const mockChanges: SessionChangesPayload = {
 };
 
 const mockSetupStatus: SetupStatusPayload = {
+  versionInfo: {
+    extension: {
+      version: "0.1.4",
+      buildDate: "2026-12-28 10:25",
+      commit: "807425f8",
+    },
+    daemon: {
+      version: "0.1.4",
+      buildDate: "2026-12-28 10:25",
+      commit: "807425f8",
+    },
+    daemonConnected: true,
+    mismatch: false,
+  },
   cursor: {
     mcpInstalled: true,
     mcpPath: "~/.cursor/mcp.json",

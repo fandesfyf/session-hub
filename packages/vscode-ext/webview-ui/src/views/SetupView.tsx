@@ -3,6 +3,7 @@ import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
 import type { SetupInstallTarget, SetupStatusPayload, SetupTargetStatus } from "../types.js";
 import { t } from "../lib/i18n.js";
+import { formatVersionDisplay } from "../lib/version-display.js";
 
 const TARGET_LABELS: Record<SetupInstallTarget, string> = {
   cursor: "Cursor (Grok Build)",
@@ -69,8 +70,37 @@ export function SetupView({
 
   const qs = quotaSettings;
 
+  const versionInfo = status?.versionInfo;
+
   return (
     <div className="setup-view view-page">
+      <section className="setup-section setup-version-section">
+        <h2 className="setup-section-title">{t("setup.versionTitle")}</h2>
+        <div className="setup-version-card">
+          <div className="setup-version-row">
+            <span className="setup-version-label">{t("setup.versionExtension")}</span>
+            <span className="setup-version-value">
+              {versionInfo
+                ? formatVersionDisplay(versionInfo.extension)
+                : "…"}
+            </span>
+          </div>
+          <div className="setup-version-row">
+            <span className="setup-version-label">{t("setup.versionDaemon")}</span>
+            <span className="setup-version-value">
+              {!versionInfo
+                ? "…"
+                : versionInfo.daemonConnected && versionInfo.daemon
+                  ? formatVersionDisplay(versionInfo.daemon)
+                  : t("setup.versionDisconnected")}
+            </span>
+          </div>
+          {versionInfo?.mismatch ? (
+            <p className="setup-version-mismatch muted">{t("setup.versionMismatch")}</p>
+          ) : null}
+        </div>
+      </section>
+
       <section className="setup-section">
         <h2 className="setup-section-title">{t("setup.quotaTitle")}</h2>
         <p className="muted setup-section-desc">

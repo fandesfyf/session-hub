@@ -214,10 +214,24 @@ export interface SetupTargetStatus {
   skillPath: string;
 }
 
+export interface VersionTriple {
+  version: string;
+  commit?: string;
+  buildDate?: string;
+}
+
+export interface SetupVersionInfo {
+  extension: VersionTriple;
+  daemon: VersionTriple | null;
+  daemonConnected: boolean;
+  mismatch: boolean;
+}
+
 export interface SetupStatusPayload {
   cursor: SetupTargetStatus;
   claude: SetupTargetStatus;
   codex: SetupTargetStatus;
+  versionInfo: SetupVersionInfo;
 }
 
 export interface FileTimelineEntry {

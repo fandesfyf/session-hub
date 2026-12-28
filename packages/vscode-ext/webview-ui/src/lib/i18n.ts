@@ -85,6 +85,12 @@ const dict: Record<"zh-CN" | "en", Record<string, string>> = {
     "setup.daemonRestarting": "重启中…",
     "setup.daemonRestartTip":
       "停止旧的后台 shub serve 进程、清理陈旧锁文件并重新拉起",
+    "setup.versionTitle": "版本信息",
+    "setup.versionExtension": "插件版本",
+    "setup.versionDaemon": "守护进程版本",
+    "setup.versionDisconnected": "未连接",
+    "setup.versionMismatch":
+      "插件与后台守护进程版本不一致，请点「重启后台守护进程」。",
     "project.all": "所有项目",
     "project.searchPlaceholder": "搜索项目或路径…",
     "project.searchAria": "搜索项目",
@@ -186,6 +192,12 @@ const dict: Record<"zh-CN" | "en", Record<string, string>> = {
     "setup.daemonRestarting": "Restarting…",
     "setup.daemonRestartTip":
       "Stop the old shub serve process, clear stale lock files, and start again",
+    "setup.versionTitle": "Version",
+    "setup.versionExtension": "Extension",
+    "setup.versionDaemon": "Background daemon",
+    "setup.versionDisconnected": "Not connected",
+    "setup.versionMismatch":
+      "Extension and daemon builds differ — use Restart background daemon.",
     "project.all": "All projects",
     "project.searchPlaceholder": "Search projects or paths…",
     "project.searchAria": "Search projects",

@@ -15,3 +15,4 @@ export {
   wrapResumeWithCd,
 } from "../../core/src/providers/resume-commands.js";
 export * from "../../core/src/daemon-endpoint.js";
+export * from "../../core/src/version-info.js";

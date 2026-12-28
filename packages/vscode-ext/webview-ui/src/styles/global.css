@@ -909,6 +909,48 @@ select {
   font-size: 0.9em;
 }
 
+.setup-version-section {
+  margin-bottom: 12px;
+}
+
+.setup-version-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--sh-border, rgba(128, 128, 128, 0.35));
+  border-radius: 6px;
+  font-size: 0.85em;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.setup-version-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setup-version-label {
+  color: var(--sh-muted);
+  font-size: 0.92em;
+}
+
+.setup-version-value {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.95em;
+  line-height: 1.35;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.setup-version-mismatch {
+  margin: 4px 0 0;
+  font-size: 0.92em;
+  line-height: 1.35;
+}
+
 .setup-quota-toggles {
   display: flex;
   flex-direction: column;
