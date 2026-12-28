@@ -1,5 +1,6 @@
-import type { SessionAnchor } from "../types.js";
+import { PRIMARY_PROVIDER_IDS, type ProviderId, type SessionAnchor } from "../types.js";
 import { isCurrentWorkspace, normalizePath } from "./session-meta.js";
+import type { SessionListGroupBy } from "./session-list-prefs.js";
 import {
   DEFAULT_SESSION_LIST_SORT,
   sortSessionAnchors,
@@ -52,7 +53,86 @@ export function projectPath(session: SessionAnchor): string {
 export interface ProjectGroup {
   key: string;
   path: string;
+  groupBy: SessionListGroupBy;
+  provider?: ProviderId;
+  modelLabel?: string;
   sessions: SessionAnchor[];
+}
+
+const UNKNOWN_MODEL_KEY = "__unknown_model__";
+
+export function groupSessions(
+  sessions: SessionAnchor[],
+  groupBy: SessionListGroupBy,
+  sortKey: SessionListSortKey = DEFAULT_SESSION_LIST_SORT,
+): ProjectGroup[] {
+  switch (groupBy) {
+    case "none":
+      return [
+        {
+          key: "",
+          path: "",
+          groupBy: "none",
+          sessions: sortSessionAnchors(sessions, sortKey),
+        },
+      ];
+    case "provider":
+      return groupByProvider(sessions, sortKey);
+    case "model":
+      return groupByModel(sessions, sortKey);
+    default:
+      return groupByProject(sessions, sortKey);
+  }
+}
+
+function groupByProvider(
+  sessions: SessionAnchor[],
+  sortKey: SessionListSortKey,
+): ProjectGroup[] {
+  const map = new Map<ProviderId, SessionAnchor[]>();
+  for (const p of PRIMARY_PROVIDER_IDS) {
+    map.set(p, []);
+  }
+  for (const s of sessions) {
+    map.get(s.provider)?.push(s);
+  }
+  const groups: ProjectGroup[] = [];
+  for (const p of PRIMARY_PROVIDER_IDS) {
+    const list = map.get(p) ?? [];
+    if (list.length === 0) continue;
+    groups.push({
+      key: p,
+      path: "",
+      groupBy: "provider",
+      provider: p,
+      sessions: sortSessionAnchors(list, sortKey),
+    });
+  }
+  return groups;
+}
+
+function groupByModel(
+  sessions: SessionAnchor[],
+  sortKey: SessionListSortKey,
+): ProjectGroup[] {
+  const map = new Map<string, SessionAnchor[]>();
+  for (const s of sessions) {
+    const label = s.model?.trim() || UNKNOWN_MODEL_KEY;
+    const bucket = map.get(label);
+    if (bucket) bucket.push(s);
+    else map.set(label, [s]);
+  }
+  const groups: ProjectGroup[] = [];
+  for (const [label, list] of map.entries()) {
+    groups.push({
+      key: label,
+      path: "",
+      groupBy: "model",
+      modelLabel: label === UNKNOWN_MODEL_KEY ? undefined : label,
+      sessions: sortSessionAnchors(list, sortKey),
+    });
+  }
+  return sortSessionGroupsByRecency(groups);
 }
 
 export function groupByProject(
@@ -65,7 +145,7 @@ export function groupByProject(
     const path = projectPath(s);
     let g = map.get(key);
     if (!g) {
-      g = { key, path, sessions: [] };
+      g = { key, path, groupBy: "project", sessions: [] };
       map.set(key, g);
     }
     g.sessions.push(s);
@@ -74,6 +154,14 @@ export function groupByProject(
     g.sessions = sortSessionAnchors(g.sessions, sortKey);
   }
   return sortProjectGroups([...map.values()]);
+}
+
+export function sortSessionGroupsByRecency(groups: ProjectGroup[]): ProjectGroup[] {
+  return [...groups].sort((a, b) => {
+    const ta = a.sessions[0] ? Date.parse(a.sessions[0].last_modified) : 0;
+    const tb = b.sessions[0] ? Date.parse(b.sessions[0].last_modified) : 0;
+    return tb - ta;
+  });
 }
 
 export function sortProjectGroups(

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import type { SessionListPrefs } from "../lib/session-list-prefs.js";
+import type { SessionListGroupBy, SessionListPrefs } from "../lib/session-list-prefs.js";
 import { sortOptionLabel, t } from "../lib/i18n.js";
 import {
   SESSION_LIST_SORT_OPTIONS,
@@ -58,6 +58,14 @@ export function SessionsListSortMenu({
     };
   }, [open]);
 
+  const GROUP_OPTIONS: SessionListGroupBy[] = [
+    "project",
+    "none",
+    "provider",
+    "model",
+  ];
+
+  const selectGroup = (groupBy: SessionListGroupBy) => onChange({ groupBy });
   const selectSort = (key: SessionListSortKey) => {
     onChange({ sortKey: key });
   };
@@ -77,6 +85,22 @@ export function SessionsListSortMenu({
       role="menu"
       aria-label={t("sort.menu")}
     >
+      <div className="sessions-sort-section-label">{t("sort.groupSection")}</div>
+      {GROUP_OPTIONS.map((g) => (
+        <button
+          key={g}
+          type="button"
+          role="menuitemradio"
+          aria-checked={prefs.groupBy === g}
+          className={`sessions-sort-row ${prefs.groupBy === g ? "selected" : ""}`}
+          onClick={() => selectGroup(g)}
+        >
+          <span className="sessions-sort-check" aria-hidden>
+            {prefs.groupBy === g ? "✓" : ""}
+          </span>
+          <span>{t(`sort.group.${g}`)}</span>
+        </button>
+      ))}
       <div className="sessions-sort-section-label">{t("sort.section")}</div>
       {SESSION_LIST_SORT_OPTIONS.map((opt) => (
         <button

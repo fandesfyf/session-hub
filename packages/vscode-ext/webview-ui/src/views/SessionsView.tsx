@@ -29,12 +29,14 @@ import {
 } from "../lib/merge-session-search-results.js";
 import { formatUsd } from "../lib/format.js";
 import type { SessionListPrefs } from "../lib/session-list-prefs.js";
+import { providerLabel } from "../lib/facets.js";
 import {
   abbreviateHomePath,
-  groupByProject,
+  groupSessions,
   projectFolderName,
   projectKey,
   sortProjectGroups,
+  sortSessionGroupsByRecency,
   sumSessionCost,
   type ProjectGroup,
 } from "../lib/sessions-grouping.js";
@@ -140,6 +142,7 @@ export function SessionsView({
   layoutMode?: "sidebar" | "panel";
 }) {
   const sortKey = sessionListPrefs?.sortKey ?? "date-desc";
+  const groupBy = sessionListPrefs?.groupBy ?? "project";
   const compactRows = sessionListPrefs?.compactRows ?? false;
   const [projectFilter, setProjectFilter] = useState<string>("");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>({ kind: "all" });
@@ -279,10 +282,16 @@ export function SessionsView({
     sidebarMessageSearchPreview,
   ]);
 
-  const groups = useMemo(
-    () => sortProjectGroups(groupByProject(filtered, sortKey), currentWorkspace),
-    [filtered, currentWorkspace, sortKey],
-  );
+  const groups = useMemo(() => {
+    const grouped = groupSessions(filtered, groupBy, sortKey);
+    if (groupBy === "project") {
+      return sortProjectGroups(grouped, currentWorkspace);
+    }
+    if (groupBy === "none") {
+      return grouped;
+    }
+    return sortSessionGroupsByRecency(grouped);
+  }, [filtered, currentWorkspace, sortKey, groupBy]);
 
   const hasMore = totalCount > loadedCount;
 
@@ -432,10 +441,20 @@ export function SessionsView({
           ) : (
             <p className="muted empty-hint">{t("sessions.noMatch")}</p>
           )
+        ) : groupBy === "none" ? (
+          <FlatSessionList
+            sessions={groups[0]?.sessions ?? []}
+            compactRows={compactRows}
+            highlightQuery={localQuery.trim()}
+            onOpen={onOpenHistory}
+            onOpenPanel={onOpenPanel}
+            send={send}
+            onToast={onToast}
+          />
         ) : (
           groups.map((g) => (
             <ProjectGroupBlock
-              key={g.key + g.path}
+              key={`${g.groupBy}-${g.key}-${g.path}`}
               group={g}
               currentWorkspace={currentWorkspace}
               collapsed={collapsed[g.key] ?? false}
@@ -455,6 +474,46 @@ export function SessionsView({
         )}
       </div>
     </div>
+  );
+}
+
+function FlatSessionList({
+  sessions,
+  compactRows,
+  highlightQuery,
+  onOpen,
+  onOpenPanel,
+  send,
+  onToast,
+}: {
+  sessions: SessionAnchor[];
+  compactRows?: boolean;
+  highlightQuery?: string;
+  onOpen: (id: SessionId) => void;
+  onOpenPanel: (id: SessionId) => void;
+  send: BridgeSend;
+  onToast: (msg: string) => void;
+}) {
+  return (
+    <ul className={`session-rows ${compactRows ? "compact-rows" : ""}`}>
+      {sessions.map((s) => (
+        <SessionRow
+          key={s.session_id}
+          session={s}
+          compactRows={compactRows}
+          highlightQuery={highlightQuery}
+          bodyPreviewQuery={
+            highlightQuery && !s.title.toLowerCase().includes(highlightQuery.toLowerCase())
+              ? highlightQuery
+              : undefined
+          }
+          onOpen={() => onOpen(s.session_id)}
+          onOpenPanel={() => onOpenPanel(s.session_id)}
+          send={send}
+          onToast={onToast}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -488,21 +547,41 @@ function ProjectGroupBlock({
   const total = group.sessions.length;
   const shown = group.sessions.slice(0, visible);
   const cost = sumSessionCost(group.sessions);
-  const isCurrent = isCurrentWorkspace(group.path, currentWorkspace);
+  const isCurrent =
+    group.groupBy === "project" && isCurrentWorkspace(group.path, currentWorkspace);
 
   const folderLabel = projectFolderName(group.path);
   const pathLabel = group.path ? abbreviateHomePath(group.path) : "";
+  const provider = group.provider;
+  const modelTitle =
+    group.groupBy === "model"
+      ? group.modelLabel ?? t("sort.unknownModel")
+      : "";
+
+  const groupIcon =
+    group.groupBy === "provider" && provider ? (
+      <ProviderGlyph provider={provider} size={14} />
+    ) : (
+      <IconFolder />
+    );
+
+  const titlePrimary =
+    group.groupBy === "provider" && provider
+      ? providerLabel(provider)
+      : group.groupBy === "model"
+        ? modelTitle
+        : folderLabel;
 
   return (
     <section className="project-group">
       <div className="group-header-row">
         <button type="button" className="group-header" onClick={onToggleCollapse}>
           <IconChevron open={!collapsed} />
-          <IconFolder />
+          {groupIcon}
           <span className="group-name-row">
             <span className="group-title-block">
-              <span className="group-name">{folderLabel}</span>
-              {pathLabel && pathLabel !== folderLabel ? (
+              <span className="group-name">{titlePrimary}</span>
+              {group.groupBy === "project" && pathLabel && pathLabel !== folderLabel ? (
                 <span className="group-path" title={group.path}>
                   {pathLabel}
                 </span>
@@ -515,7 +594,7 @@ function ProjectGroupBlock({
             {cost > 0 ? <span>{formatUsd(cost)}</span> : null}
           </span>
         </button>
-        {group.path ? (
+        {group.groupBy === "project" && group.path ? (
           <button
             type="button"
             className="group-copy-path"

@@ -5,8 +5,11 @@ import {
 
 const STORAGE_KEY = "session-hub.sessionListPrefs";
 
+export type SessionListGroupBy = "project" | "none" | "provider" | "model";
+
 export type SessionListPrefs = {
   sortKey: SessionListSortKey;
+  groupBy: SessionListGroupBy;
   compactRows: boolean;
   /** When true, list row opens session in editor panel (`panel/open`) instead of inline history. */
   openChatInEditor: boolean;
@@ -14,9 +17,17 @@ export type SessionListPrefs = {
 
 const DEFAULT_PREFS: SessionListPrefs = {
   sortKey: DEFAULT_SESSION_LIST_SORT,
+  groupBy: "project",
   compactRows: false,
   openChatInEditor: false,
 };
+
+const GROUP_BY_KEYS = new Set<SessionListGroupBy>([
+  "project",
+  "none",
+  "provider",
+  "model",
+]);
 
 const SORT_KEYS = new Set<SessionListSortKey>([
   "date-desc",
@@ -41,6 +52,10 @@ export function readSessionListPrefs(): SessionListPrefs {
         parsed.sortKey && SORT_KEYS.has(parsed.sortKey)
           ? parsed.sortKey
           : DEFAULT_PREFS.sortKey,
+      groupBy:
+        parsed.groupBy && GROUP_BY_KEYS.has(parsed.groupBy)
+          ? parsed.groupBy
+          : DEFAULT_PREFS.groupBy,
       compactRows: Boolean(parsed.compactRows),
       openChatInEditor: Boolean(parsed.openChatInEditor),
     };
