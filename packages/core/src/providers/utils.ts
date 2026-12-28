@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, posix } from "node:path";
+import { join, posix, win32 } from "node:path";
 
 import type { FileChangeRecord, ToolCallRecord } from "../types.js";
 
@@ -13,23 +13,46 @@ export function expandTilde(filePath: string): string {
 }
 
 /**
- * Decode Cursor project folder slug `home-user-repo-part` → `/home/user/repo/part`.
- * ponytail: heuristic — non-`home-*` slugs stay opaque.
+ * Decode Cursor project folder slug → workspace path.
+ * `home-*` (Linux), `users-*` (macOS), `c-users-*` (Windows drive letter).
  */
 const decodedSlugCache = new Map<string, string>();
+
+function isWindowsDriveBase(base: string): boolean {
+  return /^[A-Za-z]:[/\\]/.test(base) || /^[A-Za-z]:$/.test(base);
+}
+
+function joinSlugPath(base: string, ...segments: string[]): string {
+  const n = base.replace(/\\/g, "/");
+  if (isWindowsDriveBase(n)) {
+    const root = n.endsWith("/") ? n.slice(0, -1) : n;
+    return segments.reduce((acc, seg) => `${acc}/${seg}`, root);
+  }
+  return posix.join(base, ...segments);
+}
 
 function joinPathSegment(
   base: string,
   segment: string,
   exists: (p: string) => boolean,
 ): string | undefined {
-  const plain = posix.join(base, segment);
+  const plain = joinSlugPath(base, segment);
   if (exists(plain)) {
     return plain;
   }
-  const dotted = posix.join(base, `.${segment}`);
+  const dotted = joinSlugPath(base, `.${segment}`);
   if (exists(dotted)) {
     return dotted;
+  }
+  if (isWindowsDriveBase(base)) {
+    const plainWin = win32.join(base, segment);
+    if (exists(plainWin)) {
+      return plainWin.replace(/\\/g, "/");
+    }
+    const dottedWin = win32.join(base, `.${segment}`);
+    if (exists(dottedWin)) {
+      return dottedWin.replace(/\\/g, "/");
+    }
   }
   return undefined;
 }
@@ -58,19 +81,67 @@ function decodeCursorPathFromTokens(
     if (!matched) {
       const tail = tokens.slice(i).join("-");
       if (tail) {
-        current = posix.join(current, tail);
+        current = joinSlugPath(current, tail);
       }
       break;
     }
   }
-  return current;
+  return current.replace(/\\/g, "/");
+}
+
+function parseCursorSlugRoot(
+  slug: string,
+): { base: string; tailRaw: string } | undefined {
+  const homeMatch = /^home-(.+)$/i.exec(slug);
+  if (homeMatch) {
+    const rest = homeMatch[1]!;
+    const dash = rest.indexOf("-");
+    if (dash <= 0) {
+      return undefined;
+    }
+    return {
+      base: posix.join("/home", rest.slice(0, dash)),
+      tailRaw: rest.slice(dash + 1),
+    };
+  }
+  const winMatch = /^([a-zA-Z])-users-(.+)$/i.exec(slug);
+  if (winMatch) {
+    const drive = winMatch[1]!.toUpperCase();
+    const rest = winMatch[2]!;
+    const dash = rest.indexOf("-");
+    if (dash <= 0) {
+      return undefined;
+    }
+    return {
+      base: `${drive}:/Users/${rest.slice(0, dash)}`,
+      tailRaw: rest.slice(dash + 1),
+    };
+  }
+  const usersMatch = /^users-(.+)$/i.exec(slug);
+  if (usersMatch) {
+    const rest = usersMatch[1]!;
+    const dash = rest.indexOf("-");
+    if (dash <= 0) {
+      return undefined;
+    }
+    return {
+      base: posix.join("/Users", rest.slice(0, dash)),
+      tailRaw: rest.slice(dash + 1),
+    };
+  }
+  return undefined;
+}
+
+function fallbackDecodedPath(base: string, tailRaw: string): string {
+  return joinSlugPath(base, tailRaw.replace(/-/g, "/")).replace(/\\/g, "/");
 }
 
 export function decodeCursorProjectSlug(
   slug: string,
   exists: (p: string) => boolean = existsSync,
 ): string | undefined {
-  if (!slug.startsWith("home-")) {
+  const root = parseCursorSlugRoot(slug);
+  if (!root) {
     return undefined;
   }
   const useCache = exists === existsSync;
@@ -80,18 +151,11 @@ export function decodeCursorProjectSlug(
       return hit;
     }
   }
-  const rest = slug.slice("home-".length);
-  const dash = rest.indexOf("-");
-  if (dash <= 0) {
-    return undefined;
-  }
-  const user = rest.slice(0, dash);
-  const base = posix.join("/home", user);
-  const tailRaw = rest.slice(dash + 1);
+  const { base, tailRaw } = root;
   const tokens = tailRaw.split("-").filter(Boolean);
   const resolved = exists(base)
     ? decodeCursorPathFromTokens(base, tokens, exists)
-    : posix.join(base, tailRaw.replace(/-/g, "/"));
+    : fallbackDecodedPath(base, tailRaw);
   if (useCache) {
     decodedSlugCache.set(slug, resolved);
   }
