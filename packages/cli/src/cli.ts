@@ -49,6 +49,7 @@ import {
   wantsJson,
 } from "./lib/output.js";
 import { requireSessionId } from "./lib/session-resolve.js";
+import { loadCliBuildInfo } from "./build-info.js";
 import { CLI_VERSION, printVersionLine } from "./version.js";
 
 export async function runCli(argv: string[]): Promise<number> {
@@ -685,12 +686,15 @@ async function cmdServe(args: string[], json: boolean): Promise<number> {
   }
 
   const db = openDb();
+  const buildInfo = loadCliBuildInfo();
   const daemon = await startDaemon({
     db,
     port,
     token,
     watch,
-    version: CLI_VERSION,
+    version: buildInfo.version ?? CLI_VERSION,
+    commit: buildInfo.commit,
+    build_date: buildInfo.build_date,
     onReady: (info) => {
       process.stdout.write(`${JSON.stringify(info)}\n`);
     },

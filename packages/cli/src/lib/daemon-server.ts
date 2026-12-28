@@ -65,6 +65,8 @@ export interface DaemonServerOptions {
   token?: string | undefined;
   watch?: boolean | undefined;
   version?: string | undefined;
+  commit?: string | undefined;
+  build_date?: string | undefined;
   onReady?: (info: DaemonReadyInfo) => void | undefined;
 }
 
@@ -142,6 +144,8 @@ export async function startDaemon(
   const token = options.token ?? crypto.randomBytes(24).toString("hex");
   const startedAt = Date.now();
   const version = options.version ?? "0.0.0";
+  const commit = options.commit;
+  const build_date = options.build_date;
   let watcherEnabled = false;
   const dataRevision = createDataRevisionTracker();
   const bgIndexer = new BackgroundIndexer(options.db, {
@@ -174,6 +178,8 @@ export async function startDaemon(
         url,
         startedAt,
         version,
+        commit,
+        build_date,
         watcherEnabled,
         bgIndexer,
         dataRevision,
@@ -240,6 +246,8 @@ async function route(
   url: URL,
   startedAt: number,
   version: string,
+  commit: string | undefined,
+  build_date: string | undefined,
   watcherEnabled: boolean,
   bgIndexer: BackgroundIndexer,
   dataRevision: ReturnType<typeof createDataRevisionTracker>,
@@ -261,6 +269,8 @@ async function route(
         pid: process.pid,
         uptime_seconds: Math.floor((Date.now() - startedAt) / 1000),
         data_revision: dataRevision.value,
+        ...(commit ? { commit } : {}),
+        ...(build_date ? { build_date } : {}),
       },
     });
     return;
