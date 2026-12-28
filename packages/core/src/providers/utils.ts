@@ -18,27 +18,52 @@ export function expandTilde(filePath: string): string {
  */
 const decodedSlugCache = new Map<string, string>();
 
-function resolveTokensAgainstFs(
+function joinPathSegment(
   base: string,
-  tokens: string[],
-  idx: number,
+  segment: string,
   exists: (p: string) => boolean,
 ): string | undefined {
-  if (idx >= tokens.length) {
-    return base;
+  const plain = posix.join(base, segment);
+  if (exists(plain)) {
+    return plain;
   }
-  for (let end = tokens.length; end > idx; end -= 1) {
-    const segment = tokens.slice(idx, end).join("-");
-    const candidate = posix.join(base, segment);
-    if (!exists(candidate)) {
-      continue;
-    }
-    const resolved = resolveTokensAgainstFs(candidate, tokens, end, exists);
-    if (resolved) {
-      return resolved;
-    }
+  const dotted = posix.join(base, `.${segment}`);
+  if (exists(dotted)) {
+    return dotted;
   }
   return undefined;
+}
+
+/** Greedy FS walk; leftover slug tokens stay hyphenated (session folder names). */
+function decodeCursorPathFromTokens(
+  base: string,
+  tokens: string[],
+  exists: (p: string) => boolean,
+): string {
+  let current = base;
+  let i = 0;
+  while (i < tokens.length) {
+    let matched = false;
+    for (let end = tokens.length; end > i; end -= 1) {
+      const segment = tokens.slice(i, end).join("-");
+      const next = joinPathSegment(current, segment, exists);
+      if (!next) {
+        continue;
+      }
+      current = next;
+      i = end;
+      matched = true;
+      break;
+    }
+    if (!matched) {
+      const tail = tokens.slice(i).join("-");
+      if (tail) {
+        current = posix.join(current, tail);
+      }
+      break;
+    }
+  }
+  return current;
 }
 
 export function decodeCursorProjectSlug(
@@ -64,10 +89,9 @@ export function decodeCursorProjectSlug(
   const base = posix.join("/home", user);
   const tailRaw = rest.slice(dash + 1);
   const tokens = tailRaw.split("-").filter(Boolean);
-  const resolved =
-    (exists(base)
-      ? resolveTokensAgainstFs(base, tokens, 0, exists)
-      : undefined) ?? posix.join(base, tailRaw.replace(/-/g, "/"));
+  const resolved = exists(base)
+    ? decodeCursorPathFromTokens(base, tokens, exists)
+    : posix.join(base, tailRaw.replace(/-/g, "/"));
   if (useCache) {
     decodedSlugCache.set(slug, resolved);
   }

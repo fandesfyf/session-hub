@@ -33,7 +33,7 @@ import {
   titleFromUserText,
 } from "./utils.js";
 
-export const CURSOR_PARSER_VERSION = "1.3.4";
+export const CURSOR_PARSER_VERSION = "1.3.5";
 
 const CURSOR_TIMESTAMP_TAG_RE =
   /<\s*timestamp\b[^>]*>([\s\S]*?)<\s*\/\s*timestamp\s*>/i;
