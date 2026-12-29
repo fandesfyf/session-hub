@@ -60,4 +60,28 @@ describe("Markdown render", () => {
     expect(html).toContain('class="inline-code"');
     expect(html).toContain("kuavo_ros_application");
   });
+
+  it("renders indented code and blockquote inside ordered list with continuous numbering", () => {
+    const src = `1. 操作步骤
+
+1. 停止硬件、运控及 Manager 服务：
+   \`\`\`bash
+   sudo systemctl stop leju-robot-manager.service
+   \`\`\`
+   > 备注：需要先停服务
+
+1. 启动标定工具
+
+2. 按\`Shift + Z\`（大写 Z）
+3. 按\`w\`（小写 w）`;
+    const html = renderToStaticMarkup(createElement(Markdown, { source: src }));
+    expect(html).toMatch(/<pre[^>]*class="[^"]*code-block/);
+    expect(html).toContain("sudo systemctl stop leju-robot-manager.service");
+    expect(html).not.toContain("```bash");
+    expect(html).toContain("<blockquote");
+    expect(html).not.toMatch(/> 备注：/);
+    expect(html).toContain("Shift + Z");
+    expect(html).not.toMatch(/按`/);
+    expect(html).toMatch(/<ol[^>]*start="4"/);
+  });
 });
