@@ -74,7 +74,7 @@ export function SetupView({
 
   return (
     <div className="setup-view view-page">
-      <section className="setup-section">
+      <section className="setup-section setup-group">
         <h2 className="setup-section-title">{t("setup.quotaTitle")}</h2>
         <p className="muted setup-section-desc">
           默认开启：打开用量仪表盘时后台请求各平台官方用量接口（约 5 分钟节流）。关闭后仅显示本地索引快照。
@@ -101,63 +101,80 @@ export function SetupView({
         )}
       </section>
 
-      <div className="inline-toolbar" style={{ marginTop: 16 }}>
-        <button
-          type="button"
-          className="btn btn-sm primary"
-          onClick={wrapInstall("all", () =>
-            send({ type: "setup/install-all", requestId: nextRequestId() }),
-          )}
-          disabled={installing !== null}
-        >
-          {installing === "all" ? t("setup.installing") : t("setup.installAll")}
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => {
-            setInstalling(null);
-            onRefresh();
-          }}
-          disabled={loading}
-        >
-          {loading ? t("setup.refreshing") : t("setup.refreshStatus")}
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          title={t("setup.daemonRestartTip")}
-          onClick={() => {
-            setInstalling("daemon-restart");
-            send({ type: "daemon/restart", requestId: nextRequestId() });
-            window.setTimeout(() => {
-              setInstalling((cur) => (cur === "daemon-restart" ? null : cur));
-            }, 6_000);
-          }}
-          disabled={installing === "daemon-restart"}
-        >
-          {installing === "daemon-restart"
-            ? t("setup.daemonRestarting")
-            : t("setup.daemonRestart")}
-        </button>
-      </div>
-
-      {!status ? (
-        <p className="muted">正在读取 MCP / Skill 安装状态…</p>
-      ) : (
-        <div className="setup-cards">
-          {(["cursor", "claude", "codex"] as const).map((target) => (
-            <SetupCard
-              key={target}
-              target={target}
-              data={status[target]}
-              send={send}
-              installing={installing}
-              onInstallStart={(key) => setInstalling(key)}
-            />
-          ))}
+      <section className="setup-section setup-group">
+        <div className="setup-group-header">
+          <div>
+            <h2 className="setup-section-title">{t("setup.integrationsTitle")}</h2>
+            <p className="muted setup-section-desc">{t("setup.integrationsDesc")}</p>
+          </div>
+          <div className="inline-toolbar">
+            <button
+              type="button"
+              className="btn btn-sm primary"
+              onClick={wrapInstall("all", () =>
+                send({ type: "setup/install-all", requestId: nextRequestId() }),
+              )}
+              disabled={installing !== null}
+            >
+              {installing === "all" ? t("setup.installing") : t("setup.installAll")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setInstalling(null);
+                onRefresh();
+              }}
+              disabled={loading}
+            >
+              {loading ? t("setup.refreshing") : t("setup.refreshStatus")}
+            </button>
+          </div>
         </div>
-      )}
+
+        {!status ? (
+          <p className="muted">正在读取 MCP / Skill 安装状态…</p>
+        ) : (
+          <div className="setup-cards">
+            {(["cursor", "claude", "codex"] as const).map((target) => (
+              <SetupCard
+                key={target}
+                target={target}
+                data={status[target]}
+                send={send}
+                installing={installing}
+                onInstallStart={(key) => setInstalling(key)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="setup-section setup-group">
+        <div className="setup-group-header">
+          <div>
+            <h2 className="setup-section-title">{t("setup.serviceTitle")}</h2>
+            <p className="muted setup-section-desc">{t("setup.serviceDesc")}</p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            title={t("setup.daemonRestartTip")}
+            onClick={() => {
+              setInstalling("daemon-restart");
+              send({ type: "daemon/restart", requestId: nextRequestId() });
+              window.setTimeout(() => {
+                setInstalling((cur) => (cur === "daemon-restart" ? null : cur));
+              }, 6_000);
+            }}
+            disabled={installing === "daemon-restart"}
+          >
+            {installing === "daemon-restart"
+              ? t("setup.daemonRestarting")
+              : t("setup.daemonRestart")}
+          </button>
+        </div>
+      </section>
 
       <div
         className="setup-footer-meta"
