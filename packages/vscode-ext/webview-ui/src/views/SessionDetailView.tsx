@@ -64,6 +64,9 @@ export function SessionDetailView({
   const [sortOrder, setSortOrder] = useState<SortOrder>("old");
   const [contentView, setContentView] = useState<ContentView>("rendered");
   const [msgQuery, setMsgQuery] = useState("");
+  const [matchCount, setMatchCount] = useState(0);
+  const [matchIndex, setMatchIndex] = useState(0);
+  const matchElsRef = useRef<HTMLElement[]>([]);
   const [toolOpen, setToolOpen] = useState<Record<number, boolean>>({});
   const files = changeFiles ?? [];
   const [changesFooterOpen, setChangesFooterOpen] = useState(false);
@@ -112,6 +115,96 @@ export function SessionDetailView({
       return blob.includes(q);
     });
   }, [orderedTurns, msgQuery]);
+
+  // DOM-based highlight works across rendered Markdown, code blocks, and raw text.
+  useEffect(() => {
+    const root = chatRef.current;
+    if (!root) return;
+    // Unwrap prior marks first.
+    const oldMarks = root.querySelectorAll("mark.detail-search-hit");
+    for (const m of oldMarks) {
+      const parent = m.parentNode;
+      if (!parent) continue;
+      parent.replaceChild(document.createTextNode(m.textContent ?? ""), m);
+      parent.normalize();
+    }
+    matchElsRef.current = [];
+    const rawQ = msgQuery.trim();
+    if (!rawQ) {
+      setMatchCount(0);
+      setMatchIndex(0);
+      return;
+    }
+    const qLower = rawQ.toLowerCase();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hits: Array<{ node: Text; ranges: Array<[number, number]> }> = [];
+    let current: Node | null;
+    while ((current = walker.nextNode())) {
+      const textNode = current as Text;
+      const val = textNode.nodeValue ?? "";
+      if (!val) continue;
+      const lower = val.toLowerCase();
+      const ranges: Array<[number, number]> = [];
+      let pos = 0;
+      while (pos <= lower.length - qLower.length) {
+        const idx = lower.indexOf(qLower, pos);
+        if (idx === -1) break;
+        ranges.push([idx, idx + qLower.length]);
+        pos = idx + qLower.length;
+      }
+      if (ranges.length > 0) {
+        hits.push({ node: textNode, ranges });
+      }
+    }
+    const created: HTMLElement[] = [];
+    for (const { node, ranges } of hits) {
+      const val = node.nodeValue ?? "";
+      const frag = document.createDocumentFragment();
+      let cursor = 0;
+      for (const [start, end] of ranges) {
+        if (start > cursor) {
+          frag.appendChild(document.createTextNode(val.slice(cursor, start)));
+        }
+        const mark = document.createElement("mark");
+        mark.className = "detail-search-hit";
+        mark.textContent = val.slice(start, end);
+        frag.appendChild(mark);
+        created.push(mark);
+        cursor = end;
+      }
+      if (cursor < val.length) {
+        frag.appendChild(document.createTextNode(val.slice(cursor)));
+      }
+      node.parentNode?.replaceChild(frag, node);
+    }
+    matchElsRef.current = created;
+    setMatchCount(created.length);
+    setMatchIndex(0);
+  }, [msgQuery, filteredTurns, contentView, sortOrder]);
+
+  useEffect(() => {
+    const els = matchElsRef.current;
+    if (els.length === 0) return;
+    const safeIdx = ((matchIndex % els.length) + els.length) % els.length;
+    for (let i = 0; i < els.length; i += 1) {
+      els[i]!.classList.toggle("active", i === safeIdx);
+    }
+    const target = els[safeIdx];
+    if (!target) return;
+    let p: HTMLElement | null = target.parentElement;
+    while (p && p !== chatRef.current) {
+      if (p.tagName === "DETAILS" && !(p as HTMLDetailsElement).open) {
+        (p as HTMLDetailsElement).open = true;
+      }
+      p = p.parentElement;
+    }
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [matchIndex, matchCount]);
+
+  const jumpMatch = (delta: number) => {
+    if (matchCount <= 0) return;
+    setMatchIndex((i) => (i + delta + matchCount) % matchCount);
+  };
 
   const aggregatedFiles = useMemo(() => aggregateFileChanges(files), [files]);
 
@@ -339,8 +432,39 @@ export function SessionDetailView({
           className="history-search"
           value={msgQuery}
           onChange={(e) => setMsgQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && matchCount > 0) {
+              e.preventDefault();
+              jumpMatch(e.shiftKey ? -1 : 1);
+            }
+          }}
           placeholder="搜索消息…"
         />
+        {msgQuery.trim() ? (
+          <div className="history-search-nav">
+            <span className="history-search-count tabular">
+              {matchCount > 0 ? `${matchIndex + 1} / ${matchCount}` : "0 / 0"}
+            </span>
+            <button
+              type="button"
+              className="history-search-btn"
+              title="上一个匹配（Shift+Enter）"
+              disabled={matchCount === 0}
+              onClick={() => jumpMatch(-1)}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="history-search-btn"
+              title="下一个匹配（Enter）"
+              disabled={matchCount === 0}
+              onClick={() => jumpMatch(1)}
+            >
+              ↓
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {loading && filteredTurns.length === 0 ? (

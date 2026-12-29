@@ -58,6 +58,61 @@
 
 .history-filters {
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.history-search-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.history-search-count {
+  font-size: 11px;
+  color: var(--sh-muted);
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+.history-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid var(--sh-border);
+  background: var(--sh-surface);
+  color: var(--sh-fg);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.history-search-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.history-search-btn:not(:disabled):hover {
+  background: var(--sh-surface-hover);
+}
+
+mark.detail-search-hit {
+  background: rgba(234, 179, 8, 0.35);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+mark.detail-search-hit.active {
+  background: rgba(249, 115, 22, 0.78);
+  color: #fff;
+  outline: 1px solid rgba(251, 146, 60, 0.9);
 }
 
 .sessions-view,
