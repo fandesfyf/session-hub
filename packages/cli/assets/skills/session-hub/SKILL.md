@@ -26,6 +26,14 @@ Use the **session-hub** MCP server to find prior work, recover context across CL
 | Ripgrep-like scan across all JSONL | `grep_sessions` | Searches tool output too; pattern can be `/regex/` or literal. |
 | See what files a session changed | `get_session_changes` | `format: "summary"` first, then `format: "diff"` for unified diff rebuild. |
 | Blame-style file timeline | `get_file_sessions` | Pass path fragment (e.g. `src/foo.ts`); returns sessions newest first. |
+| Export transcript | `export_session_markdown` | Returns markdown; `output_path` only when write tools enabled. |
+| Rename / pin / hide (local index) | `rename_session`, `pin_session`, `hide_session` | **Opt-in:** `SESSION_HUB_ENABLE_WRITE_TOOLS=1` or `session-hub-mcp --enable-write-tools`. Touches SQLite metadata only, never provider JSONL. |
+
+Optional filters on `search_sessions` / `grep_sessions`: `model`, `tool_name`, `since`, `until`, `has_error`.
+
+MCP **resources:** `session://recent`, `session://{session_id}/changes`. **Prompts:** `resume-last-task`, `weekly-summary`.
+
+For structured cross-agent notes see skill **session-handoff**.
 
 ## `session_id` shapes
 

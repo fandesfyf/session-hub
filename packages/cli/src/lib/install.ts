@@ -214,53 +214,83 @@ export function installMcp(
   return out;
 }
 
-export function skillSourcePath(): string {
-  const bundled = path.join(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../assets/skills/session-hub/SKILL.md",
-  );
+function bundledSkillsRoot(): string {
+  return path.join(path.dirname(fileURLToPath(import.meta.url)), "../../assets/skills");
+}
+
+/** Skill directory names shipped under packages/cli/assets/skills/. */
+export function listBundledSkillIds(): string[] {
+  const bundledRoot = bundledSkillsRoot();
+  if (fs.existsSync(bundledRoot)) {
+    return fs
+      .readdirSync(bundledRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && fs.existsSync(path.join(bundledRoot, d.name, "SKILL.md")))
+      .map((d) => d.name)
+      .sort();
+  }
+  const repoSkills = path.join(repoRootFromModule(), "skills");
+  if (!fs.existsSync(repoSkills)) {
+    return ["session-hub"];
+  }
+  return fs
+    .readdirSync(repoSkills, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(repoSkills, d.name, "SKILL.md")))
+    .map((d) => d.name)
+    .sort();
+}
+
+export function skillSourcePath(skillId = "session-hub"): string {
+  const bundled = path.join(bundledSkillsRoot(), skillId, "SKILL.md");
   if (fs.existsSync(bundled)) {
     return bundled;
   }
-  return path.join(repoRootFromModule(), "skills/session-hub/SKILL.md");
+  return path.join(repoRootFromModule(), "skills", skillId, "SKILL.md");
 }
 
-function skillDestFor(target: Exclude<InstallTarget, "all">): string {
+function skillDestFor(
+  target: Exclude<InstallTarget, "all">,
+  skillId: string,
+): string {
   const home = os.homedir();
   switch (target) {
     case "cursor":
-      return path.join(home, ".cursor", "skills", "session-hub", "SKILL.md");
+      return path.join(home, ".cursor", "skills", skillId, "SKILL.md");
     case "claude":
-      return path.join(home, ".claude", "skills", "session-hub", "SKILL.md");
+      return path.join(home, ".claude", "skills", skillId, "SKILL.md");
     case "codex":
-      return path.join(home, ".codex", "skills", "session-hub", "SKILL.md");
+      return path.join(home, ".codex", "skills", skillId, "SKILL.md");
   }
 }
 
 export function installSkill(
   target: InstallTarget,
   dryRun: boolean,
-): Array<{ target: string; dest: string; copied: boolean }> {
-  const src = skillSourcePath();
-  if (!fs.existsSync(src)) {
-    throw new Error(`Skill source missing: ${src}`);
-  }
+): Array<{ skill: string; target: string; dest: string; copied: boolean }> {
+  const skillIds = listBundledSkillIds();
   const targets =
     target === "all"
       ? (["cursor", "claude", "codex"] as const)
       : ([target] as const);
-  const srcText = fs.readFileSync(src, "utf8");
-  return targets.map((t) => {
-    const dest = skillDestFor(t);
-    let copied = false;
-    if (!dryRun) {
-      const existing = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : "";
-      if (existing !== srcText) {
-        fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.copyFileSync(src, dest);
-        copied = true;
-      }
+  const out: Array<{ skill: string; target: string; dest: string; copied: boolean }> = [];
+  for (const skillId of skillIds) {
+    const src = skillSourcePath(skillId);
+    if (!fs.existsSync(src)) {
+      throw new Error(`Skill source missing: ${src}`);
     }
-    return { target: t, dest, copied };
-  });
+    const srcText = fs.readFileSync(src, "utf8");
+    for (const t of targets) {
+      const dest = skillDestFor(t, skillId);
+      let copied = false;
+      if (!dryRun) {
+        const existing = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : "";
+        if (existing !== srcText) {
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.copyFileSync(src, dest);
+          copied = true;
+        }
+      }
+      out.push({ skill: skillId, target: t, dest, copied });
+    }
+  }
+  return out;
 }

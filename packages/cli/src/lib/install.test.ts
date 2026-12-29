@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   installMcp,
   installSkill,
+  listBundledSkillIds,
   mergeMcpJson,
   parseInstallTarget,
   resolveMcpServerLaunch,
@@ -33,6 +34,17 @@ describe("installSkill", () => {
     const p = skillSourcePath();
     expect(fs.existsSync(p)).toBe(true);
     expect(p).toMatch(/SKILL\.md$/);
+  });
+
+  it("lists bundled skills including session-handoff when assets exist", () => {
+    const ids = listBundledSkillIds();
+    expect(ids).toContain("session-hub");
+    const handoff = skillSourcePath("session-handoff");
+    if (fs.existsSync(handoff)) {
+      expect(ids).toContain("session-handoff");
+      const text = fs.readFileSync(handoff, "utf8");
+      expect(text).toMatch(/^---\nname:\s*session-handoff/m);
+    }
   });
 });
 
