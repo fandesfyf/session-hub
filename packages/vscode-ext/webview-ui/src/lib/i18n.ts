@@ -111,6 +111,10 @@ const dict: Record<"zh-CN" | "en", Record<string, string>> = {
     "detail.collapseFiles": "收起文件列表",
     "detail.expandFiles": "展开文件列表",
     "detail.copyReply": "复制回复",
+    "detail.viewRendered": "渲染",
+    "detail.viewRaw": "原文",
+    "detail.viewRenderedTip": "Markdown 渲染（含思考折叠）",
+    "detail.viewRawTip": "显示原始文本（未加工 user/assistant 与 [thinking] 标签）",
   },
   en: {
     "nav.sessions.short": "Sessions",
@@ -218,6 +222,10 @@ const dict: Record<"zh-CN" | "en", Record<string, string>> = {
     "detail.collapseFiles": "Collapse file list",
     "detail.expandFiles": "Expand file list",
     "detail.copyReply": "Copy reply",
+    "detail.viewRendered": "Rendered",
+    "detail.viewRaw": "Raw",
+    "detail.viewRenderedTip": "Markdown rendering with thinking folds",
+    "detail.viewRawTip": "Show raw user/assistant text including [thinking] tags",
   },
 };
 

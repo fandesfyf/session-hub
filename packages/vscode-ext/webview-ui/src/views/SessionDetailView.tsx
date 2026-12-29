@@ -28,6 +28,7 @@ import { formatWallTime, formatWallTimeLabel } from "../lib/session-meta.js";
 import type { FileChangeSummary, SessionDetailMeta, SessionId, SessionTurn } from "../types.js";
 import { t } from "../lib/i18n.js";
 type SortOrder = "old" | "new";
+type ContentView = "rendered" | "raw";
 
 export function SessionDetailView({
   sessionId,
@@ -61,6 +62,7 @@ export function SessionDetailView({
   onViewDiff?: (filePath?: string) => void;
 }) {
   const [sortOrder, setSortOrder] = useState<SortOrder>("old");
+  const [contentView, setContentView] = useState<ContentView>("rendered");
   const [msgQuery, setMsgQuery] = useState("");
   const [toolOpen, setToolOpen] = useState<Record<number, boolean>>({});
   const files = changeFiles ?? [];
@@ -292,22 +294,42 @@ export function SessionDetailView({
             {metaLine}
             {truncated ? " · 已截断" : ""}
           </span>
-          <span className="sort-capsule">
-            <button
-              type="button"
-              className={sortOrder === "old" ? "on" : ""}
-              onClick={() => setSortOrder("old")}
-            >
-              旧
-            </button>
-            <span className="sep">|</span>
-            <button
-              type="button"
-              className={sortOrder === "new" ? "on" : ""}
-              onClick={() => setSortOrder("new")}
-            >
-              新
-            </button>
+          <span className="detail-view-toggles">
+            <span className="sort-capsule" title={t("detail.viewRenderedTip")}>
+              <button
+                type="button"
+                className={contentView === "rendered" ? "on" : ""}
+                onClick={() => setContentView("rendered")}
+              >
+                {t("detail.viewRendered")}
+              </button>
+              <span className="sep">|</span>
+              <button
+                type="button"
+                className={contentView === "raw" ? "on" : ""}
+                title={t("detail.viewRawTip")}
+                onClick={() => setContentView("raw")}
+              >
+                {t("detail.viewRaw")}
+              </button>
+            </span>
+            <span className="sort-capsule">
+              <button
+                type="button"
+                className={sortOrder === "old" ? "on" : ""}
+                onClick={() => setSortOrder("old")}
+              >
+                旧
+              </button>
+              <span className="sep">|</span>
+              <button
+                type="button"
+                className={sortOrder === "new" ? "on" : ""}
+                onClick={() => setSortOrder("new")}
+              >
+                新
+              </button>
+            </span>
           </span>
         </div>
       </header>
@@ -332,6 +354,7 @@ export function SessionDetailView({
               key={`work-${item.turns[0]?.turn_index ?? idx}`}
               turns={item.turns}
               toolOpen={toolOpen}
+              contentView={contentView}
               onToggleTools={(turnIndex) =>
                 setToolOpen((o) => ({ ...o, [turnIndex]: !o[turnIndex] }))
               }
@@ -341,6 +364,7 @@ export function SessionDetailView({
               key={item.turn.turn_index}
               turn={item.turn}
               toolOpen={toolOpen[item.turn.turn_index] ?? false}
+              contentView={contentView}
               onToggleTools={() =>
                 setToolOpen((o) => ({
                   ...o,
@@ -489,13 +513,19 @@ export function SessionDetailView({
   );
 }
 
+function RawText({ text }: { text: string }) {
+  return <pre className="raw-message-text">{text}</pre>;
+}
+
 function WorkSummaryFold({
   turns,
   toolOpen,
+  contentView,
   onToggleTools,
 }: {
   turns: SessionTurn[];
   toolOpen: Record<number, boolean>;
+  contentView: ContentView;
   onToggleTools: (turnIndex: number) => void;
 }) {
   const label = workSummaryLabel(turns);
@@ -512,6 +542,7 @@ function WorkSummaryFold({
             <IntermediateStepBody
               turn={turn}
               toolOpen={toolOpen[turn.turn_index] ?? false}
+              contentView={contentView}
               onToggleTools={() => onToggleTools(turn.turn_index)}
             />
           </div>
@@ -524,10 +555,12 @@ function WorkSummaryFold({
 function IntermediateStepBody({
   turn,
   toolOpen,
+  contentView,
   onToggleTools,
 }: {
   turn: SessionTurn;
   toolOpen: boolean;
+  contentView: ContentView;
   onToggleTools: () => void;
 }) {
   const tools = turn.tool_summaries ?? [];
@@ -548,12 +581,17 @@ function IntermediateStepBody({
           ))}
         </ul>
       ) : null}
-      {thinking ? (
+      {contentView === "raw" && ast.trim() ? (
+        <div className="work-step-thinking">
+          <RawText text={ast} />
+        </div>
+      ) : null}
+      {contentView === "rendered" && thinking ? (
         <div className="work-step-thinking">
           <Markdown source={thinking} />
         </div>
       ) : null}
-      {!thinking && !tools.length && ast.trim() ? (
+      {contentView === "rendered" && !thinking && !tools.length && ast.trim() ? (
         <div className="work-step-thinking muted">
           <Markdown source={ast} />
         </div>
@@ -565,12 +603,14 @@ function IntermediateStepBody({
 function TurnBlock({
   turn,
   toolOpen,
+  contentView,
   onToggleTools,
   onCopy,
   showFoot = true,
 }: {
   turn: SessionTurn;
   toolOpen: boolean;
+  contentView: ContentView;
   onToggleTools: () => void;
   onCopy: (t: string) => void;
   showFoot?: boolean;
@@ -585,7 +625,11 @@ function TurnBlock({
       {turn.user_text ? (
         <div className="bubble user-bubble">
           <div className="bubble-body">
-            <Markdown source={turn.user_text} />
+            {contentView === "raw" ? (
+              <RawText text={turn.user_text} />
+            ) : (
+              <Markdown source={turn.user_text} />
+            )}
           </div>
           {userTs ? <div className="bubble-meta tabular">{userTs}</div> : null}
         </div>
@@ -607,20 +651,24 @@ function TurnBlock({
       {turn.assistant_text ? (
         <div className="assistant-block">
           <div className="assistant-body">
-            {(() => {
-              const { thinking, body } = splitAssistantThinking(turn.assistant_text);
-              return (
-                <>
-                  {thinking ? (
-                    <details className="agy-thinking-fold work-summary-fold">
-                      <summary>{t("turn.thinkingFold")}</summary>
-                      <Markdown source={thinking} />
-                    </details>
-                  ) : null}
-                  {body.trim() ? <Markdown source={body} /> : null}
-                </>
-              );
-            })()}
+            {contentView === "raw" ? (
+              <RawText text={turn.assistant_text} />
+            ) : (
+              (() => {
+                const { thinking, body } = splitAssistantThinking(turn.assistant_text);
+                return (
+                  <>
+                    {thinking ? (
+                      <details className="agy-thinking-fold work-summary-fold">
+                        <summary>{t("turn.thinkingFold")}</summary>
+                        <Markdown source={thinking} />
+                      </details>
+                    ) : null}
+                    {body.trim() ? <Markdown source={body} /> : null}
+                  </>
+                );
+              })()
+            )}
           </div>
           {showFoot ? (
             <div className="assistant-foot">

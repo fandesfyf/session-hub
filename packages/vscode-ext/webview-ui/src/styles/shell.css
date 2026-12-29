@@ -1354,6 +1354,26 @@
   user-select: none;
 }
 
+.detail-view-toggles {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.raw-message-text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--vscode-editor-font-family, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  background: var(--sh-btn-bg);
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+
 .history-filters {
   display: flex;
   flex-wrap: wrap;
