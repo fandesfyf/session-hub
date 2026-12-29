@@ -74,84 +74,6 @@ export function SetupView({
 
   return (
     <div className="setup-view view-page">
-      <section className="setup-section setup-version-section">
-        <h2 className="setup-section-title">{t("setup.versionTitle")}</h2>
-        <div className="setup-version-card">
-          <div className="setup-version-row">
-            <span className="setup-version-label">{t("setup.versionExtension")}</span>
-            <span className="setup-version-value">
-              {versionInfo
-                ? formatVersionDisplay(versionInfo.extension)
-                : "…"}
-            </span>
-          </div>
-          <div className="setup-version-row">
-            <span className="setup-version-label">{t("setup.versionDaemon")}</span>
-            <span className="setup-version-value">
-              {!versionInfo
-                ? "…"
-                : versionInfo.daemonConnected && versionInfo.daemon
-                  ? formatVersionDisplay(versionInfo.daemon)
-                  : t("setup.versionDisconnected")}
-            </span>
-          </div>
-          {versionInfo?.mismatch ? (
-            <p className="setup-version-mismatch muted">{t("setup.versionMismatch")}</p>
-          ) : null}
-        </div>
-      </section>
-
-      <section className="setup-section">
-        <h2 className="setup-section-title">{t("setup.linksTitle")}</h2>
-        <div className="setup-actions" style={{ flexWrap: "wrap" }}>
-          <a
-            href="https://github.com/fandesfyf/session-hub"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-sm"
-            style={{ textDecoration: "none" }}
-          >
-            {t("setup.linkGithub")}
-          </a>
-          <a
-            href="https://fandesfyf.github.io/session-hub/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-sm"
-            style={{ textDecoration: "none" }}
-          >
-            {t("setup.linkDocs")}
-          </a>
-          <a
-            href="https://github.com/fandesfyf/session-hub/blob/main/CHANGELOG.md"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-sm"
-            style={{ textDecoration: "none" }}
-          >
-            {t("setup.linkChangelog")}
-          </a>
-          <a
-            href="https://github.com/fandesfyf/session-hub/releases/latest"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-sm"
-            style={{ textDecoration: "none" }}
-          >
-            {t("setup.linkReleases")}
-          </a>
-          <a
-            href="https://github.com/fandesfyf/session-hub/issues"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-sm"
-            style={{ textDecoration: "none" }}
-          >
-            {t("setup.linkIssues")}
-          </a>
-        </div>
-      </section>
-
       <section className="setup-section">
         <h2 className="setup-section-title">{t("setup.quotaTitle")}</h2>
         <p className="muted setup-section-desc">
@@ -236,6 +158,96 @@ export function SetupView({
           ))}
         </div>
       )}
+
+      <div
+        className="setup-footer-meta"
+        style={{
+          marginTop: 14,
+          paddingTop: 12,
+          borderTop: "1px solid var(--sh-border)",
+          display: "flex",
+          flexDirection: "column",
+          gap: 12,
+        }}
+      >
+        <section className="setup-section setup-version-section" style={{ margin: 0 }}>
+          <h2 className="setup-section-title">{t("setup.versionTitle")}</h2>
+          <div className="setup-version-card">
+            <div className="setup-version-row">
+              <span className="setup-version-label">{t("setup.versionExtension")}</span>
+              <span className="setup-version-value">
+                {versionInfo
+                  ? formatVersionDisplay(versionInfo.extension)
+                  : "…"}
+              </span>
+            </div>
+            <div className="setup-version-row">
+              <span className="setup-version-label">{t("setup.versionDaemon")}</span>
+              <span className="setup-version-value">
+                {!versionInfo
+                  ? "…"
+                  : versionInfo.daemonConnected && versionInfo.daemon
+                    ? formatVersionDisplay(versionInfo.daemon)
+                    : t("setup.versionDisconnected")}
+              </span>
+            </div>
+            {versionInfo?.mismatch ? (
+              <p className="setup-version-mismatch muted">{t("setup.versionMismatch")}</p>
+            ) : null}
+          </div>
+        </section>
+
+        <section className="setup-section" style={{ margin: 0 }}>
+          <h2 className="setup-section-title">{t("setup.linksTitle")}</h2>
+          <div className="setup-actions" style={{ flexWrap: "wrap" }}>
+            <a
+              href="https://github.com/fandesfyf/session-hub"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm"
+              style={{ textDecoration: "none" }}
+            >
+              {t("setup.linkGithub")}
+            </a>
+            <a
+              href="https://fandesfyf.github.io/session-hub/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm"
+              style={{ textDecoration: "none" }}
+            >
+              {t("setup.linkDocs")}
+            </a>
+            <a
+              href="https://github.com/fandesfyf/session-hub/blob/main/CHANGELOG.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm"
+              style={{ textDecoration: "none" }}
+            >
+              {t("setup.linkChangelog")}
+            </a>
+            <a
+              href="https://github.com/fandesfyf/session-hub/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm"
+              style={{ textDecoration: "none" }}
+            >
+              {t("setup.linkReleases")}
+            </a>
+            <a
+              href="https://github.com/fandesfyf/session-hub/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm"
+              style={{ textDecoration: "none" }}
+            >
+              {t("setup.linkIssues")}
+            </a>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

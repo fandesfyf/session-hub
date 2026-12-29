@@ -20,7 +20,7 @@ import { ChartTooltipPortal, useChartTooltip } from "./ChartTooltip.js";
 const VB_W = 400;
 const VB_H = 96;
 const PLOT_LEFT = 38;
-const PLOT_RIGHT = VB_W - 8;
+const PLOT_RIGHT = VB_W - 22;
 const PLOT_TOP = 10;
 const PLOT_BOTTOM = 72;
 

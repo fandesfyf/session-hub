@@ -24,10 +24,7 @@ function tooltip(id: NavTab): string {
   return t(`nav.${id}.tip`);
 }
 
-function tabIdFromView(active: AppView, sessionsScreen: "list" | "history"): NavTab {
-  if (active === "sessions" || active === "session" || sessionsScreen === "history") {
-    return "sessions";
-  }
+function tabIdFromView(active: AppView, _sessionsScreen: "list" | "history"): NavTab {
   if (active === "dashboard") return "dashboard";
   if (active === "agents") return "agents";
   if (active === "setup") return "setup";
