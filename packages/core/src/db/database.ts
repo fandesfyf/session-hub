@@ -24,6 +24,11 @@ import {
   quotaResetsAtFromRawJson,
   quotaUsedPctFromRawJson,
 } from "../services/quota-from-raw.js";
+import {
+  modelFilterLikePattern,
+  parseInclusiveIsoBound,
+  sqlSessionHasErrorFilter,
+} from "../services/session-query-filters.js";
 
 export interface IndexedMessage {
   turnIndex: number;
@@ -37,6 +42,11 @@ export interface SearchQuickParams {
   timeframe?: string | undefined;
   limit?: number | undefined;
   cursor?: string | undefined;
+  model?: string | undefined;
+  tool_name?: string | undefined;
+  since?: string | undefined;
+  until?: string | undefined;
+  has_error?: boolean | undefined;
 }
 
 export interface SearchQuickResult {
@@ -1122,9 +1132,35 @@ export class SessionHubDatabase {
       const p = likePatternContains(params.cwd);
       bind.push(p, p);
     }
-    if (sinceIso) {
+    const sinceBound =
+      params.since !== undefined
+        ? parseInclusiveIsoBound(params.since, "since")
+        : sinceIso;
+    if (sinceBound) {
       parts.push("s.last_modified >= ?");
-      bind.push(sinceIso);
+      bind.push(sinceBound);
+    }
+    if (params.until !== undefined) {
+      const untilBound = parseInclusiveIsoBound(params.until, "until");
+      if (untilBound) {
+        parts.push("s.last_modified <= ?");
+        bind.push(untilBound);
+      }
+    }
+    if (params.model?.trim()) {
+      const pat = modelFilterLikePattern(params.model);
+      parts.push(
+        `(LOWER(COALESCE(s.models_used, '')) LIKE ? ESCAPE '\\' OR EXISTS (
+          SELECT 1 FROM messages m_model
+          WHERE m_model.session_id = s.session_id
+            AND LOWER(COALESCE(m_model.model, '')) LIKE ? ESCAPE '\\'
+        ))`,
+      );
+      bind.push(pat, pat);
+    }
+    if (params.has_error !== undefined) {
+      const err = sqlSessionHasErrorFilter(params.has_error);
+      parts.push(err.sql);
     }
     return { sql: parts.join(" AND "), bind };
   }

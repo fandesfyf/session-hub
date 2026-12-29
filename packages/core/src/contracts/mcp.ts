@@ -22,6 +22,19 @@ export const ListRecentSessionsOutputSchema = z.object({
 
 // --- search_sessions ---
 
+const McpSessionFilterFields = {
+  /** Case-insensitive substring on session / message model fields. */
+  model: z.string().optional(),
+  /** Match sessions or JSONL lines referencing this tool name when available. */
+  tool_name: z.string().optional(),
+  /** Inclusive lower bound (ISO date/time). */
+  since: z.string().optional(),
+  /** Inclusive upper bound (ISO date/time). */
+  until: z.string().optional(),
+  /** When set, include only sessions (or grep hits) with error / interrupted markers. */
+  has_error: z.boolean().optional(),
+} as const;
+
 export const SearchSessionsInputSchema = z.object({
   query: z.string().min(1),
   mode: SearchModeSchema.default("quick"),
@@ -31,6 +44,7 @@ export const SearchSessionsInputSchema = z.object({
   /** Recency window, e.g. `7d`, `24h`, `30m`. */
   timeframe: z.string().optional(),
   limit: z.number().int().positive().max(100).default(10),
+  ...McpSessionFilterFields,
 });
 
 export const SearchSessionsOutputSchema = z.object({
@@ -152,6 +166,44 @@ export const GrepSessionsInputSchema = z.object({
   tool: ProviderIdSchema.optional(),
   cwd: z.string().optional(),
   limit: z.number().int().positive().max(200).default(50),
+  ...McpSessionFilterFields,
+});
+
+// --- Session management (opt-in write) ---
+
+export const ExportSessionMarkdownInputSchema = z.object({
+  session_id: z.union([SessionIdSchema, z.string()]),
+  /** Writes markdown to disk only when MCP write tools are enabled. */
+  output_path: z.string().optional(),
+});
+
+export const ExportSessionMarkdownOutputSchema = z.object({
+  session_id: SessionIdSchema,
+  markdown: z.string(),
+  wrote_path: z.string().optional(),
+});
+
+export const RenameSessionInputSchema = z.object({
+  session_id: z.union([SessionIdSchema, z.string()]),
+  title: z.string().min(1).max(500),
+});
+
+export const PinSessionInputSchema = z.object({
+  session_id: z.union([SessionIdSchema, z.string()]),
+  pinned: z.boolean(),
+});
+
+export const HideSessionInputSchema = z.object({
+  session_id: z.union([SessionIdSchema, z.string()]),
+  hidden: z.boolean(),
+});
+
+export const SessionMetaMutationOutputSchema = z.object({
+  session_id: SessionIdSchema,
+  ok: z.literal(true),
+  pinned: z.boolean().optional(),
+  hidden: z.boolean().optional(),
+  title: z.string().optional(),
 });
 
 export const GrepMatchSchema = z.object({
@@ -256,6 +308,12 @@ export type GetSessionChangesInput = z.infer<typeof GetSessionChangesInputSchema
 export type GetSessionChangesOutput = z.infer<typeof GetSessionChangesOutputSchema>;
 export type GetFileSessionsInput = z.infer<typeof GetFileSessionsInputSchema>;
 export type GetFileSessionsOutput = z.infer<typeof GetFileSessionsOutputSchema>;
+export type ExportSessionMarkdownInput = z.infer<typeof ExportSessionMarkdownInputSchema>;
+export type ExportSessionMarkdownOutput = z.infer<typeof ExportSessionMarkdownOutputSchema>;
+export type RenameSessionInput = z.infer<typeof RenameSessionInputSchema>;
+export type PinSessionInput = z.infer<typeof PinSessionInputSchema>;
+export type HideSessionInput = z.infer<typeof HideSessionInputSchema>;
+export type SessionMetaMutationOutput = z.infer<typeof SessionMetaMutationOutputSchema>;
 
 export const MCP_TOOL_NAMES = [
   "list_recent_sessions",
@@ -269,6 +327,23 @@ export const MCP_TOOL_NAMES = [
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
+/** Read-only tools beyond the original seven (always registered). */
+export const MCP_READONLY_EXTRA_TOOL_NAMES = ["export_session_markdown"] as const;
+
+/** Metadata mutations; registered only when write tools are enabled. */
+export const MCP_WRITE_TOOL_NAMES = [
+  "rename_session",
+  "pin_session",
+  "hide_session",
+] as const;
+
+export type McpReadonlyExtraToolName = (typeof MCP_READONLY_EXTRA_TOOL_NAMES)[number];
+export type McpWriteToolName = (typeof MCP_WRITE_TOOL_NAMES)[number];
+export type McpExtendedToolName =
+  | McpToolName
+  | McpReadonlyExtraToolName
+  | McpWriteToolName;
+
 export const McpToolInputSchemas = {
   list_recent_sessions: ListRecentSessionsInputSchema,
   search_sessions: SearchSessionsInputSchema,
@@ -277,4 +352,8 @@ export const McpToolInputSchemas = {
   grep_sessions: GrepSessionsInputSchema,
   get_session_changes: GetSessionChangesInputSchema,
   get_file_sessions: GetFileSessionsInputSchema,
-} as const satisfies Record<McpToolName, z.ZodTypeAny>;
+  export_session_markdown: ExportSessionMarkdownInputSchema,
+  rename_session: RenameSessionInputSchema,
+  pin_session: PinSessionInputSchema,
+  hide_session: HideSessionInputSchema,
+} as const satisfies Record<McpExtendedToolName, z.ZodTypeAny>;
