@@ -808,7 +808,7 @@ function SessionRow({
       >
           <button
             type="button"
-            title="Resume"
+            title="Resume（在终端继续）"
             onClick={(e) => {
               e.stopPropagation();
               send({
@@ -820,7 +820,24 @@ function SessionRow({
               onToast("已请求继续会话");
             }}
           >
-            <IconTerminal size={13} />
+            <IconTerminal size={15} />
+          </button>
+          <button
+            type="button"
+            title="复制 Resume 命令"
+            onClick={(e) => {
+              e.stopPropagation();
+              send({
+                type: "host/resume",
+                requestId: nextRequestId(),
+                sessionId: session.session_id,
+                copyOnly: true,
+                cwd: session.cwd,
+              });
+              onToast("已复制 Resume 命令");
+            }}
+          >
+            <IconCopy size={15} />
           </button>
           <button
             type="button"
@@ -830,7 +847,7 @@ function SessionRow({
               onOpenPanel();
             }}
           >
-            <IconOpenPanel size={13} />
+            <IconOpenPanel size={15} />
           </button>
           <button
             type="button"
@@ -840,7 +857,7 @@ function SessionRow({
               menuHandlers.onPinToggle();
             }}
           >
-            <IconPin size={13} />
+            <IconPin size={15} />
           </button>
           <button
             type="button"
@@ -851,7 +868,7 @@ function SessionRow({
               openMenu(rect.left, rect.bottom + 4);
             }}
           >
-            <IconMore size={13} />
+            <IconMore size={15} />
           </button>
         </div>
       {menuAt ? (
