@@ -32,6 +32,7 @@ export function DashboardView({
   timeframe = "30d",
   onTimeframeChange,
   layoutMode = "panel",
+  usageFetching = false,
 }: {
   data: UsageDashboardPayload | null;
   send: BridgeSend;
@@ -41,6 +42,7 @@ export function DashboardView({
   timeframe?: "7d" | "30d" | "all";
   onTimeframeChange?: (tf: "7d" | "30d" | "all") => void;
   layoutMode?: WebviewLayoutMode;
+  usageFetching?: boolean;
 }) {
   const [reconnecting, setReconnecting] = useState(false);
   const [showRemaining, setShowRemaining] = useState(false);
@@ -186,7 +188,9 @@ export function DashboardView({
       </div>
 
       {!data ? (
-        <p className="muted">{t("dashboard.waiting")}</p>
+        <p className="muted">
+          {usageFetching ? t("dashboard.refreshing") : t("dashboard.waiting")}
+        </p>
       ) : (
         <>
           <div className="stat-cards kpi-grid">

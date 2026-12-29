@@ -30,6 +30,12 @@ import { isFileChangeDiff } from "./types-guards.js";
 import { setUiLocale } from "./lib/i18n.js";
 import { sumSessionCost } from "./lib/sessions-grouping.js";
 import { shouldApplySessionPayload } from "./lib/session-open-guard.js";
+import {
+  emptyUsageTimeframeCache,
+  shouldShowUsageFetchLoading,
+  usageDashboardApplyMode,
+  type UsageTimeframeCache,
+} from "./lib/usage-timeframe-cache.js";
 
 function summariesFromChanges(payload: SessionChangesPayload | null): FileChangeSummary[] {
   if (!payload) return [];
@@ -57,6 +63,7 @@ export function App() {
     const t = setTimeout(() => {
       setRefreshing(false);
       setListLoading(false);
+      setUsageFetching(false);
     }, 10_000);
     return () => clearTimeout(t);
   }, [refreshing, listLoading]);
@@ -85,6 +92,11 @@ export function App() {
 
   const [changes, setChanges] = useState<SessionChangesPayload | null>(null);
   const [usage, setUsage] = useState<UsageDashboardPayload | null>(null);
+  const [usageByTimeframe, setUsageByTimeframe] =
+    useState<UsageTimeframeCache>(emptyUsageTimeframeCache);
+  const usageByTimeframeRef = useRef(usageByTimeframe);
+  usageByTimeframeRef.current = usageByTimeframe;
+  const [usageFetching, setUsageFetching] = useState(false);
   const [setupStatus, setSetupStatus] = useState<SetupStatusPayload | null>(null);
   const [setupLoading, setSetupLoading] = useState(false);
   const [quotaSettings, setQuotaSettings] = useState<{
@@ -129,7 +141,9 @@ export function App() {
   const listRequestIdRef = useRef<string | undefined>(undefined);
   const usageTimeframeRef = useRef(usageTimeframe);
   usageTimeframeRef.current = usageTimeframe;
-  const usageFetchRequestIdRef = useRef<string | undefined>(undefined);
+  const usageFetchRequestIdByTfRef = useRef<
+    Partial<Record<"7d" | "30d" | "all", string>>
+  >({});
   const viewRef = useRef(view);
   viewRef.current = view;
   const refreshAllRef = useRef<() => void>(() => undefined);
@@ -146,10 +160,18 @@ export function App() {
   }, []);
 
   const sendUsageFetch = useCallback(
-    (timeframe: "7d" | "30d" | "all" = usageTimeframeRef.current) => {
+    (
+      timeframe: "7d" | "30d" | "all" = usageTimeframeRef.current,
+      opts?: { background?: boolean },
+    ) => {
       const requestId = nextRequestId();
-      usageFetchRequestIdRef.current = requestId;
-      setRefreshing(true);
+      usageFetchRequestIdByTfRef.current[timeframe] = requestId;
+      const cached = usageByTimeframeRef.current[timeframe];
+      const background = opts?.background === true;
+      if (shouldShowUsageFetchLoading(cached, background)) {
+        setUsageFetching(true);
+        setRefreshing(true);
+      }
       bridgeRef.current?.send({
         type: "usage/fetch",
         requestId,
@@ -278,21 +300,38 @@ export function App() {
           setChanges(null);
         }
         break;
-      case "usage/dashboard":
-        if (
-          message.requestId &&
-          usageFetchRequestIdRef.current &&
-          message.requestId !== usageFetchRequestIdRef.current
-        ) {
+      case "usage/dashboard": {
+        let parsed: UsageDashboardPayload | null = null;
+        try {
+          parsed = JSON.parse(message.payloadJson) as UsageDashboardPayload;
+        } catch {
+          parsed = null;
+        }
+        if (!parsed) {
+          setUsageFetching(false);
+          setRefreshing(false);
           break;
         }
-        try {
-          setUsage(JSON.parse(message.payloadJson) as UsageDashboardPayload);
-        } catch {
-          setUsage(null);
+        const tf = parsed.timeframe ?? usageTimeframeRef.current;
+        const applyMode = usageDashboardApplyMode({
+          messageTimeframe: tf,
+          currentTimeframe: usageTimeframeRef.current,
+          messageRequestId: message.requestId,
+          latestRequestIdForTimeframe: usageFetchRequestIdByTfRef.current[tf],
+        });
+        if (applyMode === "stale") {
+          break;
         }
-        setRefreshing(false);
+        setUsageByTimeframe((prev) => ({ ...prev, [tf]: parsed }));
+        if (applyMode === "display") {
+          setUsage(parsed);
+        }
+        if (tf === usageTimeframeRef.current) {
+          setUsageFetching(false);
+          setRefreshing(false);
+        }
         break;
+      }
       case "setup/status":
         setSetupStatus(message.status);
         setSetupLoading(false);
@@ -806,10 +845,18 @@ export function App() {
             timeframe={usageTimeframe}
             onTimeframeChange={(tf) => {
               setUsageTimeframe(tf);
-              sendUsageFetch(tf);
+              const cached = usageByTimeframeRef.current[tf];
+              if (cached) {
+                setUsage(cached);
+                sendUsageFetch(tf, { background: true });
+              } else {
+                setUsage(null);
+                sendUsageFetch(tf);
+              }
             }}
+            usageFetching={usageFetching}
             send={bridge.send}
-            onRefresh={() => sendUsageFetch(usageTimeframe)}
+            onRefresh={() => sendUsageFetch(usageTimeframe, { background: Boolean(usage) })}
             onQuotaRefresh={() => sendQuotaRefresh(true)}
           />
         ) : null}
