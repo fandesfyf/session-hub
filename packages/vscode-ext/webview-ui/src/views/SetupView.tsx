@@ -102,6 +102,57 @@ export function SetupView({
       </section>
 
       <section className="setup-section">
+        <h2 className="setup-section-title">{t("setup.linksTitle")}</h2>
+        <div className="setup-actions" style={{ flexWrap: "wrap" }}>
+          <a
+            href="https://github.com/fandesfyf/session-hub"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-sm"
+            style={{ textDecoration: "none" }}
+          >
+            {t("setup.linkGithub")}
+          </a>
+          <a
+            href="https://github.com/fandesfyf/session-hub/blob/main/docs/install.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-sm"
+            style={{ textDecoration: "none" }}
+          >
+            {t("setup.linkDocs")}
+          </a>
+          <a
+            href="https://github.com/fandesfyf/session-hub/blob/main/CHANGELOG.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-sm"
+            style={{ textDecoration: "none" }}
+          >
+            {t("setup.linkChangelog")}
+          </a>
+          <a
+            href="https://github.com/fandesfyf/session-hub/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-sm"
+            style={{ textDecoration: "none" }}
+          >
+            {t("setup.linkReleases")}
+          </a>
+          <a
+            href="https://github.com/fandesfyf/session-hub/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-sm"
+            style={{ textDecoration: "none" }}
+          >
+            {t("setup.linkIssues")}
+          </a>
+        </div>
+      </section>
+
+      <section className="setup-section">
         <h2 className="setup-section-title">{t("setup.quotaTitle")}</h2>
         <p className="muted setup-section-desc">
           默认开启：打开用量仪表盘时后台请求各平台官方用量接口（约 5 分钟节流）。关闭后仅显示本地索引快照。
