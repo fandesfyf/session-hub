@@ -109,6 +109,7 @@ shub usage
 
 ## Documentation
 
+- **[Documentation site (EN / 中文)](https://fandesfyf.github.io/session-hub/)**
 - [Feature baseline for agents (zh-CN)](docs/FEATURES.md)
 - [Installation & Deployment Guide (zh-CN)](docs/install.md)
 - [Architecture & Security Boundaries (zh-CN)](docs/architecture.md)

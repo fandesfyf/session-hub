@@ -109,6 +109,7 @@ shub usage
 
 ## 文档导航
 
+- **[在线文档站（EN / 简体中文）](https://fandesfyf.github.io/session-hub/)**
 - [功能清单与防回归基线](docs/FEATURES.md)
 - [安装、部署与接入指南](docs/install.md)
 - [架构设计与安全边界](docs/architecture.md)

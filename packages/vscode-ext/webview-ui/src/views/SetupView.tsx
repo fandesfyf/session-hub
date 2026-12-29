@@ -114,7 +114,7 @@ export function SetupView({
             {t("setup.linkGithub")}
           </a>
           <a
-            href="https://github.com/fandesfyf/session-hub/blob/main/docs/install.md"
+            href="https://fandesfyf.github.io/session-hub/"
             target="_blank"
             rel="noopener noreferrer"
             className="btn btn-sm"
