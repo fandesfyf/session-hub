@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.5] - 2026-12-29
+
+### Added & Improved
+
+- **In-session search highlight & navigation**: highlights all matches across rendered Markdown, code blocks, and raw text with `1 / N` counter, prev/next buttons, and `Enter` / `Shift+Enter` wrap-around cycling; auto-expands collapsed `<details>` blocks containing a hit.
+- **Session detail & list UX**: added Rendered vs Raw message view toggle, fixed Markdown list items with indented code fences, enlarged top nav tab labels/icons and session list font/buttons, and added a hover Copy Resume command button.
+- **Dashboard & Settings**: cached usage stats by timeframe for instant `7d / 30d / All` switching with consolidated daemon fetches; added axes and plot-wide hover tooltip to the activity trend chart; grouped Settings cleanly with version/build metadata (commit SHA8 + build date) and GitHub/docs/changelog/releases/issues links in the footer; renamed Extensions tab label (`扩展`).
+- **Build info & docs**: embedded `build-info.json` at CLI build time and exposed it on `/health`; added bilingual VitePress documentation site deployed to GitHub Pages on `main`.
+- **CI**: moved `macos-latest` to a scheduled/manual job to avoid runner capacity failures.
+
 ## [0.1.4] - 2026-12-28
 
 ### Added & Fixed
@@ -59,6 +69,7 @@ First stable release of **session-hub**: local, offline, cross-CLI AI coding ses
 
 - `@session-hub/core`, `@session-hub/cli`, `@session-hub/mcp-server`, and marketplace VSIX `session-hub` **0.1.0**.
 
+[0.1.5]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.5
 [0.1.4]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.4
 [0.1.3]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.3
 [0.1.2]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.2
