@@ -34,13 +34,13 @@ function tabIdFromView(active: AppView, _sessionsScreen: "list" | "history"): Na
 function IconForTab({ tab }: { tab: NavTab }) {
   switch (tab) {
     case "dashboard":
-      return <IconChart size={15} />;
+      return <IconChart size={18} />;
     case "agents":
-      return <IconAgents size={15} />;
+      return <IconAgents size={18} />;
     case "setup":
-      return <IconSetup size={15} />;
+      return <IconSetup size={18} />;
     default:
-      return <IconSessions size={15} />;
+      return <IconSessions size={18} />;
   }
 }
 
@@ -97,7 +97,7 @@ export function Nav({
             disabled={refreshing}
             onClick={onRefresh}
           >
-            <IconRefresh size={15} className={refreshing ? "spin" : undefined} />
+            <IconRefresh size={17} className={refreshing ? "spin" : undefined} />
           </button>
         </div>
       </header>
