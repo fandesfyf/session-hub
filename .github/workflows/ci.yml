@@ -37,6 +37,11 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Verify bundled skills
+        run: |
+          test -f packages/cli/assets/skills/session-hub/SKILL.md
+          test -f packages/cli/assets/skills/session-handoff/SKILL.md
+
       - name: Typecheck
         run: pnpm typecheck
 
@@ -67,6 +72,11 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Verify bundled skills
+        run: |
+          test -f packages/cli/assets/skills/session-hub/SKILL.md
+          test -f packages/cli/assets/skills/session-handoff/SKILL.md
 
       - name: Typecheck
         run: pnpm typecheck

@@ -72,7 +72,9 @@
 
 | 功能点 | 关键文件 | 不可破坏约束 |
 | --- | --- | --- |
-| 7 个 MCP 工具 | `packages/mcp-server/`, `packages/core/src/contracts/mcp.ts` | 与文档列表一致；`get_context` 必须带 `untrusted` 包裹 |
+| 7 个 MCP 只读工具 + 可选管理/导出 | `packages/mcp-server/`, `packages/core/src/contracts/mcp.ts` | 原 7 工具保持兼容；`export_session_markdown` 只读；`rename_session` / `pin_session` / `hide_session` 默认关闭（`SESSION_HUB_ENABLE_WRITE_TOOLS` / `--enable-write-tools`），**仅改 SQLite 元数据**；`get_context` 必须带 `untrusted` 包裹 |
+| MCP Resources / Prompts | `packages/mcp-server/src/server.ts` | `session://recent`、`session://{id}/changes`；prompts `resume-last-task`、`weekly-summary` |
+| session-handoff skill | `skills/session-handoff/`, `packages/cli/assets/skills/` | `shub install-skill` 安装包内全部 skills |
 | 软链安全 `realpathSync` | `packages/mcp-server` 入口 | npm 全局软链下可解析真实路径 |
 | `shub install-mcp --help` | `packages/cli/src/cli.ts` | `--help` **exit 0** 且不写配置 |
 | monorepo / npm 自动解析 | `cli.ts`, 打包脚本 | 开发树与全局安装均可找到 `session-hub-mcp` |
