@@ -1,18 +1,30 @@
+import fs from "node:fs";
+import { access } from "node:fs/promises";
+import path from "node:path";
+
 import {
+  exportSessionMarkdown,
   getProviderAdapter,
+  lineReferencesToolName,
   matchesFileQuery,
   McpToolInputSchemas,
   normalizeFilePath,
   rebuildDiffFromToolCall,
   runIncrementalScan,
+  streamJsonlFile,
+  type ExportSessionMarkdownInput,
   type GetContextInput,
   type GetFileSessionsInput,
   type GetSessionChangesInput,
   type GetSessionInput,
   type GrepSessionsInput,
+  type HideSessionInput,
   type ListRecentSessionsInput,
-  type McpToolName,
+  type McpExtendedToolName,
+  type PinSessionInput,
+  type RenameSessionInput,
   type SearchSessionsInput,
+  type SessionAnchor,
   type SessionId,
   type ToolCallRecord,
 } from "@session-hub/core";
@@ -25,6 +37,8 @@ import {
 } from "./format.js";
 import { deepSearchSessions, grepSessionsStream } from "./jsonl-scan.js";
 import { refreshIndexIfNeeded, type McpToolHost } from "./host.js";
+import { scanFiltersFromInput } from "./scan-filters.js";
+import { writeToolsDisabledError } from "./write-gate.js";
 import { decodeOffsetCursor, encodeOffsetCursor } from "./session-list.js";
 import { resolveSessionFromInput } from "./session-resolve.js";
 
@@ -64,10 +78,45 @@ export async function listRecentSessions(
   };
 }
 
+async function filterAnchorsByToolName(
+  host: McpToolHost,
+  sessions: SessionAnchor[],
+  toolName: string,
+): Promise<SessionAnchor[]> {
+  const out: SessionAnchor[] = [];
+  for (const anchor of sessions) {
+    const row = host.db.getSessionById(anchor.sessionId);
+    const filePath = row?.filePath;
+    if (!filePath) {
+      continue;
+    }
+    try {
+      await access(filePath);
+    } catch {
+      continue;
+    }
+    let found = false;
+    await streamJsonlFile(filePath, (value) => {
+      if (found) {
+        return;
+      }
+      const line = typeof value === "string" ? value : JSON.stringify(value);
+      if (lineReferencesToolName(line, toolName)) {
+        found = true;
+      }
+    });
+    if (found) {
+      out.push(anchor);
+    }
+  }
+  return out;
+}
+
 export async function searchSessions(host: McpToolHost, input: SearchSessionsInput) {
   await scan(host);
   let mode = input.mode;
   let hint: string | undefined;
+  const filters = scanFiltersFromInput(input);
 
   if (mode === "quick") {
     const quick = host.db.searchQuick({
@@ -77,14 +126,25 @@ export async function searchSessions(host: McpToolHost, input: SearchSessionsInp
       timeframe: input.timeframe,
       limit: input.limit,
       cursor: input.cursor,
+      model: input.model,
+      since: input.since,
+      until: input.until,
+      has_error: input.has_error,
     });
     if (quick.sessions.length > 0) {
-      return {
-        sessions: quick.sessions.map(anchorToMcp),
-        mode: "quick" as const,
-        next_cursor: quick.nextCursor,
-        index_freshness: freshnessToMcp(host.db.getIndexFreshness()),
-      };
+      let anchors = quick.sessions;
+      if (input.tool_name?.trim()) {
+        anchors = await filterAnchorsByToolName(host, quick.sessions, input.tool_name);
+      }
+      const sessions = anchors.map(anchorToMcp);
+      if (sessions.length > 0) {
+        return {
+          sessions,
+          mode: "quick" as const,
+          next_cursor: quick.nextCursor,
+          index_freshness: freshnessToMcp(host.db.getIndexFreshness()),
+        };
+      }
     }
     mode = "deep";
     hint =
@@ -95,10 +155,10 @@ export async function searchSessions(host: McpToolHost, input: SearchSessionsInp
     query: input.query,
     tool: input.tool,
     cwd: input.cwd,
-    timeframe: input.timeframe,
     cursor: input.cursor,
     limit: input.limit,
     timeoutMs: host.scanTimeoutMs,
+    filters,
   });
 
   return {
@@ -335,6 +395,7 @@ export async function grepSessions(host: McpToolHost, input: GrepSessionsInput) 
     cwd: input.cwd,
     limit: input.limit,
     timeoutMs: host.scanTimeoutMs,
+    filters: scanFiltersFromInput(input),
   });
   return {
     matches: result.matches,
@@ -510,9 +571,85 @@ export async function getFileSessions(host: McpToolHost, input: GetFileSessionsI
   };
 }
 
+export async function exportSessionMarkdownTool(
+  host: McpToolHost,
+  input: ExportSessionMarkdownInput,
+) {
+  await scan(host);
+  const sessionId = resolveSessionFromInput(host.db, { session_id: input.session_id });
+  const session = host.db.getSessionById(sessionId);
+  if (!session) {
+    throw new ToolInputError(`Session not found: ${sessionId}`);
+  }
+  const messages = host.db
+    .getSessionMessages(sessionId)
+    .map((m) => m.message);
+  const fileChanges = host.db
+    .getRawDb()
+    .prepare(
+      `SELECT turn_index, file_path, operation, additions, deletions
+       FROM file_changes WHERE session_id = ? ORDER BY turn_index ASC`,
+    )
+    .all(sessionId)
+    .map((r) => ({
+      turnIndex: (r as { turn_index: number }).turn_index,
+      filePath: (r as { file_path: string }).file_path,
+      operation: (r as { operation: "create" | "edit" | "delete" }).operation,
+      additions: (r as { additions: number }).additions,
+      deletions: (r as { deletions: number }).deletions,
+    }));
+  const markdown = exportSessionMarkdown(session, messages, fileChanges);
+  let wrote_path: string | undefined;
+  if (input.output_path) {
+    if (!host.writeToolsEnabled) {
+      throw writeToolsDisabledError();
+    }
+    fs.mkdirSync(path.dirname(input.output_path), { recursive: true });
+    fs.writeFileSync(input.output_path, markdown, "utf8");
+    wrote_path = input.output_path;
+  }
+  return { session_id: sessionId, markdown, wrote_path };
+}
+
+function assertWriteTools(host: McpToolHost): void {
+  if (!host.writeToolsEnabled) {
+    throw writeToolsDisabledError();
+  }
+}
+
+export async function renameSession(host: McpToolHost, input: RenameSessionInput) {
+  assertWriteTools(host);
+  const sessionId = resolveSessionFromInput(host.db, { session_id: input.session_id });
+  const ok = host.db.updateSessionMeta(sessionId, { customTitle: input.title });
+  if (!ok) {
+    throw new ToolInputError(`Session not found: ${sessionId}`);
+  }
+  return { session_id: sessionId, ok: true as const, title: input.title };
+}
+
+export async function pinSession(host: McpToolHost, input: PinSessionInput) {
+  assertWriteTools(host);
+  const sessionId = resolveSessionFromInput(host.db, { session_id: input.session_id });
+  const ok = host.db.updateSessionMeta(sessionId, { pinned: input.pinned });
+  if (!ok) {
+    throw new ToolInputError(`Session not found: ${sessionId}`);
+  }
+  return { session_id: sessionId, ok: true as const, pinned: input.pinned };
+}
+
+export async function hideSession(host: McpToolHost, input: HideSessionInput) {
+  assertWriteTools(host);
+  const sessionId = resolveSessionFromInput(host.db, { session_id: input.session_id });
+  const ok = host.db.updateSessionMeta(sessionId, { hidden: input.hidden });
+  if (!ok) {
+    throw new ToolInputError(`Session not found: ${sessionId}`);
+  }
+  return { session_id: sessionId, ok: true as const, hidden: input.hidden };
+}
+
 export async function executeMcpTool(
   host: McpToolHost,
-  name: McpToolName,
+  name: McpExtendedToolName,
   input: unknown,
 ): Promise<unknown> {
   const schema = McpToolInputSchemas[name];
@@ -532,6 +669,14 @@ export async function executeMcpTool(
       return getSessionChanges(host, parsed as GetSessionChangesInput);
     case "get_file_sessions":
       return getFileSessions(host, parsed as GetFileSessionsInput);
+    case "export_session_markdown":
+      return exportSessionMarkdownTool(host, parsed as ExportSessionMarkdownInput);
+    case "rename_session":
+      return renameSession(host, parsed as RenameSessionInput);
+    case "pin_session":
+      return pinSession(host, parsed as PinSessionInput);
+    case "hide_session":
+      return hideSession(host, parsed as HideSessionInput);
     default:
       throw new ToolInputError(`Unknown tool: ${name as string}`);
   }

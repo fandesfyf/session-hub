@@ -12,6 +12,8 @@ export interface McpToolHost {
   scanOptions?: IncrementalScanOptions | undefined;
   /** Override deep/grep scan deadline (ms). */
   scanTimeoutMs?: number | undefined;
+  /** Opt-in SQLite metadata mutations (default false). */
+  writeToolsEnabled?: boolean | undefined;
 }
 
 export async function refreshIndexIfNeeded(

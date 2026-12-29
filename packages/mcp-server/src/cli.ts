@@ -11,6 +11,7 @@ import {
 
 import type { McpToolHost } from "./host.js";
 import { createSessionHubMcpServer } from "./server.js";
+import { resolveWriteToolsEnabled } from "./write-gate.js";
 
 export interface CliOptions {
   http?: boolean | undefined;
@@ -61,8 +62,18 @@ export async function runMcpCli(argv: string[], hostOverride?: McpToolHost): Pro
   const dbIdx = argv.indexOf("--db");
   const dbPath = dbIdx >= 0 ? argv[dbIdx + 1] : undefined;
 
+  const writeToolsEnabled = resolveWriteToolsEnabled(argv);
   const ownedDb = hostOverride?.db ?? new SessionHubDatabase({ dbPath: dbPath ?? resolveDbPath() });
-  const host: McpToolHost = hostOverride ?? { db: ownedDb, autoRefresh: true };
+  const host: McpToolHost =
+    hostOverride ??
+    {
+      db: ownedDb,
+      autoRefresh: true,
+      writeToolsEnabled,
+    };
+  if (hostOverride && hostOverride.writeToolsEnabled === undefined) {
+    host.writeToolsEnabled = writeToolsEnabled;
+  }
 
   if (http) {
     const token = resolveBearerToken();

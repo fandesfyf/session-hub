@@ -3,12 +3,14 @@ import { access } from "node:fs/promises";
 import { streamJsonlFile } from "@session-hub/core";
 import type { SessionHubDatabase } from "@session-hub/core";
 
+import { lineReferencesToolName } from "@session-hub/core";
+
 import { compileGrepPattern, lineMatchesDeepQuery, snippetAround } from "./query-match.js";
+import { lineMatchesToolNameFilter, type SessionScanFilters } from "./scan-filters.js";
 import {
   decodeOffsetCursor,
   encodeOffsetCursor,
   listSessionsForScan,
-  parseTimeframeSince,
   type SessionScanRow,
 } from "./session-list.js";
 
@@ -20,10 +22,10 @@ export async function deepSearchSessions(
     query: string;
     tool?: import("@session-hub/core").ProviderId | undefined;
     cwd?: string | undefined;
-    timeframe?: string | undefined;
     cursor?: string | undefined;
     limit: number;
     timeoutMs?: number | undefined;
+    filters?: SessionScanFilters | undefined;
   },
 ): Promise<{
   matched: SessionScanRow[];
@@ -31,7 +33,7 @@ export async function deepSearchSessions(
   timed_out?: boolean | undefined;
 }> {
   const offset = decodeOffsetCursor(params.cursor);
-  const sinceIso = params.timeframe ? parseTimeframeSince(params.timeframe) : undefined;
+  const filters = params.filters ?? {};
   const deadline = Date.now() + (params.timeoutMs ?? DEFAULT_SCAN_TIMEOUT_MS);
   const matched: SessionScanRow[] = [];
   let scanOffset = offset;
@@ -41,7 +43,10 @@ export async function deepSearchSessions(
     const batch = listSessionsForScan(db, {
       tool: params.tool,
       cwd: params.cwd,
-      sinceIso,
+      sinceIso: filters.sinceIso,
+      untilIso: filters.untilIso,
+      model: filters.model,
+      has_error: filters.has_error,
       offset: scanOffset,
       limit: 25,
     });
@@ -62,16 +67,22 @@ export async function deepSearchSessions(
         continue;
       }
       let hit = false;
+      let toolHit = !filters.tool_name?.trim();
       await streamJsonlFile(row.file_path, (value, _ln) => {
-        if (hit) {
+        if (hit && toolHit) {
           return;
         }
         const line = typeof value === "string" ? value : JSON.stringify(value);
-        if (lineMatchesDeepQuery(line, params.query)) {
-          hit = true;
+        if (!toolHit && filters.tool_name && lineReferencesToolName(line, filters.tool_name)) {
+          toolHit = true;
+        }
+        if (!hit && lineMatchesDeepQuery(line, params.query)) {
+          if (lineMatchesToolNameFilter(line, filters.tool_name)) {
+            hit = true;
+          }
         }
       });
-      if (hit) {
+      if (hit && toolHit) {
         matched.push(row);
       }
     }
@@ -93,7 +104,10 @@ export async function deepSearchSessions(
     const more = listSessionsForScan(db, {
       tool: params.tool,
       cwd: params.cwd,
-      sinceIso,
+      sinceIso: filters.sinceIso,
+      untilIso: filters.untilIso,
+      model: filters.model,
+      has_error: filters.has_error,
       offset: scanOffset,
       limit: 1,
     });
@@ -116,6 +130,7 @@ export async function grepSessionsStream(
     cursor?: string | undefined;
     limit: number;
     timeoutMs?: number | undefined;
+    filters?: SessionScanFilters | undefined;
   },
 ): Promise<{
   matches: Array<{
@@ -131,6 +146,7 @@ export async function grepSessionsStream(
   next_cursor?: string | undefined;
 }> {
   const offset = decodeOffsetCursor(params.cursor);
+  const filters = params.filters ?? {};
   const pattern = compileGrepPattern(params.pattern);
   const deadline = Date.now() + (params.timeoutMs ?? DEFAULT_SCAN_TIMEOUT_MS);
   const matches: Array<{
@@ -149,6 +165,10 @@ export async function grepSessionsStream(
     const batch = listSessionsForScan(db, {
       tool: params.tool,
       cwd: params.cwd,
+      sinceIso: filters.sinceIso,
+      untilIso: filters.untilIso,
+      model: filters.model,
+      has_error: filters.has_error,
       offset: scanOffset,
       limit: 20,
     });
@@ -176,6 +196,9 @@ export async function grepSessionsStream(
             ? JSON.stringify(value)
             : String(value);
         if (!pattern.test(raw)) {
+          return;
+        }
+        if (!lineMatchesToolNameFilter(raw, filters.tool_name)) {
           return;
         }
         matches.push({
@@ -209,6 +232,10 @@ export async function grepSessionsStream(
   const more = listSessionsForScan(db, {
     tool: params.tool,
     cwd: params.cwd,
+    sinceIso: filters.sinceIso,
+    untilIso: filters.untilIso,
+    model: filters.model,
+    has_error: filters.has_error,
     offset: scanOffset,
     limit: 1,
   });

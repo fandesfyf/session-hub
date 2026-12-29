@@ -324,4 +324,84 @@ describe("MCP tools integration", () => {
     })) as { session_id: string };
     expect(out.session_id).not.toBe(codexId);
   });
+
+  it("search_sessions filters by since and model", async () => {
+    const out = (await executeMcpTool(host, "search_sessions", {
+      query: "cache",
+      mode: "quick",
+      since: "2010-01-01T00:00:00.000Z",
+      until: "2030-01-01T00:00:00.000Z",
+      limit: 10,
+    })) as { sessions: { session_id: string }[] };
+    expect(out.sessions.length).toBeGreaterThan(0);
+
+    db.upsertSessionBundle(
+      {
+        sessionId: "codex:error-filter" as SessionId,
+        provider: "codex",
+        rawId: "error-filter",
+        title: "Err",
+        lastModified: "2021-01-01T00:00:00.000Z",
+        filePath: "/tmp/err.jsonl",
+        fileSize: 1,
+        fileMtimeMs: 1,
+        parserVersion: "v",
+        sourceMissing: false,
+        modelsUsed: ["gpt-test-model"],
+        userMessages: 1,
+        aiMessages: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+        filesChanged: 0,
+        totalAdditions: 0,
+        totalDeletions: 0,
+        pinned: false,
+        hidden: false,
+        archived: false,
+      },
+      [
+        {
+          turnIndex: 0,
+          message: { seq: 0, role: "user", text: "marker-error-filter-unique" },
+        },
+        {
+          turnIndex: 1,
+          message: {
+            seq: 1,
+            role: "assistant",
+            text: "turn interrupted while running",
+            model: "gpt-test-model",
+          },
+        },
+      ],
+      [],
+    );
+
+    const errOnly = (await executeMcpTool(host, "search_sessions", {
+      query: "marker-error-filter-unique",
+      mode: "quick",
+      has_error: true,
+      model: "gpt-test",
+      limit: 5,
+    })) as { sessions: { session_id: string }[] };
+    expect(errOnly.sessions.some((s) => s.session_id === "codex:error-filter")).toBe(true);
+  });
+
+  it("grep_sessions applies tool_name filter on JSONL", async () => {
+    const withTool = (await executeMcpTool(host, "grep_sessions", {
+      pattern: "apply_patch",
+      tool_name: "apply_patch",
+      limit: 10,
+    })) as { matches: unknown[] };
+    expect(withTool.matches.length).toBeGreaterThan(0);
+
+    const none = (await executeMcpTool(host, "grep_sessions", {
+      pattern: "apply_patch",
+      tool_name: "definitely_not_a_real_tool_xyz",
+      limit: 10,
+    })) as { matches: unknown[] };
+    expect(none.matches.length).toBe(0);
+  });
 });

@@ -16,7 +16,8 @@ export {
 } from "./format.js";
 export type { McpToolHost } from "./host.js";
 export { refreshIndexIfNeeded, defaultScanFn } from "./host.js";
-export { createSessionHubMcpServer } from "./server.js";
+export { createSessionHubMcpServer, listRegisteredMcpToolNames } from "./server.js";
+export { resolveWriteToolsEnabled, WRITE_TOOLS_DISABLED_CODE } from "./write-gate.js";
 export {
   listRecentSessions,
   searchSessions,
@@ -25,6 +26,10 @@ export {
   grepSessions,
   getSessionChanges,
   getFileSessions,
+  exportSessionMarkdownTool,
+  renameSession,
+  pinSession,
+  hideSession,
   executeMcpTool,
 } from "./tools.js";
 export { runMcpCli, type CliOptions } from "./cli.js";
