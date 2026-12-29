@@ -46,14 +46,13 @@ import {
   type SetupStatusPayload,
   type SetupVersionInfo,
 } from "./setup-status.js";
-import { buildUsageDashboardPayload } from "./dashboard-payload.js";
+import { fetchUsageDashboardPayload } from "./fetch-usage-dashboard.js";
 import {
   collectAgentOpenPaths,
   isPathUnderRoots,
   scanAgentConfigs,
   type AgentsScanPayload,
 } from "./agent-config.js";
-import { usageRangeForTimeframe } from "./usage-range.js";
 import { readQuotaFetchConfig, updateQuotaFetchConfig } from "./quota-config.js";
 
 export type SessionListFacetsPayload = {
@@ -1066,12 +1065,7 @@ export class SessionHubMessageHost {
     requestId?: string,
     timeframe?: "7d" | "30d" | "all",
   ): Promise<void> {
-    const range = usageRangeForTimeframe(timeframe);
-    const usage = await this.deps.daemon.usage({ group_by: "day", ...range });
-    const payload = buildUsageDashboardPayload(usage);
-    if (timeframe) {
-      payload.timeframe = timeframe;
-    }
+    const payload = await fetchUsageDashboardPayload(this.deps.daemon, timeframe);
     this.deps.post({
       type: "usage/dashboard",
       requestId,
