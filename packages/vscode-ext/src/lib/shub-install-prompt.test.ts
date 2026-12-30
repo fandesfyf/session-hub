@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("vscode", () => ({}));
 
-import { isShubMissingError } from "./shub-install-prompt.js";
+import { installShubCommand, isShubMissingError } from "./shub-install-prompt.js";
 
 describe("isShubMissingError", () => {
   it("matches ENOENT and missing shub messages", () => {
@@ -17,5 +17,16 @@ describe("isShubMissingError", () => {
   it("ignores unrelated daemon errors", () => {
     expect(isShubMissingError(new Error("Request timeout"))).toBe(false);
     expect(isShubMissingError(new Error("401 Unauthorized"))).toBe(false);
+  });
+});
+
+describe("installShubCommand", () => {
+  it("pins exact semver when valid and falls back to latest otherwise", () => {
+    expect(installShubCommand("0.1.7")).toBe(
+      "npm install -g @session-hub/cli@0.1.7 @session-hub/mcp-server@0.1.7",
+    );
+    expect(installShubCommand("")).toBe(
+      "npm install -g @session-hub/cli @session-hub/mcp-server",
+    );
   });
 });

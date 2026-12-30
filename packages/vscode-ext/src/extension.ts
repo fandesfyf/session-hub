@@ -2,9 +2,11 @@ import * as vscode from "vscode";
 
 import { registerCommands } from "./commands.js";
 import { DaemonClient, resolveShubExecutable } from "./daemon-client.js";
+import { getExtensionBuildMeta } from "./ext-build-meta.js";
 import {
   isShubMissingError,
   promptInstallShubInTerminal,
+  promptVersionMismatch,
 } from "./lib/shub-install-prompt.js";
 import { SessionMetaStore } from "./session-meta-store.js";
 import { TimelineTreeProvider } from "./views/timeline-tree.js";
@@ -75,14 +77,35 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   onActiveEditor(vscode.window.activeTextEditor);
 
+  const extensionMeta = getExtensionBuildMeta();
   void daemon.ensureStarted().then(
-    () => {
+    async () => {
       sidebarProvider.refresh();
       void statusBar.refresh();
+      try {
+        const health = await daemon.health();
+        if (health.version && health.version !== extensionMeta.version) {
+          void promptVersionMismatch(
+            extensionMeta,
+            {
+              version: health.version,
+              commit: health.commit,
+              buildDate: health.build_date,
+            },
+            async () => {
+              await daemon.restart();
+              sidebarProvider.refresh();
+              void statusBar.refresh();
+            },
+          );
+        }
+      } catch {
+        /* ignore health probe failure during startup */
+      }
     },
     (e: unknown) => {
       if (isShubMissingError(e)) {
-        void promptInstallShubInTerminal(context);
+        void promptInstallShubInTerminal(context, extensionMeta.version);
         return;
       }
       const msg = e instanceof Error ? e.message : String(e);
