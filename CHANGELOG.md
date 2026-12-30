@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.7] - 2026-12-30
+
+### Fixed & Improved
+
+- **Daemon stability (EPIPE crash loop fix)**: stopped destroying child `stderr` after ready line (`stdio: ['ignore', 'pipe', 'ignore']`), added EPIPE guards, and added rotated persistent daemon logging (`~/.local/share/session-hub/daemon.log`, 5 MB rotation).
+- **New CLI commands**: added `shub daemon stop [--json]` and `shub uninstall [--target cursor|claude|codex|all] [--purge-data] [--dry-run] [--json]`, plus `shub install-skill --skill <id>`.
+- **Full extension i18n (`zh-CN` / `en`)**: fixed `ready.locale` not triggering React re-renders (`setLocaleEpoch`), migrated remaining hardcoded strings across all Webview pages to `t()`, added 16 missing `package.nls*.json` keys, and added `i18n.test.ts`.
+- **Settings & onboarding UX**: added per-platform collapsible skill descriptions & independent enable/disable toggles, MCP remove button, chip-based collapsible built-in Skills & MCP guide, `shub` source detection with guarded `sessionHub.shubPath` dev/release switching, version/commit diff details, and a missing-`shub` terminal install prompt.
+- **Marketplace & Docs**: redesigned extension README (centered hero, badges, concise tables), achieved full EN/ZH route parity on VitePress (`ignoreDeadLinks: false`), registered `<PromoVideo />`, and added browser-language auto-redirect to `/zh/`.
+
 ## [0.1.6] - 2026-12-30
 
 ### Added & Improved
@@ -80,6 +90,7 @@ First stable release of **session-hub**: local, offline, cross-CLI AI coding ses
 
 - `@session-hub/core`, `@session-hub/cli`, `@session-hub/mcp-server`, and marketplace VSIX `session-hub` **0.1.0**.
 
+[0.1.7]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.7
 [0.1.6]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.6
 [0.1.5]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.5
 [0.1.4]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.4
