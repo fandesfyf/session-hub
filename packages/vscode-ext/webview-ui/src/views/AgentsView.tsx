@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
 import { ProviderGlyph } from "../components/icons.js";
+import { t } from "../lib/i18n.js";
 import {
   PRIMARY_PROVIDER_IDS,
   type AgentMcpEntry,
@@ -79,12 +80,12 @@ export function AgentsView({
         <input
           type="search"
           className="agents-search"
-          placeholder="筛选…"
+          placeholder={t("agents.filterPlaceholder")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <button type="button" className="btn" disabled={loading} onClick={onRefresh}>
-          刷新
+          {t("nav.refresh")}
         </button>
       </div>
 
@@ -94,7 +95,7 @@ export function AgentsView({
           className={provider === "all" ? "pill active" : "pill"}
           onClick={() => setProvider("all")}
         >
-          全部
+          {t("agents.all")}
         </button>
         {PRIMARY_PROVIDER_IDS.map((p) => {
           const n = counts[p].skills + counts[p].rules + counts[p].mcp;
@@ -132,17 +133,24 @@ export function AgentsView({
         ))}
       </div>
 
-      {loading && !data ? <p className="muted">正在扫描本地配置…</p> : null}
+      {loading && !data ? <p className="muted">{t("agents.scanning")}</p> : null}
 
       {data?.scanError ? (
-        <p className="agents-empty muted">扫描未完成：{data.scanError}</p>
+        <p className="agents-empty muted">
+          {t("agents.scanErrorPrefix")}
+          {data.scanError}
+        </p>
       ) : null}
 
       {data && items.length === 0 ? (
         <p className="agents-empty muted">
           {provider === "all"
-            ? `当前分类下暂无 ${subTab === "skills" ? "Skill" : subTab === "rules" ? "规则" : "MCP"}`
-            : "该代理在此分类下暂无条目"}
+            ? subTab === "skills"
+              ? t("agents.emptySkills")
+              : subTab === "rules"
+                ? t("agents.emptyRules")
+                : t("agents.emptyMcp")
+            : t("agents.emptyProvider")}
         </p>
       ) : null}
 
@@ -156,11 +164,11 @@ export function AgentsView({
                   <ProviderGlyph provider={m.provider} size={14} />
                   <span className="agents-card-title">{m.name}</span>
                   <span className={`scope-badge ${m.scope}`}>
-                    {m.scope === "global" ? "全局" : "项目"}
+                    {m.scope === "global" ? t("agents.scopeGlobal") : t("agents.scopeProject")}
                   </span>
                 </div>
                 <p className="agents-card-meta muted">
-                  {m.enabled === false ? "已禁用 · " : ""}
+                  {m.enabled === false ? t("agents.disabledPrefix") : ""}
                   {m.transport}
                   {m.command ? ` · ${m.command}` : ""}
                   {m.url ? ` · ${m.url}` : ""}
@@ -168,7 +176,7 @@ export function AgentsView({
                 </p>
                 <p className="agents-card-path muted">{shortPath(m.configPath)}</p>
                 <button type="button" className="btn btn-sm" onClick={() => openFile(m.configPath)}>
-                  打开
+                  {t("agents.open")}
                 </button>
               </li>
             );
@@ -185,13 +193,13 @@ export function AgentsView({
                 <ProviderGlyph provider={row.provider} size={14} />
                 <span className="agents-card-title">{row.name}</span>
                 <span className={`scope-badge ${row.scope}`}>
-                  {row.scope === "global" ? "全局" : "项目"}
+                  {row.scope === "global" ? t("agents.scopeGlobal") : t("agents.scopeProject")}
                 </span>
               </div>
               {blurb ? <p className="agents-card-blurb">{blurb}</p> : null}
               <p className="agents-card-path muted">{shortPath(filePath)}</p>
               <button type="button" className="btn btn-sm" onClick={() => openFile(filePath)}>
-                打开
+                {t("agents.open")}
               </button>
             </li>
           );

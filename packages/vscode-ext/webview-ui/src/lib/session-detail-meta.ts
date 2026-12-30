@@ -1,4 +1,5 @@
 import { formatTokens, formatUsd } from "./format.js";
+import { t } from "./i18n.js";
 import {
   durationFromMeta,
   formatDurationMs,
@@ -40,13 +41,13 @@ export function formatSessionDetailMetaLine(input: {
     parts.push(modelsLabel);
   }
 
-  parts.push(`${input.messageCount} 条消息`);
+  parts.push(t("meta.messages", { n: input.messageCount }));
 
   const files =
     input.filesChanged ??
     input.meta?.filesChanged;
   if (files !== undefined && files > 0) {
-    parts.push(`${files} 个文件已更改`);
+    parts.push(t("meta.filesChanged", { n: files }));
   }
 
   const duration = durationLabelForMeta(input.meta ?? null, input.messageCount);
@@ -68,16 +69,16 @@ export function sessionDetailMetaTooltip(input: {
   messageCount: number;
   filesChanged?: number;
 }): string {
-  const lines: string[] = [`会话 ID：${input.sessionId}`];
+  const lines: string[] = [t("meta.sessionIdLine", { id: input.sessionId })];
   const models = input.meta?.modelsUsed?.filter(Boolean) ?? [];
   if (models.length > 0) {
-    lines.push(`模型：${[...new Set(models)].join(", ")}`);
+    lines.push(t("meta.modelsLine", { models: [...new Set(models)].join(", ") }));
   }
-  lines.push(`消息：${input.messageCount} 条`);
+  lines.push(t("meta.messagesLine", { n: input.messageCount }));
   const files =
     input.filesChanged ?? input.meta?.filesChanged;
   if (files !== undefined && files > 0) {
-    lines.push(`更改文件：${files}`);
+    lines.push(t("meta.changedFilesLine", { n: files }));
   }
   const meta = input.meta ?? null;
   const total =
@@ -86,25 +87,27 @@ export function sessionDetailMetaTooltip(input: {
     (meta?.cacheReadTokens ?? 0) +
     (meta?.cacheCreationTokens ?? 0);
   if (total > 0) {
-    const bits = [`Token 合计 ${formatTokens(total)}`];
-    if (meta?.inputTokens) bits.push(`输入 ${formatTokens(meta.inputTokens)}`);
-    if (meta?.outputTokens) bits.push(`输出 ${formatTokens(meta.outputTokens)}`);
+    const bits = [t("meta.tokenTotal", { v: formatTokens(total) })];
+    if (meta?.inputTokens) bits.push(t("meta.tokenInput", { v: formatTokens(meta.inputTokens) }));
+    if (meta?.outputTokens) {
+      bits.push(t("meta.tokenOutput", { v: formatTokens(meta.outputTokens) }));
+    }
     if (meta?.cacheReadTokens) {
-      bits.push(`缓存读 ${formatTokens(meta.cacheReadTokens)}`);
+      bits.push(t("meta.tokenCacheRead", { v: formatTokens(meta.cacheReadTokens) }));
     }
     if (meta?.cacheCreationTokens) {
-      bits.push(`缓存写 ${formatTokens(meta.cacheCreationTokens)}`);
+      bits.push(t("meta.tokenCacheWrite", { v: formatTokens(meta.cacheCreationTokens) }));
     }
     lines.push(bits.join(" · "));
   }
   if (meta?.totalCost !== undefined && meta.totalCost > 0) {
-    lines.push(`费用：${formatUsd(meta.totalCost)}`);
+    lines.push(t("meta.costLine", { v: formatUsd(meta.totalCost) }));
   }
   if (meta?.startTime) {
-    lines.push(`开始：${meta.startTime}`);
+    lines.push(t("meta.startLine", { v: meta.startTime }));
   }
   if (meta?.endTime) {
-    lines.push(`结束：${meta.endTime}`);
+    lines.push(t("meta.endLine", { v: meta.endTime }));
   }
   return lines.join("\n");
 }
@@ -142,7 +145,7 @@ function tokenCostBits(meta: SessionDetailMeta | null): string | undefined {
     (meta.cacheCreationTokens ?? 0);
   const bits: string[] = [];
   if (total > 0) {
-    bits.push(`Token ${formatTokens(total)}`);
+    bits.push(t("meta.tokenInline", { v: formatTokens(total) }));
   }
   if (meta.totalCost !== undefined && meta.totalCost > 0) {
     bits.push(formatUsd(meta.totalCost));
@@ -179,21 +182,21 @@ export function sessionCumulativeUsageLabel(
   } else {
     const total = metaTokenTotal(meta);
     if (total > 0) {
-      parts.push(`累计 ${formatTokens(total)}`);
+      parts.push(t("meta.cumulative", { v: formatTokens(total) }));
     }
   }
   const cachePct = sessionCacheHitPercent(meta);
   if (cachePct !== null) {
-    parts.push(`缓存 ${Math.round(cachePct)}%`);
+    parts.push(t("meta.cachePct", { n: Math.round(cachePct) }));
   }
   if (meta?.totalCost !== undefined && meta.totalCost > 0) {
     parts.push(formatUsd(meta.totalCost));
   }
   if (totalTurns > 0) {
-    parts.push(`${totalTurns} 轮`);
+    parts.push(t("meta.turns", { n: totalTurns }));
   }
   if (parts.length > 0) return parts.join(" · ");
-  return totalTurns > 0 ? `${totalTurns} 轮` : null;
+  return totalTurns > 0 ? t("meta.turns", { n: totalTurns }) : null;
 }
 
 /** Per-turn cumulative token totals for sparkline (skips turns with no token columns). */

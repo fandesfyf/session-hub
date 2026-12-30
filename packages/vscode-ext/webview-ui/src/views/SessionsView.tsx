@@ -213,7 +213,7 @@ export function SessionsView({
         out = out.filter(
           (s) =>
             s.provider === sourceFilter.provider &&
-            (s.model?.trim() || "（未知模型）") === sourceFilter.model,
+            (s.model?.trim() || t("sessions.unknownModelParen")) === sourceFilter.model,
         );
       }
       if (projectFilter) {
@@ -241,7 +241,7 @@ export function SessionsView({
             title: e.title,
             provider: e.provider,
             last_modified: e.last_modified,
-            preview: `改过此文件 · ${e.change_count} 次`,
+            preview: t("sessions.fileChangePreview", { count: e.change_count }),
           };
         });
       } else if (sidebarFilePreview?.loading && sidebarFilePreview.file === fileStem) {
@@ -401,36 +401,40 @@ export function SessionsView({
         <button
           type="button"
           className="session-search-icon"
-          title={searchMode === "quick" ? "Quick（点击切 Deep）" : "Deep（点击切 Quick）"}
+          title={
+            searchMode === "quick" ? t("sessions.searchModeQuick") : t("sessions.searchModeDeep")
+          }
           onClick={() => setSearchMode((m) => (m === "quick" ? "deep" : "quick"))}
         >
           <IconFilter size={13} />
           <span className="mode-tag">{searchMode}</span>
         </button>
-        <button type="submit" className="session-search-icon" title="全文搜索（回车）">
+        <button type="submit" className="session-search-icon" title={t("sessions.searchSubmitTitle")}>
           <IconSend size={13} />
         </button>
       </form>
       {isAtFileQuery && fileStem ? (
         <p className="muted search-enter-hint">
           {filePreviewPending
-            ? `正在查找改过「${fileStem}」的会话…`
-            : `↵ 按回车在「按文件查会话」中查看「${fileStem}」`}
+            ? t("sessions.searchingByFile", { file: fileStem })
+            : t("sessions.searchByFileHint", { file: fileStem })}
         </p>
       ) : rawLocalQuery ? (
         <p className="muted search-enter-hint">
           {messageSearchPreviewPending
-            ? `正在搜索消息正文「${rawLocalQuery}」…`
-            : `↵ 按回车在全部消息正文中搜索 "${rawLocalQuery}"`}
+            ? t("sessions.searchingFulltext", { query: rawLocalQuery })
+            : t("sessions.searchFulltextHint", { query: rawLocalQuery })}
         </p>
       ) : null}
 
       <div className={`session-groups ${compactRows ? "compact-rows" : ""}`}>
         {groups.length === 0 ? (
           filePreviewPending ? (
-            <p className="muted empty-hint">正在查找改过「{fileStem}」的会话…</p>
+            <p className="muted empty-hint">
+              {t("sessions.searchingByFileEmpty", { file: fileStem })}
+            </p>
           ) : messageSearchPreviewPending ? (
-            <p className="muted empty-hint">正在搜索消息正文…</p>
+            <p className="muted empty-hint">{t("sessions.searchingFulltextEmpty")}</p>
           ) : shouldShowSessionsInitialLoading(sessions.length, loading, listEverLoaded) ? (
             <div className="sessions-loading-center" role="status">
               <span className="sessions-loading-spinner" aria-hidden />
@@ -587,7 +591,7 @@ function ProjectGroupBlock({
                 </span>
               ) : null}
             </span>
-            {isCurrent ? <span className="badge-current">当前的</span> : null}
+            {isCurrent ? <span className="badge-current">{t("sessions.badgeCurrent")}</span> : null}
           </span>
           <span className="group-meta tabular">
             <span>{total}</span>
@@ -598,17 +602,17 @@ function ProjectGroupBlock({
           <button
             type="button"
             className="group-copy-path"
-            title="复制工作路径"
-            aria-label="复制工作路径"
+            title={t("sessions.copyCwdTitle")}
+            aria-label={t("sessions.copyCwdAria")}
             onClick={(e) => {
               e.stopPropagation();
               send({
                 type: "host/copy-text",
                 requestId: nextRequestId(),
                 text: group.path,
-                label: "工作路径",
+                label: t("sessions.cwdClipboardLabel"),
               });
-              onToast("已复制工作路径");
+              onToast(t("toast.copyCwd"));
             }}
           >
             <IconCopy size={12} />
@@ -645,11 +649,11 @@ function ProjectGroupBlock({
                     className="link-btn"
                     onClick={() => onShowMore(visible + PAGE_MORE)}
                   >
-                    再显示 {PAGE_MORE} 个
+                    {t("sessions.showMore", { n: PAGE_MORE })}
                   </button>
                   <span className="dot-sep">·</span>
                   <button type="button" className="link-btn" onClick={() => onShowMore(total)}>
-                    显示全部 ({total})
+                    {t("sessions.showAll", { total })}
                   </button>
                   <span className="dot-sep">·</span>
                 </>
@@ -660,7 +664,7 @@ function ProjectGroupBlock({
                   className="link-btn"
                   onClick={() => onShowMore(DEFAULT_VISIBLE)}
                 >
-                  收起
+                  {t("sessions.collapseGroup")}
                 </button>
               ) : null}
             </div>
@@ -718,7 +722,7 @@ function SessionRow({
         requestId: nextRequestId(),
         sessionId: session.session_id,
       });
-      onToast("已请求归档");
+      onToast(t("toast.archiveRequested"));
     },
     onHide: () => {
       send({
@@ -742,7 +746,7 @@ function SessionRow({
         requestId: nextRequestId(),
         sessionId: session.session_id,
       });
-      onToast("已请求导出");
+      onToast(t("toast.exportRequested"));
     },
     onCopyResume: () => {
       send({
@@ -752,16 +756,16 @@ function SessionRow({
         copyOnly: true,
         cwd: session.cwd,
       });
-      onToast("已请求复制 Resume 命令");
+      onToast(t("toast.copyResumeRequested"));
     },
     onCopyId: () => {
       send({
         type: "host/copy-text",
         requestId: nextRequestId(),
         text: session.session_id,
-        label: "会话 ID",
+        label: t("sessions.sessionIdLabel"),
       });
-      onToast("已请求复制会话 ID");
+      onToast(t("toast.copySessionIdRequested"));
     },
   };
 
@@ -799,7 +803,7 @@ function SessionRow({
         </span>
         <span className="session-time-wrap tabular">
           <span className="session-time">{timeAgo(session.last_modified)}</span>
-          {recent ? <span className="recent-dot" title="最近更新" /> : null}
+          {recent ? <span className="recent-dot" title={t("sessions.recentUpdated")} /> : null}
         </span>
       </button>
       <div
@@ -808,7 +812,7 @@ function SessionRow({
       >
           <button
             type="button"
-            title="Resume（在终端继续）"
+            title={t("sessions.resumeTitle")}
             onClick={(e) => {
               e.stopPropagation();
               send({
@@ -817,14 +821,14 @@ function SessionRow({
                 sessionId: session.session_id,
                 cwd: session.cwd,
               });
-              onToast("已请求继续会话");
+              onToast(t("toast.resumeRequested"));
             }}
           >
             <IconTerminal size={15} />
           </button>
           <button
             type="button"
-            title="复制 Resume 命令"
+            title={t("sessions.copyResumeTitle")}
             onClick={(e) => {
               e.stopPropagation();
               send({
@@ -834,14 +838,14 @@ function SessionRow({
                 copyOnly: true,
                 cwd: session.cwd,
               });
-              onToast("已复制 Resume 命令");
+              onToast(t("toast.copyResumeDone"));
             }}
           >
             <IconCopy size={15} />
           </button>
           <button
             type="button"
-            title="在主面板打开"
+            title={t("sessions.openInPanelTitle")}
             onClick={(e) => {
               e.stopPropagation();
               onOpenPanel();
@@ -851,7 +855,7 @@ function SessionRow({
           </button>
           <button
             type="button"
-            title={session.pinned ? "取消置顶" : "置顶"}
+            title={session.pinned ? t("sessions.unpin") : t("detail.pin")}
             onClick={(e) => {
               e.stopPropagation();
               menuHandlers.onPinToggle();
@@ -861,7 +865,7 @@ function SessionRow({
           </button>
           <button
             type="button"
-            title="更多"
+            title={t("sessions.moreActions")}
             onClick={(e) => {
               e.stopPropagation();
               const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();

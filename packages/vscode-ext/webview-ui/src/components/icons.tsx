@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { t } from "../lib/i18n.js";
 import type { AppView, ProviderId } from "../types.js";
 
 type IconProps = { size?: number; className?: string };
@@ -350,7 +351,7 @@ export function ProviderFilterIcon({
   active: boolean;
   onClick: () => void;
 }) {
-  const label = provider === "all" ? "全部" : provider;
+  const label = provider === "all" ? t("agents.all") : provider;
   return (
     <button
       type="button"

@@ -1,5 +1,5 @@
 import type { ProviderId } from "../types.js";
-import { uiLocale } from "./i18n.js";
+import { t, tForLocale, uiLocale } from "./i18n.js";
 
 export type QuotaLocale = "zh-CN" | "en";
 
@@ -172,22 +172,22 @@ export function paceMarkerPct(window: QuotaDisplayWindow): number | undefined {
 }
 
 export function formatQuotaAge(recordedAt: string): string {
-  const t = Date.parse(recordedAt);
-  if (!Number.isFinite(t)) {
+  const ts = Date.parse(recordedAt);
+  if (!Number.isFinite(ts)) {
     return "—";
   }
-  const mins = Math.floor((Date.now() - t) / 60_000);
+  const mins = Math.floor((Date.now() - ts) / 60_000);
   if (mins < 1) {
-    return "刚刚更新";
+    return t("quotaAge.justNow");
   }
   if (mins < 60) {
-    return `${mins} 分钟前`;
+    return t("quotaAge.minutesAgo", { n: mins });
   }
   const hours = Math.floor(mins / 60);
   if (hours < 24) {
-    return `${hours} 小时前`;
+    return t("quotaAge.hoursAgo", { n: hours });
   }
-  return new Date(t).toLocaleString();
+  return new Date(ts).toLocaleString();
 }
 
 /** Format billing-cycle / window reset countdown (i18n-aware). */
@@ -226,33 +226,11 @@ export function formatResetCountdown(
 }
 
 function dictReset(
-  locale: QuotaLocale,
+  loc: QuotaLocale,
   kind: string,
   vars?: Record<string, string | number>,
 ): string {
-  const en: Record<string, string> = {
-    soon: "Resets soon",
-    daysHours: "Resets in {d}d {h}h",
-    days: "Resets in {d}d",
-    hoursMinutes: "Resets in {h}h {m}m",
-    hours: "Resets in {h}h",
-    minutes: "Resets in {m}m",
-  };
-  const zh: Record<string, string> = {
-    soon: "即将重置",
-    daysHours: "{d} 天 {h} 小时后重置",
-    days: "{d} 天后重置",
-    hoursMinutes: "{h} 小时 {m} 分钟后重置",
-    hours: "{h} 小时后重置",
-    minutes: "{m} 分钟后重置",
-  };
-  let text = (locale === "zh-CN" ? zh : en)[kind] ?? kind;
-  if (vars) {
-    for (const [k, v] of Object.entries(vars)) {
-      text = text.replaceAll(`{${k}}`, String(v));
-    }
-  }
-  return text;
+  return tForLocale(loc, `quota.reset.${kind}`, vars);
 }
 
 export function countdownToReset(resetsAt: string): string {

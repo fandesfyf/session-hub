@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n.js";
 import type { SessionTurn } from "../types.js";
 
 export function ContextCurve({ turns }: { turns: SessionTurn[] }) {
@@ -47,7 +48,7 @@ export function ContextCurve({ turns }: { turns: SessionTurn[] }) {
 function ContextLabel({ pct }: { pct: number }) {
   return (
     <div className="context-bar-wrap">
-      <div className="context-bar-label">上下文占用 {pct.toFixed(0)}%</div>
+      <div className="context-bar-label">{t("context.usage", { pct: pct.toFixed(0) })}</div>
       <div className="context-bar">
         <div className="context-bar-fill" style={{ width: `${pct}%` }} />
       </div>

@@ -218,6 +218,10 @@ export function handleMockMessage(
         requestId: rid,
         daemonConnected: true,
         mode: "sidebar",
+        locale:
+          typeof navigator !== "undefined" && navigator.language
+            ? navigator.language
+            : "zh-CN",
       });
       reply({ type: "usage/dashboard", payloadJson: JSON.stringify(mockUsage) });
       break;

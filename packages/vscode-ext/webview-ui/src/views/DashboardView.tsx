@@ -134,15 +134,14 @@ export function DashboardView({
     [quotaByProvider],
   );
 
-  const tokenNote =
-    "Cursor 等来源的 token 来自本机 composerData 上下文占用估算快照，拆成输入/输出仅为展示，不是官方账单累计值。";
+  const tokenNote = t("dashboard.tokenNote");
 
   return (
     <div className="dashboard-view view-page">
       {!daemonConnected ? (
         <div className="daemon-offline-banner index-status-banner paused" role="status">
           <span className="index-status-text">
-            {reconnecting ? "正在重连 Session Hub 守护进程…" : "Session Hub 守护进程未连接，数据可能不是最新。"}
+            {reconnecting ? t("dashboard.reconnecting") : t("dashboard.disconnected")}
           </span>
           <button
             type="button"
@@ -154,7 +153,7 @@ export function DashboardView({
               window.setTimeout(() => setReconnecting(false), 8_000);
             }}
           >
-            重连
+            {t("dashboard.reconnect")}
           </button>
         </div>
       ) : null}
@@ -220,22 +219,28 @@ export function DashboardView({
 
           {byProvider.length > 0 ? (
             <section className="chart-section">
-              <h2>按 Provider</h2>
+              <h2>{t("dashboard.byProvider")}</h2>
               <div className="bar-chart">
                 {byProvider.map((row) => {
                   const barMetric = row.tokens > 0 ? row.tokens : row.session_count;
                   const pct = Math.max(4, (barMetric / maxProv) * 100);
                   const tokenLabel =
                     row.tokens === 0 && noLocalTokens.has(row.provider)
-                      ? `无 token 记录 · ${row.session_count.toLocaleString()} 会话`
+                      ? t("dashboard.noTokenSessions", {
+                          n: row.session_count.toLocaleString(),
+                        })
                       : row.tokens === 0 && row.session_count > 0
-                        ? `${row.session_count.toLocaleString()} 会话`
+                        ? t("dashboard.sessionCount", {
+                            n: row.session_count.toLocaleString(),
+                          })
                         : formatTokens(row.tokens);
                   const tipLines = [
                     row.provider,
-                    `Token ${formatTokens(row.tokens)}`,
-                    `会话 ${row.session_count.toLocaleString()}`,
-                    `估算 ${formatUsd(row.cost_usd)}`,
+                    t("dashboard.tooltipToken", { v: formatTokens(row.tokens) }),
+                    t("dashboard.tooltipSessions", {
+                      n: row.session_count.toLocaleString(),
+                    }),
+                    t("dashboard.tooltipEst", { v: formatUsd(row.cost_usd) }),
                   ];
                   return (
                     <div
@@ -268,7 +273,7 @@ export function DashboardView({
           ) : null}
 
           <section className="chart-section">
-            <h2>按模型</h2>
+            <h2>{t("dashboard.byModel")}</h2>
             <div className="bar-chart">
               {(showAllModels ? byModel : byModel.slice(0, MODEL_COLLAPSE_LIMIT)).map((b) => {
                 const tokens = bucketTokenTotal(b);
@@ -278,13 +283,13 @@ export function DashboardView({
                   tokens > 0
                     ? formatTokens(tokens)
                     : b.session_count > 0
-                      ? `${b.session_count} 会话`
+                      ? t("dashboard.sessionCount", { n: b.session_count })
                       : formatTokens(0);
                 const tipLines = [
                   b.key,
-                  `Token ${formatTokens(tokens)}`,
-                  `会话 ${b.session_count}`,
-                  `估算 ${formatUsd(b.estimated_cost_usd)}`,
+                  t("dashboard.tooltipToken", { v: formatTokens(tokens) }),
+                  t("dashboard.tooltipSessions", { n: b.session_count }),
+                  t("dashboard.tooltipEst", { v: formatUsd(b.estimated_cost_usd) }),
                 ];
                 return (
                   <div
@@ -313,18 +318,18 @@ export function DashboardView({
                   onClick={() => setShowAllModels((v) => !v)}
                 >
                   {showAllModels
-                    ? "收起"
-                    : `展开全部 (${byModel.length})`}
+                    ? t("dashboard.collapse")
+                    : t("dashboard.expandAll", { n: byModel.length })}
                 </button>
               </div>
             ) : null}
           </section>
 
           <section className="chart-section">
-            <h2>活跃度热力图</h2>
+            <h2>{t("dashboard.heatmap")}</h2>
             <>
               {heatDays.length === 0 ? (
-                <p className="muted">暂无按日活跃数据</p>
+                <p className="muted">{t("dashboard.noHeatmapData")}</p>
               ) : (
                 <div className="heatmap-grid">
                   {heatDays.map((day) => {
@@ -344,9 +349,9 @@ export function DashboardView({
                     const stat = dayStats[day];
                     const tipLines = [
                       day,
-                      `会话 ${stat?.sessions ?? level}`,
-                      `Token ${formatTokens(stat?.tokens)}`,
-                      `估算 ${formatUsd(stat?.costUsd)}`,
+                      t("dashboard.tooltipSessions", { n: stat?.sessions ?? level }),
+                      t("dashboard.tooltipToken", { v: formatTokens(stat?.tokens) }),
+                      t("dashboard.tooltipEst", { v: formatUsd(stat?.costUsd) }),
                     ];
                     return (
                       <span
@@ -367,7 +372,7 @@ export function DashboardView({
 
           <section className="quota-section">
             <div className="quota-section-head">
-              <h2>套餐与额度</h2>
+              <h2>{t("dashboard.plansQuota")}</h2>
               <div className="quota-toolbar">
                 <div className="segmented">
                   <button
@@ -375,14 +380,14 @@ export function DashboardView({
                     className={!showRemaining ? "seg active" : "seg"}
                     onClick={() => setShowRemaining(false)}
                   >
-                    已用
+                    {t("dashboard.used")}
                   </button>
                   <button
                     type="button"
                     className={showRemaining ? "seg active" : "seg"}
                     onClick={() => setShowRemaining(true)}
                   >
-                    剩余
+                    {t("dashboard.remaining")}
                   </button>
                 </div>
                 <button
@@ -407,10 +412,7 @@ export function DashboardView({
                 );
               })}
             </div>
-            <p className="muted quota-hint">
-              数据来自本机登录态与各平台官方用量接口；失败时显示状态提示，不会展示虚假的 0%。打开仪表盘时后台自动刷新（约
-              5 分钟节流），可在「设置」中关闭。
-            </p>
+            <p className="muted quota-hint">{t("dashboard.quotaHint")}</p>
           </section>
           <ChartTooltipPortal tip={chartTip.tip} />
         </>
@@ -477,7 +479,7 @@ function ProviderQuotaCard({
           {PROVIDER_LABELS[provider] ?? provider}
         </span>
         <span className="muted tabular">
-          {snapshot ? formatQuotaAge(snapshot.recorded_at) : "尚无快照"}
+          {snapshot ? formatQuotaAge(snapshot.recorded_at) : t("dashboard.noSnapshot")}
         </span>
       </div>
       {planLine ? <div className="quota-plan">{planLine}</div> : null}
@@ -502,17 +504,18 @@ function ProviderQuotaCard({
 }
 
 function statusMessage(status: string, provider: ProviderId): string {
+  const label = PROVIDER_LABELS[provider] ?? provider;
   switch (status) {
     case "not_logged_in":
-      return `${PROVIDER_LABELS[provider] ?? provider}：未登录或本机无凭据`;
+      return t("quota.status.notLoggedIn", { provider: label });
     case "unsupported":
-      return "暂无稳定公开配额接口";
+      return t("quota.status.unsupported");
     case "disabled":
-      return "已在设置中关闭该平台拉取";
+      return t("quota.status.disabled");
     case "error":
-      return "拉取失败或接口暂不可用";
+      return t("quota.status.error");
     default:
-      return "暂无额度数据";
+      return t("quota.status.empty");
   }
 }
 

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeAll } from "vitest";
+import { setUiLocale } from "./i18n.js";
 import {
   buildSparklinePolyline,
   formatSessionDetailMetaLine,
@@ -9,6 +10,7 @@ import {
 } from "./session-detail-meta.js";
 
 describe("formatSessionDetailMetaLine", () => {
+  beforeAll(() => setUiLocale("zh-CN"));
   it("omits unknown duration and zero files", () => {
     const line = formatSessionDetailMetaLine({
       sessionId: "cursor:de8f23abcdef",

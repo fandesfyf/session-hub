@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { t } from "../lib/i18n.js";
 
 interface Props {
   children: ReactNode;
@@ -27,10 +28,10 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.error) {
       return (
         <div className="view-page error-boundary">
-          <h2>界面渲染出错</h2>
+          <h2>{t("error.title")}</h2>
           <p className="muted">{this.state.error.message}</p>
           <button type="button" className="btn" onClick={this.reset}>
-            重试
+            {t("error.retry")}
           </button>
         </div>
       );

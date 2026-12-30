@@ -15,6 +15,7 @@ import {
   yAxisTickValues,
 } from "../lib/activity-trend-chart-utils.js";
 import { formatTokens, formatUsd } from "../lib/format.js";
+import { t } from "../lib/i18n.js";
 import { ChartTooltipPortal, useChartTooltip } from "./ChartTooltip.js";
 
 const VB_W = 400;
@@ -34,7 +35,7 @@ export function ActivityTrendChart({ data }: { data: UsageDashboardPayload | nul
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   if (series.length < 2) {
-    return <p className="muted chart-empty">暂无足够活跃数据绘制趋势</p>;
+    return <p className="muted chart-empty">{t("chart.noTrendData")}</p>;
   }
 
   const plotW = PLOT_RIGHT - PLOT_LEFT;
@@ -59,9 +60,9 @@ export function ActivityTrendChart({ data }: { data: UsageDashboardPayload | nul
 
   const tooltipLines = (day: string, stat: DayStat | undefined, sessions: number) => [
     day,
-    `会话 ${stat?.sessions ?? sessions}`,
+    t("chart.tooltipSessions", { n: stat?.sessions ?? sessions }),
     `Token ${formatTokens(stat?.tokens)}`,
-    `估算 ${formatUsd(stat?.costUsd)}`,
+    t("chart.tooltipEst", { v: formatUsd(stat?.costUsd) }),
   ];
 
   const onPlotMove = (e: MouseEvent<SVGRectElement>) => {
@@ -88,7 +89,7 @@ export function ActivityTrendChart({ data }: { data: UsageDashboardPayload | nul
         viewBox={`0 0 ${VB_W} ${VB_H}`}
         preserveAspectRatio="xMidYMid meet"
         role="img"
-        aria-label="活跃趋势"
+        aria-label={t("chart.ariaTrend")}
       >
         <defs>
           <linearGradient id="trendFill" x1="0" x2="0" y1="0" y2="1">

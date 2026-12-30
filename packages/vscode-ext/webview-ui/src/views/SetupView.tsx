@@ -76,11 +76,9 @@ export function SetupView({
     <div className="setup-view view-page">
       <section className="setup-section setup-group">
         <h2 className="setup-section-title">{t("setup.quotaTitle")}</h2>
-        <p className="muted setup-section-desc">
-          默认开启：打开用量仪表盘时后台请求各平台官方用量接口（约 5 分钟节流）。关闭后仅显示本地索引快照。
-        </p>
+        <p className="muted setup-section-desc">{t("setup.quotaDesc")}</p>
         {!qs ? (
-          <p className="muted">正在读取 VS Code 设置…</p>
+          <p className="muted">{t("setup.readingSettings")}</p>
         ) : (
           <div className="setup-quota-toggles">
             <QuotaToggle
@@ -133,7 +131,7 @@ export function SetupView({
         </div>
 
         {!status ? (
-          <p className="muted">正在读取 MCP / Skill 安装状态…</p>
+          <p className="muted">{t("setup.readingIntegrations")}</p>
         ) : (
           <div className="setup-cards">
             {(["cursor", "claude", "codex"] as const).map((target) => (
@@ -359,7 +357,7 @@ function SetupCard({
           onInstallStart(`mcp-${target}`);
           send({ type: "setup/install-mcp", requestId: nextRequestId(), target });
         }}
-        installLabel={data.mcpInstalled ? "更新 MCP" : "安装 MCP"}
+        installLabel={data.mcpInstalled ? t("setup.updateMcp") : t("setup.installMcp")}
         onRemove={
           data.mcpInstalled
             ? () => {
@@ -379,7 +377,9 @@ function SetupCard({
           onInstallStart(`skill-${target}`);
           send({ type: "setup/install-skill", requestId: nextRequestId(), target });
         }}
-        installLabel={data.skillInstalled ? "更新 Skill" : "安装 Skill"}
+        installLabel={
+          data.skillInstalled ? t("setup.updateSkillBtn") : t("setup.installSkillBtn")
+        }
         busy={installing === `skill-${target}`}
       />
       <details
@@ -507,11 +507,11 @@ function SetupStatusRow({
       <code className="setup-path">{path}</code>
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
         <button type="button" className="btn btn-sm" onClick={onInstall} disabled={busy}>
-          {busy ? "处理中…" : installLabel}
+          {busy ? t("setup.busy") : installLabel}
         </button>
         {onRemove ? (
           <button type="button" className="btn btn-sm" onClick={onRemove} disabled={busy}>
-            {removeLabel ?? "移除"}
+            {removeLabel ?? t("setup.mcpRemove")}
           </button>
         ) : null}
       </div>

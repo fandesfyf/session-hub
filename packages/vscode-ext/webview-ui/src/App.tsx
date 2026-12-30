@@ -27,7 +27,7 @@ import { SetupView } from "./views/SetupView.js";
 import { AgentsView } from "./views/AgentsView.js";
 import type { SessionChangesPayload } from "./types.js";
 import { isFileChangeDiff } from "./types-guards.js";
-import { setUiLocale } from "./lib/i18n.js";
+import { setUiLocale, t } from "./lib/i18n.js";
 import { sumSessionCost } from "./lib/sessions-grouping.js";
 import { shouldApplySessionPayload } from "./lib/session-open-guard.js";
 import {
@@ -117,6 +117,7 @@ export function App() {
   const [indexPausedDismissed, setIndexPausedDismissed] = useState(false);
   const [agentsData, setAgentsData] = useState<AgentsScanPayload | null>(null);
   const [agentsLoading, setAgentsLoading] = useState(false);
+  const [, setLocaleEpoch] = useState(0);
 
   const searchAppendRef = useRef(false);
   const overlayReturnViewRef = useRef<AppView>("sessions");
@@ -190,6 +191,7 @@ export function App() {
         }
         if (message.mode) setLayoutMode(message.mode);
         setUiLocale(message.locale);
+        setLocaleEpoch((n) => n + 1);
         if (viewRef.current === "agents") {
           setAgentsLoading(true);
           bridgeRef.current?.send({
@@ -515,17 +517,17 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 4000);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setToast(null), 4000);
+    return () => window.clearTimeout(timer);
   }, [toast]);
 
   useEffect(() => {
     if (!detailLoading || !sessionId) return;
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       setDetailLoading(false);
-      setToast("会话加载超时：守护进程可能正忙（后台索引）。请稍后重试或暂停 reindex。");
+      setToast(t("app.sessionLoadTimeout"));
     }, 12_000);
-    return () => window.clearTimeout(t);
+    return () => window.clearTimeout(timer);
   }, [detailLoading, sessionId]);
 
   const openSession = useCallback(
@@ -884,7 +886,7 @@ export function App() {
           />
         ) : null}
       </main>
-      {bridge.mockMode ? <div className="mock-banner">本地 Mock 预览模式</div> : null}
+      {bridge.mockMode ? <div className="mock-banner">{t("app.mockBanner")}</div> : null}
       {toast ? <div className="toast">{toast}</div> : null}
     </div>
   );

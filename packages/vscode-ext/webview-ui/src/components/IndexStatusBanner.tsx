@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n.js";
 import type { IndexStatusPayload } from "../types.js";
 
 export function IndexStatusBanner({
@@ -27,8 +28,11 @@ export function IndexStatusBanner({
       ? `${status.scanned.toLocaleString()}/${status.total.toLocaleString()}`
       : status.scanned.toLocaleString();
   const title = scanning
-    ? `正在索引… ${countText}${status.total > 0 ? ` (${progress}%)` : ""}`
-    : `索引已暂停（负载较高）· ${countText}`;
+  ? t("index.scanning", {
+      count: countText,
+      progress: status.total > 0 ? ` (${progress}%)` : "",
+    })
+  : t("index.paused", { count: countText });
 
   const radius = 5.5;
   const circumference = 2 * Math.PI * radius;
@@ -60,7 +64,12 @@ export function IndexStatusBanner({
       </svg>
       <span className="index-status-text">{countText}</span>
       {!scanning ? (
-        <button type="button" className="index-status-dismiss" onClick={onDismiss} title="收起">
+        <button
+          type="button"
+          className="index-status-dismiss"
+          onClick={onDismiss}
+          title={t("index.dismiss")}
+        >
           ×
         </button>
       ) : null}

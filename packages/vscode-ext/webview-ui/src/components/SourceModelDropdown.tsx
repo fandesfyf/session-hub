@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { mergeFacets, providerLabel } from "../lib/facets.js";
+import { t } from "../lib/i18n.js";
 import type { ProviderId, SessionAnchor, SessionListFacets } from "../types.js";
 import { PRIMARY_PROVIDER_IDS } from "../types.js";
 import { IconChevron, ProviderGlyph } from "./icons.js";
@@ -47,7 +48,7 @@ export function SourceModelDropdown({
         className={`source-dropdown-trigger ${open ? "open" : ""}`}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title="来源与模型"
+        title={t("source.title")}
       >
         <span className="source-stack">
           {activeProviders.map((p) => (
@@ -68,10 +69,10 @@ export function SourceModelDropdown({
               setOpen(false);
             }}
           >
-            <span>所有来源</span>
+            <span>{t("source.allSources")}</span>
             <span className="tabular count">{facets.totalSessions.toLocaleString()}</span>
           </button>
-          <div className="source-section-label">CLI</div>
+          <div className="source-section-label">{t("source.cli")}</div>
           {PRIMARY_PROVIDER_IDS.map((p) => {
             const row = facets.byProvider[p];
             if (!row || row.count === 0) return null;

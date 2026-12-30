@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { BridgeSend } from "../app-state.js";
 import { nextRequestId } from "../bridge.js";
 import { parseUnifiedDiff, type DiffLine } from "../lib/diff.js";
+import { t } from "../lib/i18n.js";
 import type { FileChangeDiff, FileChangeSummary, SessionId } from "../types.js";
 import { isFileChangeDiff } from "../types-guards.js";
 
@@ -92,7 +93,7 @@ export function DiffReviewView({
   if (!sessionId) {
     return (
       <div className="view-empty">
-        <p>请先打开会话，或输入 session id：</p>
+        <p>{t("diff.needSession")}</p>
         <SessionIdPicker initial={sessionId} onPick={onSelectSession} />
       </div>
     );
@@ -102,12 +103,14 @@ export function DiffReviewView({
     <div className="diff-view view-page">
       {onBack ? (
         <button type="button" className="view-back-link" onClick={onBack}>
-          ← 返回会话
+          {t("diff.back")}
         </button>
       ) : null}
       <div className="diff-toolbar">
         <span className="badge">{sessionId}</span>
-        {changesPayload?.truncated ? <span className="badge warn">diff 已截断</span> : null}
+        {changesPayload?.truncated ? (
+          <span className="badge warn">{t("diff.truncatedBadge")}</span>
+        ) : null}
         <DiffViewToggle viewMode={viewMode} onChange={setViewMode} />
         {current ? (
           <DiffApplyButtons
@@ -137,7 +140,7 @@ export function DiffReviewView({
         </ul>
         <div className="diff-pane">
           {!selectedFile ? (
-            <p className="muted">选择左侧文件查看 diff。</p>
+            <p className="muted">{t("diff.selectFile")}</p>
           ) : diffText ? (
             viewMode === "unified" ? (
               <UnifiedDiff lines={parseUnifiedDiff(diffText)} />
@@ -145,7 +148,7 @@ export function DiffReviewView({
               <SplitDiff lines={parseUnifiedDiff(diffText)} />
             )
           ) : (
-            <p className="muted">该文件暂无 diff 内容，或正在加载。</p>
+            <p className="muted">{t("diff.noDiff")}</p>
           )}
         </div>
       </div>
@@ -169,7 +172,7 @@ function SessionIdPicker({
         className="btn"
         onClick={() => onPick(value as SessionId)}
       >
-        加载
+        {t("diff.load")}
       </button>
     </span>
   );
@@ -213,7 +216,7 @@ function SplitDiff({ lines }: { lines: DiffLine[] }) {
   return (
     <div className="diff-split">
       <div className="split-col">
-        <span className="col-title">原文件</span>
+        <span className="col-title">{t("diff.colOld")}</span>
         {lines.map((line, i) =>
           line.type === "add" ? (
             <div key={i} className="diff-line ctx">
@@ -227,7 +230,7 @@ function SplitDiff({ lines }: { lines: DiffLine[] }) {
         )}
       </div>
       <div className="split-col">
-        <span className="col-title">新文件</span>
+        <span className="col-title">{t("diff.colNew")}</span>
         {lines.map((line, i) =>
           line.type === "del" ? (
             <div key={i} className="diff-line ctx">

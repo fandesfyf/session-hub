@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { PRIMARY_PROVIDER_IDS, type ProviderId, type SessionAnchor } from "../types.js";
 import { isCurrentWorkspace, normalizePath } from "./session-meta.js";
 import type { SessionListGroupBy } from "./session-list-prefs.js";
@@ -16,7 +17,7 @@ export function isHomeDirectoryPath(path: string): boolean {
 
 export function projectFolderName(path: string): string {
   const cwd = path?.trim();
-  if (!cwd) return "（无项目路径）";
+  if (!cwd) return t("group.noProjectPath");
   if (isHomeDirectoryPath(cwd)) return "~";
   const parts = cwd.replace(/\\/g, "/").split("/").filter(Boolean);
   return parts[parts.length - 1] ?? cwd;
@@ -48,7 +49,7 @@ export const shortenPathForDisplay = abbreviateHomePath;
 
 export function projectKey(session: SessionAnchor): string {
   const cwd = session.cwd?.trim();
-  if (!cwd) return "（无项目路径）";
+  if (!cwd) return t("group.noProjectPath");
   return projectFolderName(cwd);
 }
 

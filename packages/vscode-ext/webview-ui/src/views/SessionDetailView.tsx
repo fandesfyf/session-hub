@@ -239,16 +239,16 @@ export function SessionDetailView({
   const copyText = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      onToast("已复制到剪贴板");
+      onToast(t("toast.copied"));
     } catch {
-      onToast("复制失败，请用宿主命令复制");
+      onToast(t("toast.copyFailed"));
     }
   };
 
   if (!sessionId) {
     return (
       <div className="view-empty">
-        <p>从会话列表打开一条历史记录。</p>
+        <p>{t("detail.openFromList")}</p>
       </div>
     );
   }
@@ -341,7 +341,7 @@ export function SessionDetailView({
               title={t("detail.exportTip")}
               onClick={() => {
                 send({ type: "host/export", requestId: nextRequestId(), sessionId });
-                onToast("已请求导出");
+                onToast(t("toast.exportRequested"));
               }}
             >
               {t("detail.export")}
@@ -357,7 +357,7 @@ export function SessionDetailView({
                   sessionId,
                   cwd: meta?.cwd,
                 });
-                onToast("已请求继续会话");
+                onToast(t("toast.resumeRequested"));
               }}
             >
               {t("detail.resume")}
@@ -374,7 +374,7 @@ export function SessionDetailView({
                   copyOnly: true,
                   cwd: meta?.cwd,
                 });
-                onToast("已请求复制 Resume 命令");
+                onToast(t("toast.copyResumeRequested"));
               }}
             >
               {t("detail.copyResume")}
@@ -385,7 +385,7 @@ export function SessionDetailView({
         <div className="history-row3">
           <span className="history-meta muted tabular" title={metaTooltip}>
             {metaLine}
-            {truncated ? " · 已截断" : ""}
+            {truncated ? t("detail.truncatedSuffix") : ""}
           </span>
           <span className="detail-view-toggles">
             <span className="sort-capsule" title={t("detail.viewRenderedTip")}>
@@ -412,7 +412,7 @@ export function SessionDetailView({
                 className={sortOrder === "old" ? "on" : ""}
                 onClick={() => setSortOrder("old")}
               >
-                旧
+                {t("detail.diffOld")}
               </button>
               <span className="sep">|</span>
               <button
@@ -420,7 +420,7 @@ export function SessionDetailView({
                 className={sortOrder === "new" ? "on" : ""}
                 onClick={() => setSortOrder("new")}
               >
-                新
+                {t("detail.diffNew")}
               </button>
             </span>
           </span>
@@ -438,7 +438,7 @@ export function SessionDetailView({
               jumpMatch(e.shiftKey ? -1 : 1);
             }
           }}
-          placeholder="搜索消息…"
+          placeholder={t("detail.searchMessagesPlaceholder")}
         />
         {msgQuery.trim() ? (
           <div className="history-search-nav">
@@ -448,7 +448,7 @@ export function SessionDetailView({
             <button
               type="button"
               className="history-search-btn"
-              title="上一个匹配（Shift+Enter）"
+              title={t("detail.prevMatch")}
               disabled={matchCount === 0}
               onClick={() => jumpMatch(-1)}
             >
@@ -457,7 +457,7 @@ export function SessionDetailView({
             <button
               type="button"
               className="history-search-btn"
-              title="下一个匹配（Enter）"
+              title={t("detail.nextMatch")}
               disabled={matchCount === 0}
               onClick={() => jumpMatch(1)}
             >
@@ -468,7 +468,7 @@ export function SessionDetailView({
       </div>
 
       {loading && filteredTurns.length === 0 ? (
-        <p className="muted history-loading">加载会话…</p>
+        <p className="muted history-loading">{t("detail.loadingHistory")}</p>
       ) : null}
 
       <div className="chat-thread" ref={chatRef} onScroll={onChatScroll}>
@@ -548,7 +548,7 @@ export function SessionDetailView({
                 type="button"
                 className="session-context-dismiss"
                 title={t("detail.collapse")}
-                aria-label="收起上下文用量"
+                aria-label={t("detail.collapseContextAria")}
                 onClick={() => setContextBarDismissed(true)}
               >
                 ×
@@ -565,7 +565,7 @@ export function SessionDetailView({
                   onClick={() => setChangesFooterOpen((v) => !v)}
                 >
                   <span className="tabular session-changes-stats">
-                    {changeStats.count} 个文件已更改{" "}
+                    {t("detail.filesChanged", { count: changeStats.count })}{" "}
                     <span className="add-stat">+{changeStats.additions.toLocaleString()}</span>{" "}
                     <span className="del-stat">−{changeStats.deletions.toLocaleString()}</span>
                   </span>
@@ -577,7 +577,7 @@ export function SessionDetailView({
                       className="btn primary session-changes-diff-btn"
                       onClick={() => onViewDiff()}
                     >
-                      审查更改
+                      {t("detail.reviewChanges")}
                     </button>
                   ) : null}
                   <button
@@ -660,7 +660,7 @@ function WorkSummaryFold({
         {turns.map((turn, step) => (
           <div key={turn.turn_index} className="work-summary-step">
             <span className="work-step-label muted tabular">
-              第 {step + 1} 步
+              {t("detail.stepLabel", { n: step + 1 })}
               {turn.timestamp ? ` · ${formatWallTime(turn.timestamp)}` : ""}
             </span>
             <IntermediateStepBody
@@ -695,7 +695,7 @@ function IntermediateStepBody({
     <>
       {tools.length > 0 ? (
         <button type="button" className="tool-inline-fold" onClick={onToggleTools}>
-          运行了 {tools.length} 条命令 {toolOpen ? "∨" : ">"}
+          {t("detail.ranCommands", { n: tools.length })} {toolOpen ? "∨" : ">"}
         </button>
       ) : null}
       {toolOpen && tools.length > 0 ? (
@@ -761,7 +761,7 @@ function TurnBlock({
 
       {tools.length > 0 ? (
         <button type="button" className="tool-inline-fold" onClick={onToggleTools}>
-          运行了 {tools.length} 条命令 {toolOpen ? "∨" : ">"}
+          {t("detail.ranCommands", { n: tools.length })} {toolOpen ? "∨" : ">"}
         </button>
       ) : null}
       {toolOpen && tools.length > 0 ? (

@@ -4,6 +4,7 @@ import { nextRequestId } from "../bridge.js";
 import { ProviderGlyph } from "../components/icons.js";
 import { HighlightText } from "../lib/highlight.js";
 import { formatDate } from "../lib/format.js";
+import { t } from "../lib/i18n.js";
 import { timeAgo } from "../lib/time-ago.js";
 import type {
   FileTimelineEntry,
@@ -106,7 +107,7 @@ export function SearchView({
     <div className="search-view view-page">
       {onBack ? (
         <button type="button" className="view-back-link" onClick={onBack}>
-          ← 返回列表
+          {t("search.backToList")}
         </button>
       ) : null}
       <div className="segmented search-mode-tabs">
@@ -115,22 +116,20 @@ export function SearchView({
           className={pageMode === "fulltext" ? "seg active" : "seg"}
           onClick={() => setPageMode("fulltext")}
         >
-          全文搜索
+          {t("search.tabFulltext")}
         </button>
         <button
           type="button"
           className={pageMode === "file" ? "seg active" : "seg"}
           onClick={() => setPageMode("file")}
         >
-          按文件查会话
+          {t("search.tabByFile")}
         </button>
       </div>
 
       {pageMode === "file" ? (
         <>
-          <p className="view-lead muted">
-            查看改过某个文件的所有会话（跟随编辑器文件由宿主填入路径）。
-          </p>
+          <p className="view-lead muted">{t("search.fileLead")}</p>
           <form
             className="timeline-form"
             onSubmit={(e) => {
@@ -145,16 +144,16 @@ export function SearchView({
               className="input"
               value={file}
               onChange={(e) => setFile(e.target.value)}
-              placeholder="文件路径，如 src/App.tsx"
+              placeholder={t("search.filePlaceholder")}
             />
             <button type="submit" className="btn btn-sm primary" disabled={timelineLoading}>
-              查询
+              {t("search.query")}
             </button>
           </form>
-          {timelineLoading ? <p className="muted">加载中…</p> : null}
+          {timelineLoading ? <p className="muted">{t("search.loading")}</p> : null}
           {!timelineLoading && timelineEntries.length > 0 ? (
             <p className="muted timeline-result-meta">
-              共 {timelineEntries.length.toLocaleString()} 个会话
+              {t("search.sessionsCount", { n: timelineEntries.length.toLocaleString() })}
             </p>
           ) : null}
           <ul className="timeline-list timeline-list-scroll">
@@ -167,7 +166,7 @@ export function SearchView({
                 >
                   <ProviderGlyph provider={e.provider} size={12} />
                   <span className="timeline-title">{e.title}</span>
-                  <span className="tabular muted">{e.change_count} 次</span>
+                  <span className="tabular muted">{t("search.times", { n: e.change_count })}</span>
                   <span className="tabular muted">{timeAgo(e.last_modified)}</span>
                 </button>
               </li>
@@ -187,10 +186,10 @@ export function SearchView({
               className="input search-input"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="搜索会话标题、预览、正文…"
+              placeholder={t("search.inputPlaceholder")}
             />
             <button type="submit" className="btn primary" disabled={loading}>
-              {loading ? "搜索中…" : "搜索"}
+              {loading ? t("search.searching") : t("search.searchBtn")}
             </button>
           </form>
 
@@ -217,7 +216,7 @@ export function SearchView({
               onChange={(e) => setTool(e.target.value as ProviderId | "")}
               aria-label="Provider"
             >
-              <option value="">全部 Provider</option>
+              <option value="">{t("search.allProviders")}</option>
               {PRIMARY_PROVIDER_IDS.map((p) => (
                 <option key={p} value={p}>
                   {p}
@@ -228,19 +227,19 @@ export function SearchView({
               className="input"
               value={cwd}
               onChange={(e) => setCwd(e.target.value)}
-              placeholder="cwd 筛选"
+              placeholder={t("search.cwdPlaceholder")}
             />
             <select
               className="input select"
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value)}
-              aria-label="时间范围"
-              title="客户端筛选 last_modified"
+              aria-label={t("search.timeAria")}
+              title={t("search.timeTitle")}
             >
-              <option value="">不限时间</option>
-              <option value="24h">24 小时内</option>
-              <option value="7d">7 天内</option>
-              <option value="30d">30 天内</option>
+              <option value="">{t("search.timeAny")}</option>
+              <option value="24h">{t("search.time24h")}</option>
+              <option value="7d">{t("search.time7d")}</option>
+              <option value="30d">{t("search.time30d")}</option>
             </select>
           </div>
 
@@ -248,7 +247,7 @@ export function SearchView({
 
           {!loading && query.trim() ? (
             <p className="muted search-result-meta">
-              {filtered.length} 条结果
+              {t("search.resultsCount", { n: filtered.length })}
               {elapsedMs != null ? ` · ${Math.round(elapsedMs)} ms` : ""}
             </p>
           ) : null}
@@ -286,7 +285,7 @@ export function SearchView({
               disabled={loading}
               onClick={() => runSearch(nextCursor, true)}
             >
-              加载更多
+              {t("search.loadMore")}
             </button>
           ) : null}
         </>

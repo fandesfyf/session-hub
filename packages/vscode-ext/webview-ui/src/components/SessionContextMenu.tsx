@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { t } from "../lib/i18n.js";
 
 export type SessionContextMenuHandlers = {
   onRename: () => void;
@@ -27,6 +28,7 @@ export function SessionContextMenu({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const deleteLabel = t("ctx.delete");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -69,14 +71,14 @@ export function SessionContextMenu({
   }, [x, y, deleteConfirm]);
 
   const items: Array<{ label: string; action: () => void; danger?: boolean }> = [
-    { label: "重命名", action: handlers.onRename },
-    { label: pinned ? "取消置顶" : "置顶", action: handlers.onPinToggle },
-    { label: "归档", action: handlers.onArchive },
-    { label: "隐藏", action: handlers.onHide },
-    { label: "删除", action: () => setDeleteConfirm(true), danger: true },
-    { label: "导出 Markdown", action: handlers.onExport },
-    { label: "复制 Resume 命令", action: handlers.onCopyResume },
-    { label: "复制会话 ID", action: handlers.onCopyId },
+    { label: t("detail.rename"), action: handlers.onRename },
+    { label: pinned ? t("ctx.unpin") : t("detail.pin"), action: handlers.onPinToggle },
+    { label: t("ctx.archive"), action: handlers.onArchive },
+    { label: t("ctx.hide"), action: handlers.onHide },
+    { label: deleteLabel, action: () => setDeleteConfirm(true), danger: true },
+    { label: t("ctx.exportMarkdown"), action: handlers.onExport },
+    { label: t("ctx.copyResume"), action: handlers.onCopyResume },
+    { label: t("ctx.copySessionId"), action: handlers.onCopyId },
   ];
 
   return createPortal(
@@ -88,8 +90,8 @@ export function SessionContextMenu({
       onContextMenu={(e) => e.preventDefault()}
     >
       {deleteConfirm ? (
-        <div className="session-ctx-delete-confirm" role="group" aria-label="确认删除">
-          <p className="session-ctx-delete-prompt">确认删除此会话？不可撤销。</p>
+        <div className="session-ctx-delete-confirm" role="group" aria-label={t("ctx.deleteConfirmAria")}>
+          <p className="session-ctx-delete-prompt">{t("ctx.deleteConfirm")}</p>
           <div className="session-ctx-delete-actions">
             <button
               type="button"
@@ -99,14 +101,14 @@ export function SessionContextMenu({
                 onClose();
               }}
             >
-              删除
+              {deleteLabel}
             </button>
             <button
               type="button"
               className="session-ctx-item"
               onClick={() => setDeleteConfirm(false)}
             >
-              取消
+              {t("ctx.cancel")}
             </button>
           </div>
         </div>
@@ -119,7 +121,7 @@ export function SessionContextMenu({
             className={item.danger ? "session-ctx-item danger" : "session-ctx-item"}
             onClick={() => {
               item.action();
-              if (item.label !== "删除") onClose();
+              if (item.label !== deleteLabel) onClose();
             }}
           >
             {item.label}

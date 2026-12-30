@@ -132,12 +132,12 @@
           "id": "sessionHub.sessions",
           "name": "%sessionHub.view.sessions%",
           "type": "webview",
-          "contextualTitle": "Session Hub"
+          "contextualTitle": "%sessionHub.view.sessions.contextualTitle%"
         },
         {
           "id": "sessionHub.timeline",
           "name": "%sessionHub.view.timeline%",
-          "contextualTitle": "File Timeline"
+          "contextualTitle": "%sessionHub.view.timeline.contextualTitle%"
         }
       ]
     },
@@ -162,8 +162,8 @@
       },
       {
         "command": "session-hub.openSession",
-        "title": "Open Session",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.openSession%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.refreshIndex",
@@ -179,13 +179,13 @@
       },
       {
         "command": "session-hub.filterProvider",
-        "title": "Filter by Provider",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.filterProvider%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.filterKeyword",
-        "title": "Filter by Keyword",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.filterKeyword%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.resumeInTerminal",
@@ -195,48 +195,48 @@
       },
       {
         "command": "session-hub.copyResumeCommand",
-        "title": "Copy Resume Command",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.copyResumeCommand%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.exportMarkdown",
-        "title": "Export Markdown",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.exportMarkdown%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.archiveSession",
-        "title": "Archive Session",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.archiveSession%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.pinSession",
-        "title": "Pin Session",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.pinSession%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.unpinSession",
-        "title": "Unpin Session",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.unpinSession%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.hideSession",
-        "title": "Hide Session",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.hideSession%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.unhideSession",
-        "title": "Unhide Session",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.unhideSession%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.renameSession",
-        "title": "Rename Session",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.renameSession%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.deleteSession",
-        "title": "Delete Session",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.deleteSession%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.installMcp",
@@ -255,13 +255,13 @@
       },
       {
         "command": "session-hub.reconnectDaemon",
-        "title": "Session Hub: Reconnect Daemon",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.reconnectDaemon%",
+        "category": "%sessionHub.category%"
       },
       {
         "command": "session-hub.showVersion",
-        "title": "Show Version",
-        "category": "Session Hub"
+        "title": "%sessionHub.command.showVersion%",
+        "category": "%sessionHub.category%"
       }
     ],
     "menus": {
