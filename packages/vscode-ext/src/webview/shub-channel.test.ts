@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { inspectShubChannel } from "./shub-channel.js";
 
 describe("inspectShubChannel", () => {
-  it("detects workspace dev shub and skips repo symlink when looking for release", () => {
+  it("detects workspace dev shub and release shub on PATH", () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sh-channel-"));
     try {
       const repoBin = path.join(tmp, "repo", "packages", "cli", "bin", "shub");
@@ -18,24 +18,26 @@ describe("inspectShubChannel", () => {
 
       const devLinkDir = path.join(tmp, "bin-dev");
       fs.mkdirSync(devLinkDir, { recursive: true });
-      fs.symlinkSync(repoBin, path.join(devLinkDir, "shub"));
+      const devEntry = process.platform === "win32" ? repoDist : path.join(devLinkDir, "shub");
+      if (process.platform !== "win32") {
+        fs.symlinkSync(repoBin, devEntry);
+      }
 
       const relDir = path.join(tmp, "bin-rel");
       fs.mkdirSync(relDir, { recursive: true });
-      const relBin = path.join(relDir, "shub");
-      fs.writeFileSync(relBin, "#!/usr/bin/env node\n");
+      const relBin = path.join(relDir, process.platform === "win32" ? "shub.cmd" : "shub");
+      fs.writeFileSync(relBin, process.platform === "win32" ? "@echo off\n" : "#!/usr/bin/env node\n");
 
-      const pathEnv = `${devLinkDir}:${relDir}`;
+      const pathEnv = `${devLinkDir}${path.delimiter}${relDir}`;
       const info = inspectShubChannel({
         configuredPath: "",
-        activePath: path.join(devLinkDir, "shub"),
+        activePath: devEntry,
         workspaceFolders: [path.join(tmp, "repo")],
         pathEnv,
-        platform: "linux",
       });
       expect(info.channel).toBe("dev");
       expect(info.devAvailable).toBe(true);
-      expect(info.devPath).toBe(repoBin);
+      expect(info.devPath).toBe(process.platform === "win32" ? repoDist : repoBin);
       expect(info.releaseAvailable).toBe(true);
       expect(info.releasePath).toBe(relBin);
 
@@ -44,7 +46,6 @@ describe("inspectShubChannel", () => {
         activePath: relBin,
         workspaceFolders: [path.join(tmp, "repo")],
         pathEnv,
-        platform: "linux",
       });
       expect(relInfo.channel).toBe("release");
     } finally {
@@ -54,11 +55,10 @@ describe("inspectShubChannel", () => {
 
   it("classifies unrelated configured path as custom", () => {
     const info = inspectShubChannel({
-      configuredPath: "/opt/custom/my-shub",
-      activePath: "/opt/custom/my-shub",
+      configuredPath: path.join(os.tmpdir(), "custom-my-shub"),
+      activePath: path.join(os.tmpdir(), "custom-my-shub"),
       workspaceFolders: [],
       pathEnv: "",
-      platform: "linux",
     });
     expect(info.channel).toBe("custom");
     expect(info.devAvailable).toBe(false);
