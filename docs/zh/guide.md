@@ -23,9 +23,9 @@ shub install-skill --target cursor
 | **Open VSX** | 上架进行中，发布前请用 Releases |
 
 ```bash
-code --install-extension session-hub-0.1.8.vsix --force
+code --install-extension session-hub-0.1.9.vsix --force
 # 或
-cursor --install-extension session-hub-0.1.8.vsix --force
+cursor --install-extension session-hub-0.1.9.vsix --force
 ```
 
 若 IDE 进程找不到 `shub`，在设置里配置 `sessionHub.shubPath` 后 **Reload Window**。

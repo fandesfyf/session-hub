@@ -23,9 +23,9 @@ Supported MCP install targets: `cursor`, `claude`, `codex`, `all`.
 | **Open VSX** | Listing in progress — use Releases until published |
 
 ```bash
-code --install-extension session-hub-0.1.8.vsix --force
+code --install-extension session-hub-0.1.9.vsix --force
 # or
-cursor --install-extension session-hub-0.1.8.vsix --force
+cursor --install-extension session-hub-0.1.9.vsix --force
 ```
 
 Set `sessionHub.shubPath` if `shub` is not on the IDE's PATH, then reload the window.
