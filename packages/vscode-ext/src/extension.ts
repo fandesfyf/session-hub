@@ -2,6 +2,10 @@ import * as vscode from "vscode";
 
 import { registerCommands } from "./commands.js";
 import { DaemonClient, resolveShubExecutable } from "./daemon-client.js";
+import {
+  isShubMissingError,
+  promptInstallShubInTerminal,
+} from "./lib/shub-install-prompt.js";
 import { SessionMetaStore } from "./session-meta-store.js";
 import { TimelineTreeProvider } from "./views/timeline-tree.js";
 import { SessionHubStatusBar } from "./views/status-bar.js";
@@ -77,6 +81,10 @@ export function activate(context: vscode.ExtensionContext): void {
       void statusBar.refresh();
     },
     (e: unknown) => {
+      if (isShubMissingError(e)) {
+        void promptInstallShubInTerminal(context);
+        return;
+      }
       const msg = e instanceof Error ? e.message : String(e);
       void vscode.window.showWarningMessage(
         `Session Hub daemon not ready: ${msg}`,
