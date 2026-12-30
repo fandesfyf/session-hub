@@ -25,7 +25,7 @@ describe("inspectShubChannel", () => {
       const relBin = path.join(relDir, "shub");
       fs.writeFileSync(relBin, "#!/usr/bin/env node\n");
 
-      const pathEnv = `${devLinkDir}${path.delimiter}${relDir}`;
+      const pathEnv = `${devLinkDir}:${relDir}`;
       const info = inspectShubChannel({
         configuredPath: "",
         activePath: path.join(devLinkDir, "shub"),
