@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.6] - 2026-12-30
+
+### Added & Improved
+
+- **Optional MCP session management tools (default read-only)**: added `export_session_markdown` (always registered; returns Markdown text, `output_path` requires write mode) and write-gated `rename_session`, `pin_session`, `hide_session` (enabled only with `--enable-write-tools` or `SESSION_HUB_ENABLE_WRITE_TOOLS=1`; updates SQLite metadata only, never provider JSONL).
+- **Bundled `session-handoff` Agent Skill**: added `skills/session-handoff/SKILL.md` for distilling cross-CLI handoff notes; updated `copy-skill-asset.mjs` and `shub install-skill` to bundle and install all skills.
+- **Precision MCP search filters**: added optional `model`, `tool_name`, `since`, `until`, and `has_error` filters to `search_sessions` and `grep_sessions`.
+- **MCP Resources & Prompts**: registered `session://recent`, template `session://{session_id}/changes`, and prompts `resume-last-task` and `weekly-summary`.
+- **In-extension & site documentation**: added a built-in Skills & MCP reference card in Settings (`SetupView.tsx`, bilingual), and updated `README`, extension `README`, and VitePress guides with complete Skills usage and MCP reference tables.
+- **CI**: added a post-build check verifying bundled skills in `packages/cli/assets/skills/`.
+
 ## [0.1.5] - 2026-12-29
 
 ### Added & Improved
@@ -69,6 +80,7 @@ First stable release of **session-hub**: local, offline, cross-CLI AI coding ses
 
 - `@session-hub/core`, `@session-hub/cli`, `@session-hub/mcp-server`, and marketplace VSIX `session-hub` **0.1.0**.
 
+[0.1.6]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.6
 [0.1.5]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.5
 [0.1.4]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.4
 [0.1.3]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.3
