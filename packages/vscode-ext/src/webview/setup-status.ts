@@ -23,11 +23,23 @@ function claudeDesktopMcpPath(): string {
   return path.join(home, ".config", "Claude", "claude_desktop_config.json");
 }
 
+export const BUNDLED_SKILL_IDS = ["session-hub", "session-handoff"] as const;
+export type BundledSkillId = (typeof BUNDLED_SKILL_IDS)[number];
+
+export type SetupSingleTarget = "cursor" | "claude" | "codex";
+
+export interface SetupSkillStatus {
+  id: BundledSkillId;
+  installed: boolean;
+  path: string;
+}
+
 export interface TargetSetupFlags {
   mcpInstalled: boolean;
   mcpPath: string;
   skillInstalled: boolean;
   skillPath: string;
+  skills: SetupSkillStatus[];
 }
 
 export interface SetupVersionInfo {
@@ -87,34 +99,130 @@ function fileExists(dest: string): boolean {
   }
 }
 
+function skillDirFor(target: SetupSingleTarget, skillId: BundledSkillId): string {
+  const home = os.homedir();
+  const root =
+    target === "cursor"
+      ? path.join(home, ".cursor", "skills")
+      : target === "claude"
+        ? path.join(home, ".claude", "skills")
+        : path.join(home, ".codex", "skills");
+  return path.join(root, skillId);
+}
+
+function collectSkills(target: SetupSingleTarget): SetupSkillStatus[] {
+  return BUNDLED_SKILL_IDS.map((id) => {
+    const filePath = path.join(skillDirFor(target, id), "SKILL.md");
+    return {
+      id,
+      installed: fileExists(filePath),
+      path: filePath,
+    };
+  });
+}
+
+function mcpConfigPathFor(target: SetupSingleTarget): string {
+  const home = os.homedir();
+  if (target === "cursor") {
+    return path.join(home, ".cursor", "mcp.json");
+  }
+  if (target === "claude") {
+    return claudeDesktopMcpPath();
+  }
+  return path.join(home, ".codex", "config.toml");
+}
+
+/** Removes only the `session-hub` entry from a client MCP config. */
+export function removeSessionHubMcp(target: SetupSingleTarget): {
+  configPath: string;
+  removed: boolean;
+} {
+  const configPath = mcpConfigPathFor(target);
+  const text = readText(configPath);
+  if (!text) {
+    return { configPath, removed: false };
+  }
+  if (target === "codex") {
+    const lines = text.split("\n");
+    const out: string[] = [];
+    let skipping = false;
+    let removed = false;
+    for (const line of lines) {
+      const m = /^\[([^\]]+)\]\s*$/.exec(line.trim());
+      if (m) {
+        const header = m[1]!;
+        if (
+          header === "mcp_servers.session-hub" ||
+          header === "mcp_servers.session-hub.env"
+        ) {
+          skipping = true;
+          removed = true;
+          continue;
+        }
+        skipping = false;
+      }
+      if (!skipping) {
+        out.push(line);
+      }
+    }
+    if (removed) {
+      const next = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+      fs.writeFileSync(configPath, next ? `${next}\n` : "", "utf8");
+    }
+    return { configPath, removed };
+  }
+  try {
+    const data = JSON.parse(text) as Record<string, unknown>;
+    const servers = data.mcpServers as Record<string, unknown> | undefined;
+    if (!servers || !("session-hub" in servers)) {
+      return { configPath, removed: false };
+    }
+    const nextServers = { ...servers };
+    delete nextServers["session-hub"];
+    const next = { ...data, mcpServers: nextServers };
+    fs.writeFileSync(configPath, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    return { configPath, removed: true };
+  } catch {
+    return { configPath, removed: false };
+  }
+}
+
+/** Removes a single bundled skill directory for the given target. */
+export function removeSessionHubSkill(
+  target: SetupSingleTarget,
+  skillId: BundledSkillId,
+): { dest: string; removed: boolean } {
+  const dir = skillDirFor(target, skillId);
+  if (!fileExists(dir)) {
+    return { dest: dir, removed: false };
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { dest: dir, removed: true };
+}
+
 /** Checks local MCP + Skill install state (read-only). */
 export function collectSetupStatus(): SetupTargetsStatus {
-  const home = os.homedir();
-  const cursorMcpPath = path.join(home, ".cursor", "mcp.json");
-  const cursorSkillPath = path.join(home, ".cursor", "skills", "session-hub", "SKILL.md");
-  const claudeMcpPath = claudeDesktopMcpPath();
-  const claudeSkillPath = path.join(home, ".claude", "skills", "session-hub", "SKILL.md");
-  const codexMcpPath = path.join(home, ".codex", "config.toml");
-  const codexSkillPath = path.join(home, ".codex", "skills", "session-hub", "SKILL.md");
+  const buildTarget = (target: SetupSingleTarget): TargetSetupFlags => {
+    const mcpPath = mcpConfigPathFor(target);
+    const mcpInstalled =
+      target === "codex"
+        ? codexTomlHasSessionHubMcp(mcpPath)
+        : jsonHasSessionHubMcp(mcpPath);
+    const skills = collectSkills(target);
+    const skillPath =
+      skills[0]?.path ?? path.join(skillDirFor(target, "session-hub"), "SKILL.md");
+    return {
+      mcpInstalled,
+      mcpPath,
+      skillInstalled: skills.some((s) => s.installed),
+      skillPath,
+      skills,
+    };
+  };
 
   return {
-    cursor: {
-      mcpInstalled: jsonHasSessionHubMcp(cursorMcpPath),
-      mcpPath: cursorMcpPath,
-      skillInstalled: fileExists(cursorSkillPath),
-      skillPath: cursorSkillPath,
-    },
-    claude: {
-      mcpInstalled: jsonHasSessionHubMcp(claudeMcpPath),
-      mcpPath: claudeMcpPath,
-      skillInstalled: fileExists(claudeSkillPath),
-      skillPath: claudeSkillPath,
-    },
-    codex: {
-      mcpInstalled: codexTomlHasSessionHubMcp(codexMcpPath),
-      mcpPath: codexMcpPath,
-      skillInstalled: fileExists(codexSkillPath),
-      skillPath: codexSkillPath,
-    },
+    cursor: buildTarget("cursor"),
+    claude: buildTarget("claude"),
+    codex: buildTarget("codex"),
   };
 }

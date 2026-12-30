@@ -61,9 +61,21 @@ export type UiExtensionMessage =
       target: "cursor" | "claude" | "codex" | "all";
     }
   | {
+      type: "setup/remove-mcp";
+      requestId?: string;
+      target: "cursor" | "claude" | "codex";
+    }
+  | {
       type: "setup/install-skill";
       requestId?: string;
       target: "cursor" | "claude" | "codex" | "all";
+      skillId?: "session-hub" | "session-handoff";
+    }
+  | {
+      type: "setup/remove-skill";
+      requestId?: string;
+      target: "cursor" | "claude" | "codex";
+      skillId: "session-hub" | "session-handoff";
     }
   | { type: "setup/install-all"; requestId?: string }
   | { type: "daemon/restart"; requestId?: string }
@@ -176,12 +188,40 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
         }
         break;
       }
+      case "setup/remove-mcp": {
+        const target = parseInstallTarget(o.target);
+        if (target && target !== "all") {
+          return {
+            kind: "extension",
+            message: { type: "setup/remove-mcp", requestId, target },
+          };
+        }
+        break;
+      }
       case "setup/install-skill": {
         const target = parseInstallTarget(o.target);
+        const skillId =
+          o.skillId === "session-hub" || o.skillId === "session-handoff"
+            ? o.skillId
+            : undefined;
         if (target) {
           return {
             kind: "extension",
-            message: { type: "setup/install-skill", requestId, target },
+            message: { type: "setup/install-skill", requestId, target, skillId },
+          };
+        }
+        break;
+      }
+      case "setup/remove-skill": {
+        const target = parseInstallTarget(o.target);
+        const skillId =
+          o.skillId === "session-hub" || o.skillId === "session-handoff"
+            ? o.skillId
+            : undefined;
+        if (target && target !== "all" && skillId) {
+          return {
+            kind: "extension",
+            message: { type: "setup/remove-skill", requestId, target, skillId },
           };
         }
         break;

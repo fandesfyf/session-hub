@@ -43,6 +43,8 @@ import {
 import { getExtensionBuildMeta } from "../ext-build-meta.js";
 import {
   collectSetupStatus,
+  removeSessionHubMcp,
+  removeSessionHubSkill,
   type SetupStatusPayload,
   type SetupVersionInfo,
 } from "./setup-status.js";
@@ -340,13 +342,25 @@ export class SessionHubMessageHost {
         await this.postSetupStatus(msg.requestId);
         break;
       }
+      case "setup/remove-mcp": {
+        const res = removeSessionHubMcp(msg.target);
+        this.deps.post({
+          type: "ui/toast",
+          requestId: msg.requestId,
+          message: res.removed
+            ? `已从 ${msg.target} 移除 session-hub MCP`
+            : `${msg.target} 中未配置 session-hub MCP`,
+        });
+        await this.postSetupStatus(msg.requestId);
+        break;
+      }
       case "setup/install-skill": {
-        const { code, output } = await runShubCli(this.deps.context, [
-          "install-skill",
-          "--target",
-          msg.target,
-          "--json",
-        ]);
+        const cliArgs = ["install-skill", "--target", msg.target];
+        if (msg.skillId) {
+          cliArgs.push("--skill", msg.skillId);
+        }
+        cliArgs.push("--json");
+        const { code, output } = await runShubCli(this.deps.context, cliArgs);
         if (code !== 0) {
           throw new Error(output || `install-skill failed (${String(code)})`);
         }
@@ -354,6 +368,18 @@ export class SessionHubMessageHost {
           type: "ui/toast",
           requestId: msg.requestId,
           message: summarizeInstallSkillOutput(output),
+        });
+        await this.postSetupStatus(msg.requestId);
+        break;
+      }
+      case "setup/remove-skill": {
+        const res = removeSessionHubSkill(msg.target, msg.skillId);
+        this.deps.post({
+          type: "ui/toast",
+          requestId: msg.requestId,
+          message: res.removed
+            ? `已从 ${msg.target} 移除 skill ${msg.skillId}`
+            : `${msg.target} 中未安装 skill ${msg.skillId}`,
         });
         await this.postSetupStatus(msg.requestId);
         break;
