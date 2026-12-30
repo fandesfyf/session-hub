@@ -5,9 +5,12 @@ import { DaemonClient, resolveShubExecutable } from "./daemon-client.js";
 import { getExtensionBuildMeta } from "./ext-build-meta.js";
 import {
   isShubMissingError,
+  promptInstallMcpAndSkillsIfMissing,
   promptInstallShubInTerminal,
   promptVersionMismatch,
 } from "./lib/shub-install-prompt.js";
+import { runShubCli } from "./lib/shub-cli.js";
+import { collectSetupStatus } from "./webview/setup-status.js";
 import { SessionMetaStore } from "./session-meta-store.js";
 import { TimelineTreeProvider } from "./views/timeline-tree.js";
 import { SessionHubStatusBar } from "./views/status-bar.js";
@@ -98,9 +101,41 @@ export function activate(context: vscode.ExtensionContext): void {
               void statusBar.refresh();
             },
           );
+          return;
         }
       } catch {
         /* ignore health probe failure during startup */
+      }
+      try {
+        const st = collectSetupStatus();
+        const anyInstalled =
+          st.cursor.mcpInstalled ||
+          st.claude.mcpInstalled ||
+          st.codex.mcpInstalled ||
+          st.cursor.skillInstalled ||
+          st.claude.skillInstalled ||
+          st.codex.skillInstalled;
+        void promptInstallMcpAndSkillsIfMissing(
+          context,
+          anyInstalled,
+          async () => {
+            const mcpRes = await runShubCli(context, ["install-mcp", "--target", "all", "--json"]);
+            const skillRes = await runShubCli(context, ["install-skill", "--target", "all", "--json"]);
+            if (mcpRes.code !== 0 || skillRes.code !== 0) {
+              throw new Error(mcpRes.output || skillRes.output || "install failed");
+            }
+            void vscode.window.showInformationMessage(
+              (vscode.env.language ?? "").toLowerCase().startsWith("zh")
+                ? "已为 Cursor / Claude / Codex 安装 Session Hub MCP 与 Skills"
+                : "Installed Session Hub MCP & Skills for Cursor / Claude / Codex",
+            );
+          },
+          async () => {
+            await vscode.commands.executeCommand("session-hub.openPanel");
+          },
+        );
+      } catch {
+        /* ignore setup status probe failure */
       }
     },
     (e: unknown) => {

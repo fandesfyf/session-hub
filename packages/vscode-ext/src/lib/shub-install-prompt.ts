@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import type { VersionTriple } from "@session-hub/core";
 
 const DISMISS_KEY = "sessionHub.dismissShubInstallPrompt";
+const DISMISS_MCP_SKILL_KEY = "sessionHub.dismissMcpSkillInstallPrompt";
 
 export function installShubArgs(version?: string): string[] {
   const clean = version?.trim();
@@ -258,5 +259,60 @@ export async function promptVersionMismatch(
     await installShubWithProgress(extension.version, onRestartDaemon);
   } else if (choice === restartBtn) {
     await onRestartDaemon();
+  }
+}
+
+let promptedMcpSkillThisSession = false;
+
+export async function promptInstallMcpAndSkillsIfMissing(
+  context: vscode.ExtensionContext,
+  isAnyInstalled: boolean,
+  onInstallAll: () => Promise<void>,
+  onOpenSettings: () => Promise<void>,
+): Promise<void> {
+  if (
+    isAnyInstalled ||
+    promptedMcpSkillThisSession ||
+    context.globalState.get<boolean>(DISMISS_MCP_SKILL_KEY)
+  ) {
+    return;
+  }
+  promptedMcpSkillThisSession = true;
+  const isZh = isZhLocale();
+  const message = isZh
+    ? "尚未为本地 AI 工具安装 Session Hub MCP 与 Skills，是否立即配置？"
+    : "Session Hub MCP & Skills are not installed for any local AI client yet. Install now?";
+  const installBtn = isZh ? "一键安装" : "Install All";
+  const settingsBtn = isZh ? "打开设置" : "Open Settings";
+  const dismissBtn = isZh ? "暂不" : "Dismiss";
+
+  const choice = await vscode.window.showInformationMessage(
+    message,
+    installBtn,
+    settingsBtn,
+    dismissBtn,
+  );
+  if (choice === installBtn) {
+    await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: isZh
+          ? "Session Hub：正在安装 MCP 与 Skills"
+          : "Session Hub: Installing MCP & Skills",
+        cancellable: false,
+      },
+      async (progress) => {
+        progress.report({
+          message: isZh
+            ? "正在配置 Cursor / Claude / Codex…"
+            : "Configuring Cursor / Claude / Codex…",
+        });
+        await onInstallAll();
+      },
+    );
+  } else if (choice === settingsBtn) {
+    await onOpenSettings();
+  } else if (choice === dismissBtn) {
+    await context.globalState.update(DISMISS_MCP_SKILL_KEY, true);
   }
 }
