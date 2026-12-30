@@ -87,9 +87,11 @@ export function inspectShubChannel(input: {
   platform?: NodeJS.Platform;
 }): ShubChannelInfo {
   const configuredPath = input.configuredPath.trim();
-  const activePath = input.activePath.trim();
+  const rawActivePath = input.activePath.trim();
   const devPath = findWorkspaceDevShub(input.workspaceFolders, input.platform);
   const releasePath = findReleaseShubOnPath(input.pathEnv, input.platform);
+  const activePath =
+    rawActivePath === "shub" && releasePath ? releasePath : rawActivePath;
 
   let channel: ShubChannel = "auto";
   if (configuredPath.length > 0) {
