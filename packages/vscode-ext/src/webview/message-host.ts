@@ -41,6 +41,8 @@ import {
   type EnrichedSessionRow,
 } from "./sessions-enrich.js";
 import { getExtensionBuildMeta } from "../ext-build-meta.js";
+import { resolveShub } from "../lib/shub-cli.js";
+import { inspectShubChannel } from "./shub-channel.js";
 import {
   collectSetupStatus,
   removeSessionHubMcp,
@@ -264,11 +266,22 @@ export class SessionHubMessageHost {
   private async postSetupStatus(requestId?: string): Promise<void> {
     const base = collectSetupStatus();
     const extension = getExtensionBuildMeta();
+    const cfg = vscode.workspace.getConfiguration("sessionHub");
+    const configuredPath = cfg.get<string>("shubPath") ?? "";
+    const activePath = resolveShub(this.deps.context);
+    const workspaceFolders =
+      vscode.workspace.workspaceFolders?.map((f) => f.uri.fsPath) ?? [];
+    const shubChannel = inspectShubChannel({
+      configuredPath,
+      activePath,
+      workspaceFolders,
+    });
     const versionInfo: SetupVersionInfo = {
       extension,
       daemon: null,
       daemonConnected: false,
       mismatch: false,
+      shubChannel,
     };
     try {
       const health = await this.deps.daemon.health();
@@ -407,6 +420,61 @@ export class SessionHubMessageHost {
           type: "ui/toast",
           requestId: msg.requestId,
           message: `${summarizeInstallMcpOutput(mcpRes.output)}；${summarizeInstallSkillOutput(skillRes.output)}`,
+        });
+        await this.postSetupStatus(msg.requestId);
+        break;
+      }
+      case "setup/switch-shub": {
+        const cfg = vscode.workspace.getConfiguration("sessionHub");
+        const configuredPath = cfg.get<string>("shubPath") ?? "";
+        const activePath = resolveShub(this.deps.context);
+        const workspaceFolders =
+          vscode.workspace.workspaceFolders?.map((f) => f.uri.fsPath) ?? [];
+        const info = inspectShubChannel({
+          configuredPath,
+          activePath,
+          workspaceFolders,
+        });
+        let nextValue = "";
+        let label = "自动检测";
+        if (msg.mode === "dev") {
+          if (!info.devAvailable || !info.devPath) {
+            throw new Error(
+              "未检测到已构建的工作区开发版 shub（请先打开 session-hub 仓库并执行 pnpm build）",
+            );
+          }
+          nextValue = info.devPath;
+          label = `开发版 (${nextValue})`;
+        } else if (msg.mode === "release") {
+          if (!info.releaseAvailable || !info.releasePath) {
+            throw new Error(
+              "未在 PATH 中检测到非仓库的 npm 发行版 shub（请先执行 npm install -g @session-hub/cli）",
+            );
+          }
+          nextValue = info.releasePath;
+          label = `发行版 (${nextValue})`;
+        }
+        const ok = await vscode.window.showWarningMessage(
+          `将把 sessionHub.shubPath 切换为 ${label}，并重启后台守护进程。`,
+          { modal: true },
+          "确认切换",
+        );
+        if (ok !== "确认切换") {
+          break;
+        }
+        await cfg.update("shubPath", nextValue, vscode.ConfigurationTarget.Global);
+        await this.deps.daemon.restart();
+        this.deps.post({
+          type: "ready",
+          daemonConnected: true,
+          requestId: msg.requestId,
+          mode: this.deps.mode,
+          locale: vscode.env.language,
+        });
+        this.deps.post({
+          type: "ui/toast",
+          requestId: msg.requestId,
+          message: `已切换 sessionHub.shubPath → ${label} 并重启守护进程`,
         });
         await this.postSetupStatus(msg.requestId);
         break;

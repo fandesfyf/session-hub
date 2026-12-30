@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import type { VersionTriple } from "@session-hub/core";
+import type { ShubChannelInfo } from "./shub-channel.js";
 
 function claudeDesktopMcpPath(): string {
   const home = os.homedir();
@@ -47,6 +48,7 @@ export interface SetupVersionInfo {
   daemon: VersionTriple | null;
   daemonConnected: boolean;
   mismatch: boolean;
+  shubChannel?: ShubChannelInfo;
 }
 
 export interface SetupTargetsStatus {

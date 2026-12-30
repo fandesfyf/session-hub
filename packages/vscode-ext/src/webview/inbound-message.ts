@@ -81,6 +81,11 @@ export type UiExtensionMessage =
   | { type: "daemon/restart"; requestId?: string }
   | { type: "daemon/reconnect"; requestId?: string }
   | {
+      type: "setup/switch-shub";
+      requestId?: string;
+      mode: "dev" | "release" | "auto";
+    }
+  | {
       type: "panel/open";
       requestId?: string;
       view: PanelView;
@@ -230,6 +235,16 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
         return { kind: "extension", message: { type: "setup/install-all", requestId } };
       case "daemon/restart":
         return { kind: "extension", message: { type: "daemon/restart", requestId } };
+      case "setup/switch-shub": {
+        const mode = o.mode;
+        if (mode === "dev" || mode === "release" || mode === "auto") {
+          return {
+            kind: "extension",
+            message: { type: "setup/switch-shub", requestId, mode },
+          };
+        }
+        break;
+      }
       case "daemon/reconnect":
         return { kind: "extension", message: { type: "daemon/reconnect", requestId } };
       case "panel/open": {
