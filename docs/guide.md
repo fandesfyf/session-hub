@@ -40,6 +40,33 @@ shub grep "MODULE_NOT_FOUND" --limit 5
 shub timeline ./README.md
 ```
 
+## Extension usage tips
+
+- **Sessions**: group by workspace path (default), none, provider, or model; hover a row to copy its `cd '...' && <resume>` command.
+- **Session detail**: switch between **Rendered** (Markdown + folded thinking) and **Raw** text; search inside a session with live highlight, `1 / N` counter, and `Enter` / `Shift+Enter` wrap-around navigation.
+- **Dashboard**: switch `7d` / `30d` / `All` instantly (cached per timeframe); hover anywhere on the activity trend plot for detailed daily stats.
+- **Settings**: view extension vs daemon version & build commit SHA, restart the background daemon, and install MCP + bundled Agent Skills.
+
+## Built-in Agent Skills
+
+`shub install-skill --target cursor|claude|codex|all` installs **all** bundled skills into `~/.cursor/skills/`, `~/.claude/skills/`, or `~/.codex/skills/`:
+
+| Skill | Purpose | Typical prompt |
+| --- | --- | --- |
+| `session-hub` | Search and recover local cross-CLI session history via MCP, with `<session_history untrusted="true">` safety rules. | "Find the last Codex session in this repo and summarize what changed." |
+| `session-handoff` | Distill a long session into **Context → Decisions → Changed Files → Pitfalls → Next Steps** for cross-CLI handoff or `.memory/`. | "Summarize our previous session into a handoff note under `.memory/`." |
+
+## MCP Tools, Resources & Prompts
+
+| Category | Name | Notes |
+| --- | --- | --- |
+| Read-only tools | `list_recent_sessions`, `search_sessions`, `get_context`, `get_session`, `grep_sessions`, `get_session_changes`, `get_file_sessions` | Default mode; no 7-day or 30-turn cap. |
+| Precision filters | `model`, `tool_name`, `since`, `until`, `has_error` | Optional parameters on `search_sessions` and `grep_sessions`. |
+| Export tool | `export_session_markdown` | Always registered; returns Markdown text (`output_path` requires write mode). |
+| Opt-in write tools | `rename_session`, `pin_session`, `hide_session` | Registered only with `--enable-write-tools` or `SESSION_HUB_ENABLE_WRITE_TOOLS=1`; updates SQLite metadata only. |
+| Resources | `session://recent`, `session://{session_id}/changes` | Use `encodeURIComponent(sessionId)` when the ID contains `:`. |
+| Prompts | `resume-last-task`, `weekly-summary` | Reusable prompt templates wrapping historical data as untrusted. |
+
 ## Next steps
 
 - [Architecture & security](/zh/architecture)

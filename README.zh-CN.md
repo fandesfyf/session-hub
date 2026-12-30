@@ -63,14 +63,15 @@ pnpm install:ext
 
 - **多数据源只读索引**：原生支持 `cursor`、`codex`、`claude`、`antigravity`、`grok`（预留 `opencode`、`zcode`、`dsh`、`copilot`）。
 - **中英文全文搜索**：SQLite WAL + FTS5 `trigram` 分词，短词自动回退 `LIKE`，支持 `quick` / `deep` 双模式与 `@文件` 时间线筛选。
-- **7 个独立 MCP 工具**（默认 `stdio`，可选本地 `127.0.0.1` HTTP Bearer）：
-  - `list_recent_sessions`
-  - `search_sessions`
-  - `get_context`（使用 `<session_history untrusted="true">` 安全包裹）
-  - `get_session`
-  - `grep_sessions`
-  - `get_session_changes`
-  - `get_file_sessions`
+- **MCP 服务（`session-hub-mcp`）**（默认 `stdio`，可选本地 `127.0.0.1` HTTP Bearer）：
+  - **7 个只读工具**：`list_recent_sessions`、`search_sessions`、`get_context`（使用 `<session_history untrusted="true">` 安全包裹）、`get_session`、`grep_sessions`、`get_session_changes`、`get_file_sessions`。
+  - **精准检索过滤**：`search_sessions` 与 `grep_sessions` 支持可选 `model`、`tool_name`、`since`、`until`、`has_error`。
+  - **导出与可选管理写工具**：`export_session_markdown` 始终注册（默认仅返回 Markdown；传 `output_path` 写文件需开启写模式）；`rename_session`、`pin_session`、`hide_session` 仅在显式开启 `--enable-write-tools` 或 `SESSION_HUB_ENABLE_WRITE_TOOLS=1` 时注册，且**仅修改 SQLite 元数据**，不碰原始 JSONL。
+  - **Resources**：`session://recent`、模板 `session://{session_id}/changes`（含冒号的 `session_id` 请用 `encodeURIComponent`）。
+  - **Prompts**：`resume-last-task`、`weekly-summary`。
+- **2 个内置 Agent Skill**（通过 `shub install-skill --target cursor|claude|codex|all` 一键安装）：
+  - **`session-hub`**（[`SKILL.md`](skills/session-hub/SKILL.md)）：指导 Agent 查询跨 CLI 历史、恢复上下文、查看改动与遵守 `<session_history untrusted="true">` 安全规范。
+  - **`session-handoff`**（[`SKILL.md`](skills/session-handoff/SKILL.md)）：把长会话或跨工具交接提炼为「背景 → 已做决策 → 改动文件 → 踩坑点 → 下一步」。
 - **19 个 `shub` CLI 子命令**（均支持 `--json`）：`reindex`、`list`、`search`、`context`、`show`、`grep`、`changes`、`timeline`、`usage`、`meta`、`export`、`import`、`archive`、`fork`、`convert`、`serve`、`install-mcp`、`install-skill`、`doctor`。
 - **离线 VS Code / Cursor 插件**（4 个主标签，零运行时 CDN）：
   - **会话**：默认加载全量列表（上限 10,000），即时 quick 搜索、排序/显示菜单（日期/消息/更改文件数/文件大小、紧凑行、在编辑器中打开聊天）、行内删除确认、详情页返回按钮与顶部元信息、底部 Token/改动条。
@@ -114,7 +115,7 @@ shub usage
 - [安装、部署与接入指南](docs/install.md)
 - [架构设计与安全边界](docs/architecture.md)
 - [更新日志（`CHANGELOG.md`）](CHANGELOG.md)
-- [配套 Agent Skill（`SKILL.md`）](skills/session-hub/SKILL.md)
+- [配套 Agent Skills（`session-hub` / `session-handoff`）](skills/)
 
 ## 许可证
 

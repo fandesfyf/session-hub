@@ -63,14 +63,15 @@ pnpm install:ext
 
 - **Multi-provider read-only indexing**: `cursor`, `codex`, `claude`, `antigravity`, and `grok` (with reserved slots for `opencode`, `zcode`, `dsh`, and `copilot`).
 - **Full-text search (CJK & English)**: SQLite WAL + FTS5 `trigram` tokenizer with automatic `LIKE` fallback for queries shorter than 3 characters, plus `quick` / `deep` modes and `@file` timeline lookup.
-- **7 MCP tools** (`stdio` by default, optional loopback HTTP with Bearer auth):
-  - `list_recent_sessions`
-  - `search_sessions`
-  - `get_context` (wrapped in `<session_history untrusted="true">`)
-  - `get_session`
-  - `grep_sessions`
-  - `get_session_changes`
-  - `get_file_sessions`
+- **MCP server (`session-hub-mcp`)** (`stdio` by default, optional loopback HTTP with Bearer auth):
+  - **7 read-only tools**: `list_recent_sessions`, `search_sessions`, `get_context` (wrapped in `<session_history untrusted="true">`), `get_session`, `grep_sessions`, `get_session_changes`, `get_file_sessions`.
+  - **Precision filters** on `search_sessions` & `grep_sessions`: optional `model`, `tool_name`, `since`, `until`, `has_error`.
+  - **Export & opt-in write tools**: `export_session_markdown` is always available (returns Markdown; writing `output_path` requires write mode). `rename_session`, `pin_session`, and `hide_session` are registered **only** when `--enable-write-tools` or `SESSION_HUB_ENABLE_WRITE_TOOLS=1` is set — and only update SQLite metadata, never provider JSONL.
+  - **Resources**: `session://recent`, template `session://{session_id}/changes` (use `encodeURIComponent(sessionId)` when the ID contains `:`).
+  - **Prompts**: `resume-last-task`, `weekly-summary`.
+- **2 bundled Agent Skills** (installed via `shub install-skill --target cursor|claude|codex|all`):
+  - **`session-hub`** ([`SKILL.md`](skills/session-hub/SKILL.md)): query cross-CLI history, recover context, inspect diffs, and enforce `<session_history untrusted="true">` safety.
+  - **`session-handoff`** ([`SKILL.md`](skills/session-handoff/SKILL.md)): distill a long session or cross-CLI handoff into **Context → Decisions → Changed Files → Pitfalls → Next Steps**.
 - **19 `shub` CLI subcommands** (all support `--json`): `reindex`, `list`, `search`, `context`, `show`, `grep`, `changes`, `timeline`, `usage`, `meta`, `export`, `import`, `archive`, `fork`, `convert`, `serve`, `install-mcp`, `install-skill`, `doctor`.
 - **Offline VS Code / Cursor Extension** (4 tabs, zero runtime CDN):
   - **Sessions**: full-list load (up to 10,000), instant quick search, sort & display menu (date / messages / changed files / file size, compact rows, open in editor), inline delete confirmation, and detail view with back navigation, token bar, and single-row changes footer.
@@ -114,7 +115,7 @@ shub usage
 - [Installation & Deployment Guide (zh-CN)](docs/install.md)
 - [Architecture & Security Boundaries (zh-CN)](docs/architecture.md)
 - [Changelog](CHANGELOG.md)
-- [Agent Skill (`SKILL.md`)](skills/session-hub/SKILL.md)
+- [Agent Skills (`session-hub`, `session-handoff`)](skills/)
 
 ## License
 
