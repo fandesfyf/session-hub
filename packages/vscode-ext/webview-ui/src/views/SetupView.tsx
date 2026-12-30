@@ -177,33 +177,76 @@ export function SetupView({
       <section className="setup-section setup-group">
         <h2 className="setup-section-title">{t("setup.guideTitle")}</h2>
         <p className="muted setup-section-desc">{t("setup.guideDesc")}</p>
-        <div className="setup-version-card" style={{ gap: 8 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-            <span className="setup-version-label">{t("setup.guideSkillsLabel")}</span>
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
-              {t("setup.guideSkillHub")}
-            </span>
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
-              {t("setup.guideSkillHandoff")}
-            </span>
+        <div className="setup-version-card setup-guide-list">
+          <div className="setup-guide-block">
+            <span className="setup-guide-heading">{t("setup.guideSkillsLabel")}</span>
+            <div className="setup-guide-skill">
+              <span className="setup-guide-skill-name">session-hub</span>
+              <span className="setup-guide-skill-desc">{t("setup.skillDescHub")}</span>
+            </div>
+            <div className="setup-guide-skill">
+              <span className="setup-guide-skill-name">session-handoff</span>
+              <span className="setup-guide-skill-desc">{t("setup.skillDescHandoff")}</span>
+            </div>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-            <span className="setup-version-label">{t("setup.guideMcpLabel")}</span>
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
-              {t("setup.guideMcpRead")}
-            </span>
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
-              {t("setup.guideMcpFilter")}
-            </span>
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
-              {t("setup.guideMcpWrite")}
-            </span>
+
+          <div className="setup-guide-block">
+            <span className="setup-guide-heading">{t("setup.guideMcpReadLabel")}</span>
+            <div className="setup-guide-chips">
+              {[
+                "list_recent_sessions",
+                "search_sessions",
+                "get_context",
+                "get_session",
+                "grep_sessions",
+                "get_session_changes",
+                "get_file_sessions",
+              ].map((tool) => (
+                <code key={tool} className="setup-guide-chip">
+                  {tool}
+                </code>
+              ))}
+            </div>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-            <span className="setup-version-label">{t("setup.guideResLabel")}</span>
-            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
-              {t("setup.guideResText")}
-            </span>
+
+          <div className="setup-guide-block">
+            <span className="setup-guide-heading">{t("setup.guideMcpFilterLabel")}</span>
+            <div className="setup-guide-chips">
+              {["model", "tool_name", "since", "until", "has_error"].map((f) => (
+                <code key={f} className="setup-guide-chip">
+                  {f}
+                </code>
+              ))}
+            </div>
+          </div>
+
+          <div className="setup-guide-block">
+            <span className="setup-guide-heading">{t("setup.guideMcpWriteLabel")}</span>
+            <div className="setup-guide-chips">
+              <code className="setup-guide-chip accent">export_session_markdown</code>
+              {["rename_session", "pin_session", "hide_session"].map((tool) => (
+                <code key={tool} className="setup-guide-chip">
+                  {tool}
+                </code>
+              ))}
+            </div>
+            <span className="setup-guide-note">{t("setup.guideMcpWriteNote")}</span>
+          </div>
+
+          <div className="setup-guide-block">
+            <span className="setup-guide-heading">{t("setup.guideResLabel")}</span>
+            <div className="setup-guide-chips">
+              {[
+                "session://recent",
+                "session://{id}/changes",
+                "resume-last-task",
+                "weekly-summary",
+              ].map((item) => (
+                <code key={item} className="setup-guide-chip accent">
+                  {item}
+                </code>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -332,6 +375,11 @@ export function SetupView({
                 <span className="muted" style={{ fontSize: 11.5 }}>
                   {t("setup.shubSwitchHint")}
                 </span>
+                {!versionInfo.shubChannel.releaseAvailable ? (
+                  <span className="muted" style={{ fontSize: 11.5 }}>
+                    {t("setup.shubNoReleaseHint")}
+                  </span>
+                ) : null}
               </div>
             ) : null}
           </div>
