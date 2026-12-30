@@ -35,14 +35,14 @@ Supported `--target` values: `cursor`, `claude`, `codex`, `all`.
 
 ### 2. VS Code / Cursor Extension (GitHub Releases)
 
-Marketplace and Open VSX listings are coming next. For `v0.1.7`, download `session-hub-0.1.7.vsix` from [GitHub Releases](https://github.com/fandesfyf/session-hub/releases/latest) and install it locally:
+Marketplace and Open VSX listings are coming next. For `v0.1.8`, download `session-hub-0.1.8.vsix` from [GitHub Releases](https://github.com/fandesfyf/session-hub/releases/latest) and install it locally:
 
 ```bash
 # VS Code
-code --install-extension session-hub-0.1.7.vsix --force
+code --install-extension session-hub-0.1.8.vsix --force
 
 # Cursor
-cursor --install-extension session-hub-0.1.7.vsix --force
+cursor --install-extension session-hub-0.1.8.vsix --force
 ```
 
 Ensure `shub` is installed globally (step 1) or set `sessionHub.shubPath` in IDE settings, then reload the window.

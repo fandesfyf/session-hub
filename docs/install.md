@@ -91,9 +91,9 @@ See [Quick Guide](/guide) for the full list of skills and MCP tools.
 Download the latest `session-hub-*.vsix` from [GitHub Releases](https://github.com/fandesfyf/session-hub/releases/latest):
 
 ```bash
-code --install-extension session-hub-0.1.7.vsix --force
+code --install-extension session-hub-0.1.8.vsix --force
 # or
-cursor --install-extension session-hub-0.1.7.vsix --force
+cursor --install-extension session-hub-0.1.8.vsix --force
 ```
 
 To build, stop old daemons, and install from source:
