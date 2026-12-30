@@ -1,58 +1,75 @@
-# Session Hub
+<p align="center">
+  <img src="media/icon.png" alt="Session Hub" width="84" />
+</p>
 
-[English](README.md) | **简体中文**
+<h1 align="center">Session Hub</h1>
 
-在 VS Code / Cursor 中**离线**浏览、搜索和分析本机多 CLI（Cursor、Claude Code、Codex、Antigravity、Grok）的会话历史，无需云同步或遥测。
+<p align="center">
+  纯本地、离线、跨 CLI 的 AI 编码会话中心 — 支持 <strong>Cursor</strong>、<strong>Claude Code</strong>、<strong>Codex</strong>、<strong>Antigravity</strong> 与 <strong>Grok</strong>。
+</p>
 
-## 依赖
+<p align="center">
+  <a href="https://github.com/fandesfyf/session-hub/releases/latest"><img src="https://img.shields.io/github/v/release/fandesfyf/session-hub?style=flat-square" alt="Release" /></a>
+  <a href="https://www.npmjs.com/package/@session-hub/cli"><img src="https://img.shields.io/npm/v/@session-hub/cli?label=npm&style=flat-square" alt="npm" /></a>
+  <a href="https://github.com/fandesfyf/session-hub/stargazers"><img src="https://img.shields.io/github/stars/fandesfyf/session-hub?style=flat-square" alt="Stars" /></a>
+  <a href="https://github.com/fandesfyf/session-hub/issues"><img src="https://img.shields.io/github/issues/fandesfyf/session-hub?style=flat-square" alt="Issues" /></a>
+  <a href="https://github.com/fandesfyf/session-hub/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License" /></a>
+</p>
 
-1. **Node.js** `>=20.11.0 <23.0.0`（推荐 Node 22 LTS）。
-2. **`shub` CLI** 与本地守护进程（`shub serve`）：
+<p align="center">
+  <a href="https://github.com/fandesfyf/session-hub/blob/main/packages/vscode-ext/README.md">English</a> · <strong>简体中文</strong> · <a href="https://fandesfyf.github.io/session-hub/zh/">在线文档</a> · <a href="https://github.com/fandesfyf/session-hub/releases/latest">发布页</a>
+</p>
+
+---
+
+**Session Hub** 将本机多个 AI 编码 CLI 的会话历史统一索引到 SQLite 中，直接在 VS Code / Cursor 里浏览与秒搜——**无云同步**、**无遥测上报**、**无 7 天或 30 轮限制**。
+
+## 核心功能
+
+- **统一会话列表**：汇聚 Cursor、Claude Code、Codex、Antigravity、Grok 会话，支持按工作路径/工具/模型分组、多维排序、悬浮一键复制带 `cd` 的 Resume 命令。
+- **富文本详情页**：支持「渲染」（Markdown + 思考折叠）与「原文」切换；会话内搜索高亮、`1 / N` 计数、`Enter` / `Shift+Enter` 循环跳转；底部 Token 与改动文件抽屉。
+- **秒开用量仪表盘**：`7 天` / `30 天` / `全部` 缓存秒切，对数热力图、全图悬浮趋势图、本地 Cursor 套餐与可选五平台实时配额卡片。
+- **扩展配置总览**：只读扫描各平台本机 Skills、Rules 与 MCP 配置（自动脱敏密钥）。
+- **一键安装与独立开关**：在设置页按平台安装、更新、移除 **MCP**，并可展开独立开关启用/停用每个内置 **Skill**。
+- **默认隐私安全**：严格只读源目录，索引数据默认存于 `~/.local/share/session-hub/`。
+
+## 环境要求
+
+- **Node.js**：`>=20.11.0 <23.0.0`（推荐 Node 22 LTS）
+- **CLI 与 MCP**：全局安装后自动提供后台守护进程（`shub serve`）：
+
+```bash
+npm install -g @session-hub/cli @session-hub/mcp-server
+```
+
+## 快速上手
+
+1. 执行首次只读索引与体检：
    ```bash
-   npm install -g @session-hub/cli @session-hub/mcp-server
    shub reindex --full
    shub doctor
    ```
-
-## 功能
-
-- **会话**：默认加载全量列表，即时 quick/deep 搜索、`@文件` 时间线筛选、分组（工作路径 / 不分组 / 工具类型 / 模型）、排序/显示菜单、悬浮复制 Resume 命令、行内删除确认；详情页支持返回按钮、渲染/原文切换、会话内搜索高亮与 `Enter` / `Shift+Enter` 循环跳转（`1 / N`）、底部 Token/改动抽屉。
-- **仪表盘**：默认最近 30 天（`7 天` / `30 天` / `全部`）并缓存秒切，对数分档热力图、带坐标轴与全图悬浮提示的活跃趋势图、本地 Cursor 套餐信息与可选五平台实时配额卡片。
-- **扩展**：只读扫描各平台本机 Skills、Rules 与 MCP 配置（自动脱敏密钥）。
-- **设置**：实时配额开关、一键安装 MCP 与内置 Agent Skills（Cursor、Claude Desktop、Codex）、重启后台守护进程、内置 Skill/MCP 使用说明、版本/构建信息与相关链接。
+2. 点击左侧活动栏中的 **Session Hub** 图标。
+3. 进入「**设置**」页，一键为 Cursor / Claude Desktop / Codex 安装 **MCP** 与 **Agent Skills**。
+4. 更新插件或守护进程后，执行一次 **Reload Window**。
 
 ## 内置 Agent Skills
 
-执行 `shub install-skill --target cursor|claude|codex|all`（或在插件「设置」页点击安装/更新 Skill），会把以下两个内置 Skill 一并安装到 `~/.cursor/skills/`、`~/.claude/skills/` 或 `~/.codex/skills/`：
-
-| Skill | 用途 |
+| Skill | 作用 |
 | --- | --- |
-| `session-hub` | 指导 AI 检索跨 CLI 历史、提取上下文（`get_context`）、查看文件改动（`get_session_changes`），并遵守 `<session_history untrusted="true">` 只读安全规范。 |
-| `session-handoff` | 指导 AI 把长会话或跨 CLI 交接整理成「背景 → 已做决策 → 改动文件 → 踩坑点 → 下一步」，并可写入 `.memory/` 或交接文档。 |
+| `session-hub` | 检索跨 CLI 历史、提取上下文（`get_context`）、查看改动（`get_session_changes`），遵守 `<session_history untrusted="true">` 安全隔离。 |
+| `session-handoff` | 把长会话整理为「背景 → 决策 → 改动文件 → 踩坑点 → 下一步」，方便跨 CLI 交接或写入 `.memory/`。 |
+
+可用 `shub install-skill --target cursor|claude|codex|all` 统一安装，或在插件「**设置 → MCP 与 Skill 安装**」下展开面板独立开关。
 
 ## MCP 服务（`session-hub-mcp`）
 
-- **7 个只读工具**：`list_recent_sessions`、`search_sessions`、`get_context`、`get_session`、`grep_sessions`、`get_session_changes`、`get_file_sessions`。
-- **可选检索过滤**（`search_sessions` / `grep_sessions`）：`model`、`tool_name`、`since`、`until`、`has_error`。
-- **导出与可选管理写工具**：`export_session_markdown` 始终注册（默认仅返回 Markdown；传 `output_path` 落盘需开启写模式）。`rename_session`、`pin_session`、`hide_session` 仅在显式开启 `--enable-write-tools` 或 `SESSION_HUB_ENABLE_WRITE_TOOLS=1` 时注册，且**仅修改 SQLite 元数据**，不修改源 JSONL。
-- **Resources**：`session://recent`、模板 `session://{session_id}/changes`（含冒号的 `session_id` 请用 `encodeURIComponent`）。
-- **Prompts**：`resume-last-task`、`weekly-summary`。
-
-```bash
-# 默认只读模式
-session-hub-mcp
-
-# 开启可选会话元数据写工具与导出落盘
-SESSION_HUB_ENABLE_WRITE_TOOLS=1 session-hub-mcp
-# 或
-session-hub-mcp --enable-write-tools
-```
-
-## 隐私
-
-- **默认纯本地**：只读索引各 CLI 会话目录，不上传会话内容。
-- **零遥测**：无分析数据上报。
-- **可选实时配额拉取**：仅请求在设置中启用的平台官方接口，绝不记录或落盘任何 token / JWT。
+| 分类 | 名称 | 说明 |
+| --- | --- | --- |
+| **只读工具（7 个）** | `list_recent_sessions`、`search_sessions`、`get_context`、`get_session`、`grep_sessions`、`get_session_changes`、`get_file_sessions` | 默认开启；无时间窗口限制。 |
+| **检索过滤** | `model`、`tool_name`、`since`、`until`、`has_error` | `search_sessions` 与 `grep_sessions` 的可选参数。 |
+| **导出与管理写工具** | `export_session_markdown`、`rename_session`、`pin_session`、`hide_session` | 写操作需显式开启 `--enable-write-tools` 或 `SESSION_HUB_ENABLE_WRITE_TOOLS=1`（仅改 SQLite 元数据）。 |
+| **Resources / Prompts** | `session://recent`、`session://{id}/changes`、`resume-last-task`、`weekly-summary` | 内置上下文资源与提示模板。 |
 
 ## 配置项
 
@@ -69,4 +86,5 @@ session-hub-mcp --enable-write-tools
 - [在线文档站](https://fandesfyf.github.io/session-hub/zh/)
 - [GitHub 仓库](https://github.com/fandesfyf/session-hub)
 - [GitHub Releases](https://github.com/fandesfyf/session-hub/releases/latest)
-- [更新日志](CHANGELOG.md)
+- [问题反馈](https://github.com/fandesfyf/session-hub/issues)
+- [更新日志](https://github.com/fandesfyf/session-hub/blob/main/CHANGELOG.md)
