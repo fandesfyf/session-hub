@@ -5,12 +5,8 @@ export default defineConfig({
   title: "Session Hub",
   description:
     "Local, offline, cross-CLI AI coding session hub — MCP, CLI (shub), and VS Code extension.",
-  ignoreDeadLinks: true,
-  rewrites: {
-    "zh/install.md": "install.md",
-    "zh/architecture.md": "architecture.md",
-    "zh/FEATURES.md": "FEATURES.md",
-  },
+  ignoreDeadLinks: false,
+  lastUpdated: true,
   locales: {
     root: {
       label: "English",
@@ -18,29 +14,21 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: "Guide", link: "/guide" },
-          { text: "Install", link: "/zh/install", activeMatch: "/zh/install" },
-          {
-            text: "Architecture",
-            link: "/zh/architecture",
-            activeMatch: "/zh/architecture",
-          },
-          {
-            text: "Features",
-            link: "/zh/FEATURES",
-            activeMatch: "/zh/FEATURES",
-          },
+          { text: "Install", link: "/install", activeMatch: "/install" },
+          { text: "Architecture", link: "/architecture", activeMatch: "/architecture" },
+          { text: "Features", link: "/FEATURES", activeMatch: "/FEATURES" },
         ],
         sidebar: [
           {
             text: "Getting started",
-            items: [{ text: "Quick guide", link: "/guide" }],
+            items: [{ text: "Quick guide (MCP & Skills)", link: "/guide" }],
           },
           {
             text: "Reference (简体中文)",
             items: [
-              { text: "Installation & deployment", link: "/zh/install" },
-              { text: "Architecture & security", link: "/zh/architecture" },
-              { text: "Feature baseline", link: "/zh/FEATURES" },
+              { text: "Installation & deployment", link: "/install" },
+              { text: "Architecture & security", link: "/architecture" },
+              { text: "Feature baseline", link: "/FEATURES" },
             ],
           },
         ],
@@ -51,6 +39,11 @@ export default defineConfig({
           },
         ],
         search: { provider: "local" },
+        outline: [2, 3],
+        footer: {
+          message: "Released under the Apache-2.0 License.",
+          copyright: "Session Hub — Local-first AI Coding Session Hub",
+        },
         editLink: {
           pattern:
             "https://github.com/fandesfyf/session-hub/edit/main/docs/:path",
@@ -64,21 +57,21 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: "指南", link: "/zh/guide" },
-          { text: "安装", link: "/zh/install" },
-          { text: "架构", link: "/zh/architecture" },
-          { text: "功能清单", link: "/zh/FEATURES" },
+          { text: "安装", link: "/install", activeMatch: "/install" },
+          { text: "架构", link: "/architecture", activeMatch: "/architecture" },
+          { text: "功能清单", link: "/FEATURES", activeMatch: "/FEATURES" },
         ],
         sidebar: [
           {
             text: "入门",
-            items: [{ text: "快速使用", link: "/zh/guide" }],
+            items: [{ text: "快速使用（MCP 与 Skills）", link: "/zh/guide" }],
           },
           {
-            text: "文档",
+            text: "参考文档",
             items: [
-              { text: "安装与部署", link: "/zh/install" },
-              { text: "架构与安全", link: "/zh/architecture" },
-              { text: "功能清单与基线", link: "/zh/FEATURES" },
+              { text: "安装与部署", link: "/install" },
+              { text: "架构与安全边界", link: "/architecture" },
+              { text: "功能清单与基线", link: "/FEATURES" },
             ],
           },
         ],
@@ -89,6 +82,11 @@ export default defineConfig({
           },
         ],
         search: { provider: "local" },
+        outline: [2, 3],
+        footer: {
+          message: "基于 Apache-2.0 许可证开源",
+          copyright: "Session Hub — 纯本地跨 CLI AI 会话中心",
+        },
         editLink: {
           pattern:
             "https://github.com/fandesfyf/session-hub/edit/main/docs/:path",

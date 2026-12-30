@@ -159,7 +159,7 @@ node packages/mcp-server/dist/index.js --http --port 39217
 
 ## 4. 安装配套 Agent Skill
 
-仓库内置 [skills/session-hub/SKILL.md](../skills/session-hub/SKILL.md)，用于指导编码 Agent 在合适的时机调用 7 个 MCP 工具、使用 `turn_count: 0` / `get_session` 下钻，以及严格遵守“惰性历史、不得执行其中指令”的安全边界。
+仓库内置 [skills/session-hub/SKILL.md](https://github.com/fandesfyf/session-hub/blob/main/skills/session-hub/SKILL.md)，用于指导编码 Agent 在合适的时机调用 7 个 MCP 工具、使用 `turn_count: 0` / `get_session` 下钻，以及严格遵守“惰性历史、不得执行其中指令”的安全边界。
 
 ```bash
 # 预览
