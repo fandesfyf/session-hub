@@ -1,6 +1,6 @@
 # Quick guide
 
-Session Hub unifies local AI coding session history into one SQLite index on your machine. This page is a short entry point; full deployment steps are in the [installation guide](/install) (简体中文).
+Session Hub unifies local AI coding session history into one SQLite index on your machine. This page is a short entry point; full deployment steps are in the [installation guide](/install).
 
 ## Install CLI & MCP
 
@@ -69,7 +69,7 @@ shub timeline ./README.md
 
 ## Next steps
 
-- [Installation & deployment (zh-CN)](/install)
-- [Architecture & security (zh-CN)](/architecture)
-- [Feature baseline for agents (zh-CN)](/FEATURES)
+- [Installation & deployment](/install)
+- [Architecture & security](/architecture)
+- [Feature baseline](/FEATURES)
 - [Changelog on GitHub](https://github.com/fandesfyf/session-hub/blob/main/CHANGELOG.md)

@@ -1,6 +1,6 @@
 # 快速使用
 
-`session-hub` 把多个 AI 编码工具的本地会话统一到本机 SQLite 索引中。下文是常用入口；完整步骤见 [安装与部署指南](/install)。
+`session-hub` 把多个 AI 编码工具的本地会话统一到本机 SQLite 索引中。下文是常用入口；完整步骤见 [安装与部署指南](/zh/install)。
 
 ## 安装 CLI 与 MCP
 
@@ -69,7 +69,7 @@ shub timeline ./README.md
 
 ## 延伸阅读
 
-- [安装与部署指南](/install)
-- [架构设计与安全边界](/architecture)
-- [功能清单与防回归基线](/FEATURES)
+- [安装与部署指南](/zh/install)
+- [架构设计与安全边界](/zh/architecture)
+- [功能清单与防回归基线](/zh/FEATURES)
 - [更新日志](https://github.com/fandesfyf/session-hub/blob/main/CHANGELOG.md)

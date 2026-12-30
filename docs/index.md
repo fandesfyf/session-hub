@@ -64,15 +64,15 @@ shub install-skill --target cursor
     <span>Extension tips, MCP tools, write gate, Resources/Prompts, and bundled Skills.</span>
   </a>
   <a class="sh-link-card" href="./install">
-    <strong>Installation (zh-CN)</strong>
+    <strong>Installation</strong>
     <span>Step-by-step npm, VSIX, daemon, and IDE integration deployment.</span>
   </a>
   <a class="sh-link-card" href="./architecture">
-    <strong>Architecture (zh-CN)</strong>
+    <strong>Architecture</strong>
     <span>Daemon design, SQLite FTS5 indexing, and security boundaries.</span>
   </a>
   <a class="sh-link-card" href="./FEATURES">
-    <strong>Feature Baseline (zh-CN)</strong>
+    <strong>Feature Baseline</strong>
     <span>Complete feature matrix and regression checklist.</span>
   </a>
 </div>

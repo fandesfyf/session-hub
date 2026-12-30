@@ -13,20 +13,22 @@ export default defineConfig({
       lang: "en",
       themeConfig: {
         nav: [
-          { text: "Guide", link: "/guide" },
-          { text: "Install", link: "/install", activeMatch: "/install" },
-          { text: "Architecture", link: "/architecture", activeMatch: "/architecture" },
-          { text: "Features", link: "/FEATURES", activeMatch: "/FEATURES" },
+          { text: "Guide", link: "/guide", activeMatch: "^/guide" },
+          { text: "Install", link: "/install", activeMatch: "^/install" },
+          { text: "Architecture", link: "/architecture", activeMatch: "^/architecture" },
+          { text: "Features", link: "/FEATURES", activeMatch: "^/FEATURES" },
         ],
         sidebar: [
           {
             text: "Getting started",
-            items: [{ text: "Quick guide (MCP & Skills)", link: "/guide" }],
+            items: [
+              { text: "Quick guide (MCP & Skills)", link: "/guide" },
+              { text: "Installation & deployment", link: "/install" },
+            ],
           },
           {
-            text: "Reference (简体中文)",
+            text: "Reference",
             items: [
-              { text: "Installation & deployment", link: "/install" },
               { text: "Architecture & security", link: "/architecture" },
               { text: "Feature baseline", link: "/FEATURES" },
             ],
@@ -56,22 +58,24 @@ export default defineConfig({
       link: "/zh/",
       themeConfig: {
         nav: [
-          { text: "指南", link: "/zh/guide" },
-          { text: "安装", link: "/install", activeMatch: "/install" },
-          { text: "架构", link: "/architecture", activeMatch: "/architecture" },
-          { text: "功能清单", link: "/FEATURES", activeMatch: "/FEATURES" },
+          { text: "指南", link: "/zh/guide", activeMatch: "^/zh/guide" },
+          { text: "安装", link: "/zh/install", activeMatch: "^/zh/install" },
+          { text: "架构", link: "/zh/architecture", activeMatch: "^/zh/architecture" },
+          { text: "功能清单", link: "/zh/FEATURES", activeMatch: "^/zh/FEATURES" },
         ],
         sidebar: [
           {
             text: "入门",
-            items: [{ text: "快速使用（MCP 与 Skills）", link: "/zh/guide" }],
+            items: [
+              { text: "快速使用（MCP 与 Skills）", link: "/zh/guide" },
+              { text: "安装与部署", link: "/zh/install" },
+            ],
           },
           {
             text: "参考文档",
             items: [
-              { text: "安装与部署", link: "/install" },
-              { text: "架构与安全边界", link: "/architecture" },
-              { text: "功能清单与基线", link: "/FEATURES" },
+              { text: "架构与安全边界", link: "/zh/architecture" },
+              { text: "功能清单与基线", link: "/zh/FEATURES" },
             ],
           },
         ],

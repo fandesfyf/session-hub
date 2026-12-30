@@ -16,7 +16,7 @@ hero:
       link: /zh/guide
     - theme: alt
       text: 安装部署
-      link: /install
+      link: /zh/install
     - theme: alt
       text: 下载发布版
       link: https://github.com/fandesfyf/session-hub/releases/latest
@@ -65,19 +65,19 @@ shub install-skill --target cursor
 ## 文档导航
 
 <div class="sh-card-grid">
-  <a class="sh-link-card" href="../zh/guide">
+  <a class="sh-link-card" href="./guide">
     <strong>快速使用</strong>
     <span>插件使用要点、MCP 工具/过滤/写入门控、Resources/Prompts 与 Skills 列表。</span>
   </a>
-  <a class="sh-link-card" href="../install">
+  <a class="sh-link-card" href="./install">
     <strong>安装与部署</strong>
     <span>npm、VSIX、后台守护进程与多平台接入完整步骤。</span>
   </a>
-  <a class="sh-link-card" href="../architecture">
+  <a class="sh-link-card" href="./architecture">
     <strong>架构与安全边界</strong>
     <span>独立 daemon、增量索引、SQLite FTS5 与只读安全设计。</span>
   </a>
-  <a class="sh-link-card" href="../FEATURES">
+  <a class="sh-link-card" href="./FEATURES">
     <strong>功能清单与基线</strong>
     <span>核心功能矩阵与防回归说明。</span>
   </a>
