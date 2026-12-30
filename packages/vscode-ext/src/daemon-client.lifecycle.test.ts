@@ -58,7 +58,8 @@ function fakeChild(stdoutLine: string, failStart = false) {
 
   setImmediate(() => {
     if (failStart) {
-      stderr.emit("data", Buffer.from("Error: boom"));
+      proc.exitCode = 1;
+      setImmediate(() => proc.emit("exit", 1, null));
       return;
     }
     stdout.emit("data", Buffer.from(`${stdoutLine}\n`));
@@ -116,7 +117,7 @@ describe("DaemonClient lifecycle", () => {
     expect(args).not.toContain("--parent-pid");
     expect(spawn.mock.calls[0]![2]).toMatchObject({
       detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", "pipe", "ignore"],
     });
     await client.stop();
     // Window stop() only detaches; it must not kill the standalone daemon.

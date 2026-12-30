@@ -36,6 +36,7 @@ import {
 } from "@session-hub/core";
 
 import { BackgroundIndexer } from "./bg-indexer.js";
+import { logDaemonRequest } from "./daemon-log.js";
 import { createDataRevisionTracker } from "./data-revision.js";
 import {
   buildContext,
@@ -201,10 +202,7 @@ export async function startDaemon(
         },
       });
     } finally {
-      const ms = Date.now() - reqStart;
-      if (process.env.SESSION_HUB_DEBUG === "1" || ms > 500) {
-        process.stderr.write(`[daemon] ${method} ${url.pathname} ${ms}ms\n`);
-      }
+      logDaemonRequest(method, url.pathname, Date.now() - reqStart);
     }
   });
 

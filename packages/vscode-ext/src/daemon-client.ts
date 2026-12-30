@@ -545,7 +545,9 @@ export class DaemonClient {
     };
     const spawnOpts: SpawnOptions = {
       detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      // stderr must not be piped: closing the pipe (after reading stdout ready)
+      // causes EPIPE when the daemon writes debug/slow-request logs.
+      stdio: ["ignore", "pipe", "ignore"],
       env,
     };
     const spawnStarted = Date.now();
@@ -571,15 +573,6 @@ export class DaemonClient {
         }
       }
     });
-    proc.stderr?.on("data", (c) => {
-      for (const line of c
-        .toString("utf8")
-        .split("\n")
-        .map((s: string) => s.trim())
-        .filter(Boolean)) {
-        debugLog(`[daemon] ${line}`);
-      }
-    });
     let readyLine: string;
     try {
       readyLine = await new Promise<string>((resolve, reject) => {
@@ -600,14 +593,6 @@ export class DaemonClient {
           }
         };
         proc.stdout?.on("data", onData);
-        const onStderrReady = (c: Buffer) => {
-          const msg = c.toString("utf8");
-          if (msg.includes("Error")) {
-            proc.stderr?.off("data", onStderrReady);
-            fail(new Error(msg.trim()));
-          }
-        };
-        proc.stderr?.on("data", onStderrReady);
         proc.on("error", fail);
         proc.on("exit", (code, signal) => {
           if (!settled) {
@@ -646,7 +631,6 @@ export class DaemonClient {
     // Detach stdio handles so closing or reloading this window does not affect the daemon.
     try {
       proc.stdout?.destroy?.();
-      proc.stderr?.destroy?.();
       proc.unref?.();
     } catch {
       /* ignore */
