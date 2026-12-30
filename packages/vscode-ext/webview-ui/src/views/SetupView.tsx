@@ -176,6 +176,40 @@ export function SetupView({
         </div>
       </section>
 
+      <section className="setup-section setup-group">
+        <h2 className="setup-section-title">{t("setup.guideTitle")}</h2>
+        <p className="muted setup-section-desc">{t("setup.guideDesc")}</p>
+        <div className="setup-version-card" style={{ gap: 8 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            <span className="setup-version-label">{t("setup.guideSkillsLabel")}</span>
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              {t("setup.guideSkillHub")}
+            </span>
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              {t("setup.guideSkillHandoff")}
+            </span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            <span className="setup-version-label">{t("setup.guideMcpLabel")}</span>
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              {t("setup.guideMcpRead")}
+            </span>
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              {t("setup.guideMcpFilter")}
+            </span>
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              {t("setup.guideMcpWrite")}
+            </span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            <span className="setup-version-label">{t("setup.guideResLabel")}</span>
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              {t("setup.guideResText")}
+            </span>
+          </div>
+        </div>
+      </section>
+
       <div
         className="setup-footer-meta"
         style={{
