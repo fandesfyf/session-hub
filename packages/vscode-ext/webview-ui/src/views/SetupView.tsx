@@ -175,9 +175,17 @@ export function SetupView({
       </section>
 
       <section className="setup-section setup-group">
-        <h2 className="setup-section-title">{t("setup.guideTitle")}</h2>
-        <p className="muted setup-section-desc">{t("setup.guideDesc")}</p>
-        <div className="setup-version-card setup-guide-list">
+        <details>
+          <summary
+            className="setup-section-title"
+            style={{ cursor: "pointer", userSelect: "none", listStylePosition: "inside" }}
+          >
+            {t("setup.guideTitle")}
+          </summary>
+          <p className="muted setup-section-desc" style={{ marginTop: 8 }}>
+            {t("setup.guideDesc")}
+          </p>
+          <div className="setup-version-card setup-guide-list">
           <div className="setup-guide-block">
             <span className="setup-guide-heading">{t("setup.guideSkillsLabel")}</span>
             <div className="setup-guide-skill">
@@ -249,6 +257,7 @@ export function SetupView({
             </div>
           </div>
         </div>
+        </details>
       </section>
 
       <div
