@@ -340,6 +340,14 @@ function SetupCard({
   installing: string | null;
   onInstallStart: (key: string) => void;
 }) {
+  const skills = data.skills ?? [
+    { id: "session-hub" as const, installed: data.skillInstalled, path: data.skillPath },
+    { id: "session-handoff" as const, installed: false, path: "" },
+  ];
+  const enabledCount = skills.filter((s) => s.installed).length;
+  const skillDesc = (id: "session-hub" | "session-handoff") =>
+    id === "session-hub" ? t("setup.skillDescHub") : t("setup.skillDescHandoff");
+
   return (
     <article className="setup-card">
       <h2 className="setup-card-title">{TARGET_LABELS[target]}</h2>
@@ -352,7 +360,16 @@ function SetupCard({
           send({ type: "setup/install-mcp", requestId: nextRequestId(), target });
         }}
         installLabel={data.mcpInstalled ? "更新 MCP" : "安装 MCP"}
-        busy={installing === `mcp-${target}`}
+        onRemove={
+          data.mcpInstalled
+            ? () => {
+                onInstallStart(`mcp-rm-${target}`);
+                send({ type: "setup/remove-mcp", requestId: nextRequestId(), target });
+              }
+            : undefined
+        }
+        removeLabel={t("setup.mcpRemove")}
+        busy={installing === `mcp-${target}` || installing === `mcp-rm-${target}`}
       />
       <SetupStatusRow
         label="Agent Skill"
@@ -365,6 +382,99 @@ function SetupCard({
         installLabel={data.skillInstalled ? "更新 Skill" : "安装 Skill"}
         busy={installing === `skill-${target}`}
       />
+      <details
+        style={{
+          marginTop: 6,
+          paddingTop: 6,
+          borderTop: "1px dashed var(--sh-border)",
+        }}
+      >
+        <summary
+          className="muted"
+          style={{ cursor: "pointer", fontSize: 12, userSelect: "none" }}
+        >
+          {t("setup.skillDetails", { enabled: enabledCount, total: skills.length })}
+        </summary>
+        <div
+          style={{
+            marginTop: 8,
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+          }}
+        >
+          {skills.map((skill) => {
+            const busyKey = `skill-${target}-${skill.id}`;
+            const isBusy = installing === busyKey;
+            const toggleSkill = (enable: boolean) => {
+              onInstallStart(busyKey);
+              if (enable) {
+                send({
+                  type: "setup/install-skill",
+                  requestId: nextRequestId(),
+                  target,
+                  skillId: skill.id,
+                });
+              } else {
+                send({
+                  type: "setup/remove-skill",
+                  requestId: nextRequestId(),
+                  target,
+                  skillId: skill.id,
+                });
+              }
+            };
+            return (
+              <div
+                key={skill.id}
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  padding: "6px 8px",
+                  borderRadius: 6,
+                  background: "var(--sh-surface-2, rgba(255,255,255,0.03))",
+                }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span className={`status-dot ${skill.installed ? "on" : ""}`} />
+                    <code style={{ fontSize: 12, fontWeight: 600 }}>{skill.id}</code>
+                  </div>
+                  <div
+                    className="muted"
+                    style={{ fontSize: 11.5, lineHeight: 1.45, marginTop: 3 }}
+                  >
+                    {skillDesc(skill.id)}
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                  <input
+                    type="checkbox"
+                    checked={skill.installed}
+                    disabled={isBusy}
+                    aria-label={`${TARGET_LABELS[target]} ${skill.id}`}
+                    onChange={(e) => toggleSkill(e.target.checked)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={isBusy}
+                    onClick={() => toggleSkill(!skill.installed)}
+                  >
+                    {isBusy
+                      ? "…"
+                      : skill.installed
+                        ? t("setup.skillDisable")
+                        : t("setup.skillEnable")}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </details>
     </article>
   );
 }
@@ -375,6 +485,8 @@ function SetupStatusRow({
   path,
   onInstall,
   installLabel,
+  onRemove,
+  removeLabel,
   busy,
 }: {
   label: string;
@@ -382,6 +494,8 @@ function SetupStatusRow({
   path: string;
   onInstall: () => void;
   installLabel: string;
+  onRemove?: () => void;
+  removeLabel?: string;
   busy?: boolean;
 }) {
   return (
@@ -391,9 +505,16 @@ function SetupStatusRow({
         {label}
       </span>
       <code className="setup-path">{path}</code>
-      <button type="button" className="btn btn-sm" onClick={onInstall} disabled={busy}>
-        {busy ? "处理中…" : installLabel}
-      </button>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+        <button type="button" className="btn btn-sm" onClick={onInstall} disabled={busy}>
+          {busy ? "处理中…" : installLabel}
+        </button>
+        {onRemove ? (
+          <button type="button" className="btn btn-sm" onClick={onRemove} disabled={busy}>
+            {removeLabel ?? "移除"}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -180,9 +180,21 @@ export type UiExtensionMessage =
       target: import("./types.js").SetupInstallTarget;
     }
   | {
+      type: "setup/remove-mcp";
+      requestId?: string;
+      target: import("./types.js").SetupInstallTarget;
+    }
+  | {
       type: "setup/install-skill";
       requestId?: string;
       target: import("./types.js").SetupInstallTarget;
+      skillId?: import("./types.js").BundledSkillId;
+    }
+  | {
+      type: "setup/remove-skill";
+      requestId?: string;
+      target: import("./types.js").SetupInstallTarget;
+      skillId: import("./types.js").BundledSkillId;
     }
   | {
       type: "setup/install-all";

@@ -207,11 +207,20 @@ export interface IndexStatusPayload {
 
 export type SetupInstallTarget = "cursor" | "claude" | "codex";
 
+export type BundledSkillId = "session-hub" | "session-handoff";
+
+export interface SetupSkillStatus {
+  id: BundledSkillId;
+  installed: boolean;
+  path: string;
+}
+
 export interface SetupTargetStatus {
   mcpInstalled: boolean;
   mcpPath: string;
   skillInstalled: boolean;
   skillPath: string;
+  skills?: SetupSkillStatus[];
 }
 
 export interface VersionTriple {

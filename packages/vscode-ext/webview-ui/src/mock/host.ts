@@ -314,7 +314,9 @@ export function handleMockMessage(
       reply({ type: "setup/status", requestId: rid, status: { ...mockSetupStatus } });
       break;
     case "setup/install-mcp":
+    case "setup/remove-mcp":
     case "setup/install-skill":
+    case "setup/remove-skill":
     case "setup/install-all":
       reply({
         type: "setup/status",
