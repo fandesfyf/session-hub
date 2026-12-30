@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.8] - 2026-12-30
+
+### Added & Fixed
+
+- **Matching-version install & mismatch prompts**: on startup, if `shub` is missing or daemon version differs from the extension version, prompts to automatically install the exact matching npm release (`@session-hub/cli@<version>` & `@session-hub/mcp-server@<version>`) in a terminal or restart the daemon.
+- **CI**: fixed `shub-channel.test.ts` on Windows by using `process.platform` and `path.delimiter`.
+
 ## [0.1.7] - 2026-12-30
 
 ### Fixed & Improved
@@ -90,6 +97,7 @@ First stable release of **session-hub**: local, offline, cross-CLI AI coding ses
 
 - `@session-hub/core`, `@session-hub/cli`, `@session-hub/mcp-server`, and marketplace VSIX `session-hub` **0.1.0**.
 
+[0.1.8]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.8
 [0.1.7]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.7
 [0.1.6]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.6
 [0.1.5]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.5
