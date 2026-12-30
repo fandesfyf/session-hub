@@ -149,11 +149,11 @@ export function SetupView({
       </section>
 
       <section className="setup-section setup-group">
-        <div className="setup-group-header">
-          <div>
-            <h2 className="setup-section-title">{t("setup.serviceTitle")}</h2>
-            <p className="muted setup-section-desc">{t("setup.serviceDesc")}</p>
-          </div>
+        <div>
+          <h2 className="setup-section-title">{t("setup.serviceTitle")}</h2>
+          <p className="muted setup-section-desc">{t("setup.serviceDesc")}</p>
+        </div>
+        <div className="setup-actions" style={{ flexWrap: "wrap", marginTop: 8 }}>
           <button
             type="button"
             className="btn btn-sm"
@@ -171,6 +171,46 @@ export function SetupView({
               ? t("setup.daemonRestarting")
               : t("setup.daemonRestart")}
           </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            title={t("setup.daemonUpdateTip")}
+            onClick={() => {
+              setInstalling("daemon-update");
+              send({ type: "daemon/update", requestId: nextRequestId() });
+              window.setTimeout(() => {
+                setInstalling((cur) => (cur === "daemon-update" ? null : cur));
+              }, 10_000);
+            }}
+            disabled={installing === "daemon-update"}
+          >
+            {installing === "daemon-update"
+              ? t("setup.daemonUpdating")
+              : t("setup.daemonUpdate")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            title={t("setup.daemonUninstallTip")}
+            onClick={() => {
+              setInstalling("daemon-uninstall");
+              send({ type: "daemon/uninstall", requestId: nextRequestId() });
+              window.setTimeout(() => {
+                setInstalling((cur) => (cur === "daemon-uninstall" ? null : cur));
+              }, 8_000);
+            }}
+            disabled={installing === "daemon-uninstall"}
+          >
+            {installing === "daemon-uninstall"
+              ? t("setup.daemonUninstalling")
+              : t("setup.daemonUninstall")}
+          </button>
+        </div>
+        <div className="setup-version-card" style={{ marginTop: 10, gap: 4 }}>
+          <span className="setup-guide-heading">{t("setup.serviceBoundaryTitle")}</span>
+          <span className="setup-guide-note">• {t("setup.serviceBoundary1")}</span>
+          <span className="setup-guide-note">• {t("setup.serviceBoundary2")}</span>
+          <span className="setup-guide-note">• {t("setup.serviceBoundary3")}</span>
         </div>
       </section>
 

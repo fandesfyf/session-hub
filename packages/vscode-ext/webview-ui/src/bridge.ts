@@ -201,6 +201,8 @@ export type UiExtensionMessage =
       requestId?: string;
     }
   | { type: "daemon/restart"; requestId?: string }
+  | { type: "daemon/update"; requestId?: string }
+  | { type: "daemon/uninstall"; requestId?: string }
   | { type: "daemon/reconnect"; requestId?: string }
   | {
       type: "setup/switch-shub";
