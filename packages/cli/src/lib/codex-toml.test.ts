@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeCodexConfigToml, sessionHubMcpTomlBlock } from "./codex-toml.js";
+import {
+  mergeCodexConfigToml,
+  removeSessionHubFromCodexToml,
+  sessionHubMcpTomlBlock,
+} from "./codex-toml.js";
 
 describe("codex config.toml merge", () => {
   it("appends session-hub block to empty file", () => {
@@ -57,5 +61,18 @@ x = 1
   it("preview block omits env when db path unset", () => {
     const block = sessionHubMcpTomlBlock({ command: "node", args: ["/e.js"] });
     expect(block).not.toContain(".env]");
+  });
+
+  it("removeSessionHubFromCodexToml strips session-hub sections only", () => {
+    const initial = `[keep]
+a = 1
+
+[mcp_servers.session-hub]
+command = "node"
+`;
+    const { text, changed } = removeSessionHubFromCodexToml(initial);
+    expect(changed).toBe(true);
+    expect(text).toContain("[keep]");
+    expect(text).not.toContain("session-hub");
   });
 });

@@ -97,3 +97,32 @@ export function mergeCodexConfigToml(
   const next = prefix ? `${prefix}\n\n${block}\n` : `${block}\n`;
   return { text: next, changed: next.trimEnd() !== existing.trimEnd() };
 }
+
+/** Remove Session Hub MCP sections from an existing Codex config.toml. */
+export function removeSessionHubFromCodexToml(existing: string): {
+  text: string;
+  changed: boolean;
+} {
+  if (!existing.trim()) {
+    return { text: "", changed: false };
+  }
+  const { preamble, sections } = parseTomlDocument(existing);
+  const kept = sections.filter((s) => !SESSION_HUB_SECTIONS.has(s.header));
+  if (kept.length === sections.length) {
+    return { text: existing, changed: false };
+  }
+  const prefixParts: string[] = [];
+  if (preamble.length > 0) {
+    prefixParts.push(preamble.join("\n").trimEnd());
+  }
+  const sectionText = kept
+    .map((s) => `[${s.header}]\n${s.lines.join("\n")}`.trimEnd())
+    .filter(Boolean)
+    .join("\n\n");
+  if (sectionText) {
+    prefixParts.push(sectionText);
+  }
+  const next = prefixParts.filter(Boolean).join("\n\n");
+  const text = next ? `${next}\n` : "";
+  return { text, changed: text.trimEnd() !== existing.trimEnd() };
+}

@@ -50,6 +50,9 @@ import {
 } from "./lib/output.js";
 import { requireSessionId } from "./lib/session-resolve.js";
 import { loadCliBuildInfo } from "./build-info.js";
+import { setupDaemonProcessLogging } from "./lib/daemon-log.js";
+import { stopDaemon } from "./lib/daemon-stop.js";
+import { uninstallSessionHub } from "./lib/uninstall.js";
 import { CLI_VERSION, printVersionLine } from "./version.js";
 
 export async function runCli(argv: string[]): Promise<number> {
@@ -117,6 +120,10 @@ export async function runCli(argv: string[]): Promise<number> {
         return cmdInstallSkill(args, json);
       case "doctor":
         return await cmdDoctor(args, json);
+      case "daemon":
+        return await cmdDaemon(args, json);
+      case "uninstall":
+        return await cmdUninstall(args, json);
       default:
         fail(`unknown command: ${cmd}`);
     }
@@ -140,7 +147,7 @@ Usage: shub <command> [options]
 Commands:
   reindex, list, search, context, show, grep, changes, timeline, usage
   meta, export, import, archive, fork, convert
-  serve, install-mcp, install-skill, doctor
+  serve, daemon, install-mcp, install-skill, uninstall, doctor
 
 Global: --json  --help  --version
 `);
@@ -164,6 +171,22 @@ Usage: shub install-skill [--target cursor|claude|codex|all] [--dry-run] [--json
 
   --target   Agent skill roots to update (default: all)
   --dry-run  Report destinations without copying
+`);
+      return true;
+    case "daemon":
+      process.stdout.write(`shub daemon — manage the background indexer daemon
+
+Usage: shub daemon stop [--json]
+
+  stop   Send SIGTERM to the recorded daemon pid; clear endpoint/lock files
+`);
+      return true;
+    case "uninstall":
+      process.stdout.write(`shub uninstall — remove MCP entries and bundled skills
+
+Usage: shub uninstall [--target cursor|claude|codex|all] [--purge-data] [--dry-run] [--json]
+
+  Stops the daemon first. Default keeps ~/.local/share/session-hub data unless --purge-data.
 `);
       return true;
     default:
@@ -656,7 +679,37 @@ async function cmdConvert(args: string[], json: boolean): Promise<number> {
   return 0;
 }
 
+async function cmdDaemon(args: string[], json: boolean): Promise<number> {
+  const sub = args[0];
+  if (sub !== "stop") {
+    fail(`unknown daemon subcommand: ${sub ?? "(none)"}. Try: shub daemon stop`);
+  }
+  const result = await stopDaemon();
+  const payload = {
+    stopped: result.stopped,
+    pid: result.pid,
+    was_alive: result.was_alive,
+    message: result.message,
+  };
+  emit(payload, json, () => result.message);
+  return 0;
+}
+
+async function cmdUninstall(args: string[], json: boolean): Promise<number> {
+  const target = parseInstallTarget(takeFlag(args, "--target") ?? "all");
+  const purgeData = hasFlag(args, "--purge-data");
+  const dryRun = hasFlag(args, "--dry-run");
+  const summary = await uninstallSessionHub({ target, purgeData, dryRun });
+  emit(summary, json, () =>
+    dryRun
+      ? `dry-run uninstall target=${target} (data kept unless --purge-data)`
+      : `uninstalled target=${target} data_purged=${summary.data_dir_purged}`,
+  );
+  return 0;
+}
+
 async function cmdServe(args: string[], json: boolean): Promise<number> {
+  setupDaemonProcessLogging();
   const port = takeOptionalNumber(args, "--port");
   const token = takeFlag(args, "--token");
   const watch = hasFlag(args, "--watch");
