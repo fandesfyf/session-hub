@@ -43,7 +43,7 @@ describe("installSkill", () => {
     if (fs.existsSync(handoff)) {
       expect(ids).toContain("session-handoff");
       const text = fs.readFileSync(handoff, "utf8");
-      expect(text).toMatch(/^---\nname:\s*session-handoff/m);
+      expect(text).toMatch(/^---\r?\nname:\s*session-handoff/m);
     }
   });
 });
