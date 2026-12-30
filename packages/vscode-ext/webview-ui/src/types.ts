@@ -229,11 +229,24 @@ export interface VersionTriple {
   buildDate?: string;
 }
 
+export type ShubChannel = "dev" | "release" | "custom" | "auto";
+
+export interface ShubChannelInfo {
+  channel: ShubChannel;
+  configuredPath: string;
+  activePath: string;
+  devAvailable: boolean;
+  devPath?: string;
+  releaseAvailable: boolean;
+  releasePath?: string;
+}
+
 export interface SetupVersionInfo {
   extension: VersionTriple;
   daemon: VersionTriple | null;
   daemonConnected: boolean;
   mismatch: boolean;
+  shubChannel?: ShubChannelInfo;
 }
 
 export interface SetupStatusPayload {

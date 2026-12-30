@@ -202,6 +202,11 @@ export type UiExtensionMessage =
     }
   | { type: "daemon/restart"; requestId?: string }
   | { type: "daemon/reconnect"; requestId?: string }
+  | {
+      type: "setup/switch-shub";
+      requestId?: string;
+      mode: "dev" | "release" | "auto";
+    }
   | { type: "agents/scan"; requestId?: string }
   | { type: "host/open-file"; requestId?: string; path: string }
   | { type: "quota/refresh"; requestId?: string; force?: boolean }

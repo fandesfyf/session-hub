@@ -240,8 +240,99 @@ export function SetupView({
                     : t("setup.versionDisconnected")}
               </span>
             </div>
-            {versionInfo?.mismatch ? (
-              <p className="setup-version-mismatch muted">{t("setup.versionMismatch")}</p>
+            {versionInfo?.shubChannel ? (
+              <div className="setup-version-row" style={{ flexWrap: "wrap", gap: 6 }}>
+                <span className="setup-version-label">{t("setup.shubSourceLabel")}</span>
+                <span className="setup-version-value" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  <span>{t(`setup.shubChannel.${versionInfo.shubChannel.channel}`)}</span>
+                  <code className="setup-path" style={{ maxWidth: 320 }}>
+                    {versionInfo.shubChannel.activePath || "—"}
+                  </code>
+                </span>
+              </div>
+            ) : null}
+            {versionInfo?.mismatch && versionInfo.daemon ? (
+              <p className="setup-version-mismatch muted">
+                {versionInfo.extension.version !== versionInfo.daemon.version
+                  ? t("setup.versionDiffVer", {
+                      ext: versionInfo.extension.version,
+                      daemon: versionInfo.daemon.version,
+                    })
+                  : t("setup.versionDiffCommit", {
+                      ext: versionInfo.extension.commit ?? "?",
+                      daemon: versionInfo.daemon.commit ?? "?",
+                    })}
+                {" — "}
+                {t("setup.versionMismatch")}
+              </p>
+            ) : null}
+            {versionInfo?.shubChannel ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
+                <div className="setup-actions" style={{ flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={
+                      !versionInfo.shubChannel.devAvailable ||
+                      versionInfo.shubChannel.channel === "dev"
+                    }
+                    title={
+                      versionInfo.shubChannel.devAvailable
+                        ? versionInfo.shubChannel.devPath
+                        : t("setup.shubNoDev")
+                    }
+                    onClick={() =>
+                      send({
+                        type: "setup/switch-shub",
+                        requestId: nextRequestId(),
+                        mode: "dev",
+                      })
+                    }
+                  >
+                    {t("setup.shubSwitchDev")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={
+                      !versionInfo.shubChannel.releaseAvailable ||
+                      versionInfo.shubChannel.channel === "release"
+                    }
+                    title={
+                      versionInfo.shubChannel.releaseAvailable
+                        ? versionInfo.shubChannel.releasePath
+                        : t("setup.shubNoRelease")
+                    }
+                    onClick={() =>
+                      send({
+                        type: "setup/switch-shub",
+                        requestId: nextRequestId(),
+                        mode: "release",
+                      })
+                    }
+                  >
+                    {t("setup.shubSwitchRelease")}
+                  </button>
+                  {versionInfo.shubChannel.configuredPath ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        send({
+                          type: "setup/switch-shub",
+                          requestId: nextRequestId(),
+                          mode: "auto",
+                        })
+                      }
+                    >
+                      {t("setup.shubSwitchAuto")}
+                    </button>
+                  ) : null}
+                </div>
+                <span className="muted" style={{ fontSize: 11.5 }}>
+                  {t("setup.shubSwitchHint")}
+                </span>
+              </div>
             ) : null}
           </div>
         </section>
