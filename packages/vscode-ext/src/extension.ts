@@ -105,7 +105,11 @@ export function activate(context: vscode.ExtensionContext): void {
     },
     (e: unknown) => {
       if (isShubMissingError(e)) {
-        void promptInstallShubInTerminal(context, extensionMeta.version);
+        void promptInstallShubInTerminal(context, extensionMeta.version, async () => {
+          await daemon.restart();
+          sidebarProvider.refresh();
+          void statusBar.refresh();
+        });
         return;
       }
       const msg = e instanceof Error ? e.message : String(e);

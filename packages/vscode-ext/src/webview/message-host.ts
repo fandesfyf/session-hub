@@ -41,6 +41,10 @@ import {
   type EnrichedSessionRow,
 } from "./sessions-enrich.js";
 import { getExtensionBuildMeta } from "../ext-build-meta.js";
+import {
+  installShubWithProgress,
+  uninstallShubWithProgress,
+} from "../lib/shub-install-prompt.js";
 import { resolveShub } from "../lib/shub-cli.js";
 import { inspectShubChannel } from "./shub-channel.js";
 import {
@@ -475,6 +479,47 @@ export class SessionHubMessageHost {
           type: "ui/toast",
           requestId: msg.requestId,
           message: `已切换 sessionHub.shubPath → ${label} 并重启守护进程`,
+        });
+        await this.postSetupStatus(msg.requestId);
+        break;
+      }
+      case "daemon/update": {
+        const extMeta = getExtensionBuildMeta();
+        const ok = await installShubWithProgress(extMeta.version, async () => {
+          await this.deps.daemon.restart();
+        });
+        this.deps.post({
+          type: "ready",
+          daemonConnected: ok,
+          requestId: msg.requestId,
+          mode: this.deps.mode,
+          locale: vscode.env.language,
+        });
+        await this.postSetupStatus(msg.requestId);
+        break;
+      }
+      case "daemon/uninstall": {
+        const isZh = (vscode.env.language ?? "").toLowerCase().startsWith("zh");
+        const confirmLabel = isZh ? "确认卸载" : "Uninstall";
+        const ok = await vscode.window.showWarningMessage(
+          isZh
+            ? "确定停止后台服务并卸载全局 @session-hub/cli 与 @session-hub/mcp-server？本地历史索引会保留。"
+            : "Stop the daemon and uninstall global @session-hub/cli & @session-hub/mcp-server? Local index data will be preserved.",
+          { modal: true },
+          confirmLabel,
+        );
+        if (ok !== confirmLabel) {
+          break;
+        }
+        await uninstallShubWithProgress(async () => {
+          await this.deps.daemon.stop();
+        });
+        this.deps.post({
+          type: "ready",
+          daemonConnected: false,
+          requestId: msg.requestId,
+          mode: this.deps.mode,
+          locale: vscode.env.language,
         });
         await this.postSetupStatus(msg.requestId);
         break;

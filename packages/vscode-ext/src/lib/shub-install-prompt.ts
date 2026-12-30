@@ -1,12 +1,22 @@
+import { spawn } from "node:child_process";
 import * as vscode from "vscode";
 import type { VersionTriple } from "@session-hub/core";
 
 const DISMISS_KEY = "sessionHub.dismissShubInstallPrompt";
 
-export function installShubCommand(version?: string): string {
+export function installShubArgs(version?: string): string[] {
   const clean = version?.trim();
   const suffix = clean && /^\d+\.\d+\.\d+/.test(clean) ? `@${clean}` : "";
-  return `npm install -g @session-hub/cli${suffix} @session-hub/mcp-server${suffix}`;
+  return [
+    "install",
+    "-g",
+    `@session-hub/cli${suffix}`,
+    `@session-hub/mcp-server${suffix}`,
+  ];
+}
+
+export function installShubCommand(version?: string): string {
+  return `npm ${installShubArgs(version).join(" ")}`;
 }
 
 export function isShubMissingError(err: unknown): boolean {
@@ -23,11 +33,164 @@ export function isShubMissingError(err: unknown): boolean {
   );
 }
 
-function runInstallInTerminal(version: string): void {
-  const term = vscode.window.createTerminal("Session Hub Setup");
-  term.show(true);
-  // Explicit user click authorizes executing the exact pinned npm install command.
-  term.sendText(installShubCommand(version), true);
+function runNpm(args: string[]): Promise<{ code: number; output: string }> {
+  return new Promise((resolve) => {
+    const cmd = process.platform === "win32" ? "npm.cmd" : "npm";
+    const child = spawn(cmd, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      shell: process.platform === "win32",
+    });
+    let output = "";
+    child.stdout?.on("data", (chunk: Buffer) => {
+      output += chunk.toString("utf8");
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      output += chunk.toString("utf8");
+    });
+    child.on("error", (err) => {
+      resolve({ code: 1, output: err.message });
+    });
+    child.on("close", (code) => {
+      resolve({ code: code ?? 1, output: output.trim() });
+    });
+  });
+}
+
+function isZhLocale(): boolean {
+  return (vscode.env.language ?? "").toLowerCase().startsWith("zh");
+}
+
+function showFailureOutput(title: string, output: string): void {
+  const ch = vscode.window.createOutputChannel("Session Hub Setup");
+  ch.appendLine(`=== ${title} ===`);
+  ch.appendLine(output || "(no output)");
+  ch.show(true);
+}
+
+export async function installShubWithProgress(
+  version: string,
+  onAfterInstall?: () => Promise<void>,
+): Promise<boolean> {
+  const isZh = isZhLocale();
+  const clean = version.trim();
+  const label = clean ? `v${clean}` : "";
+  const ok = await vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Notification,
+      title: isZh
+        ? `Session Hub：正在安装后台组件 ${label}`
+        : `Session Hub: Installing backend ${label}`,
+      cancellable: false,
+    },
+    async (progress) => {
+      progress.report({
+        message: isZh
+          ? "正在下载 @session-hub/cli 与 mcp-server…"
+          : "Downloading @session-hub/cli & mcp-server…",
+        increment: 20,
+      });
+      const res = await runNpm(installShubArgs(version));
+      if (res.code !== 0) {
+        const viewBtn = isZh ? "查看日志" : "View Log";
+        const msg = isZh
+          ? `后台组件安装失败（退出码 ${res.code}）`
+          : `Backend installation failed (exit ${res.code})`;
+        void vscode.window.showErrorMessage(msg, viewBtn).then((choice) => {
+          if (choice === viewBtn) {
+            showFailureOutput(msg, res.output);
+          }
+        });
+        return false;
+      }
+      if (onAfterInstall) {
+        progress.report({
+          message: isZh ? "正在启动后台服务…" : "Starting background service…",
+          increment: 60,
+        });
+        try {
+          await onAfterInstall();
+        } catch {
+          /* ignore restart error; user can reload or inspect status */
+        }
+      }
+      progress.report({
+        message: isZh ? "完成" : "Done",
+        increment: 20,
+      });
+      return true;
+    },
+  );
+  if (ok) {
+    void vscode.window.showInformationMessage(
+      isZh
+        ? `Session Hub 后台组件 ${label} 已安装并启动`
+        : `Session Hub backend ${label} installed and started`,
+    );
+  }
+  return ok;
+}
+
+export async function uninstallShubWithProgress(
+  onBeforeUninstall?: () => Promise<void>,
+): Promise<boolean> {
+  const isZh = isZhLocale();
+  const ok = await vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Notification,
+      title: isZh
+        ? "Session Hub：正在卸载后台组件"
+        : "Session Hub: Uninstalling backend",
+      cancellable: false,
+    },
+    async (progress) => {
+      if (onBeforeUninstall) {
+        progress.report({
+          message: isZh ? "正在停止后台服务…" : "Stopping background service…",
+          increment: 30,
+        });
+        try {
+          await onBeforeUninstall();
+        } catch {
+          /* continue uninstall even if daemon wasn't running */
+        }
+      }
+      progress.report({
+        message: isZh ? "正在移除全局 npm 包…" : "Removing global npm packages…",
+        increment: 50,
+      });
+      const res = await runNpm([
+        "uninstall",
+        "-g",
+        "@session-hub/cli",
+        "@session-hub/mcp-server",
+      ]);
+      if (res.code !== 0) {
+        const viewBtn = isZh ? "查看日志" : "View Log";
+        const msg = isZh
+          ? `后台组件卸载失败（退出码 ${res.code}）`
+          : `Backend uninstall failed (exit ${res.code})`;
+        void vscode.window.showErrorMessage(msg, viewBtn).then((choice) => {
+          if (choice === viewBtn) {
+            showFailureOutput(msg, res.output);
+          }
+        });
+        return false;
+      }
+      progress.report({
+        message: isZh ? "完成" : "Done",
+        increment: 20,
+      });
+      return true;
+    },
+  );
+  if (ok) {
+    void vscode.window.showInformationMessage(
+      isZh
+        ? "已卸载全局后台组件（本地历史索引 ~/.local/share/session-hub 已保留）"
+        : "Global backend packages removed (local index ~/.local/share/session-hub preserved)",
+    );
+  }
+  return ok;
 }
 
 let promptedMissingThisSession = false;
@@ -36,18 +199,19 @@ let promptedMismatchThisSession = false;
 export async function promptInstallShubInTerminal(
   context: vscode.ExtensionContext,
   extensionVersion: string,
+  onAfterInstall?: () => Promise<void>,
 ): Promise<void> {
   if (promptedMissingThisSession || context.globalState.get<boolean>(DISMISS_KEY)) {
     return;
   }
   promptedMissingThisSession = true;
-  const isZh = (vscode.env.language ?? "").toLowerCase().startsWith("zh");
+  const isZh = isZhLocale();
   const message = isZh
-    ? `未找到 shub CLI。是否自动安装发行版 v${extensionVersion}（@session-hub/cli 与 @session-hub/mcp-server）？`
-    : `shub CLI not found. Install matching release v${extensionVersion} (@session-hub/cli & @session-hub/mcp-server) now?`;
-  const installBtn = isZh ? "自动安装发行版" : "Install release";
-  const settingsBtn = isZh ? "设置 shubPath" : "Configure shubPath";
-  const dismissBtn = isZh ? "不再提示" : "Don't ask again";
+    ? `Session Hub 需要必备后台组件（v${extensionVersion}）提供本地索引与查询服务，是否立即安装？`
+    : `Session Hub requires its local backend (v${extensionVersion}) for indexing and search. Install now?`;
+  const installBtn = isZh ? "安装" : "Install";
+  const settingsBtn = isZh ? "设置路径" : "Set Path";
+  const dismissBtn = isZh ? "暂不" : "Dismiss";
 
   const choice = await vscode.window.showWarningMessage(
     message,
@@ -56,7 +220,7 @@ export async function promptInstallShubInTerminal(
     dismissBtn,
   );
   if (choice === installBtn) {
-    runInstallInTerminal(extensionVersion);
+    await installShubWithProgress(extensionVersion, onAfterInstall);
   } else if (choice === settingsBtn) {
     await vscode.commands.executeCommand(
       "workbench.action.openSettings",
@@ -76,12 +240,12 @@ export async function promptVersionMismatch(
     return;
   }
   promptedMismatchThisSession = true;
-  const isZh = (vscode.env.language ?? "").toLowerCase().startsWith("zh");
+  const isZh = isZhLocale();
   const message = isZh
-    ? `Session Hub 插件版本（${extension.version}）与守护进程版本（${daemon.version}）不一致。是否安装同步发行版 v${extension.version} 或重启守护进程？`
-    : `Session Hub extension (${extension.version}) and daemon (${daemon.version}) versions differ. Install matching release v${extension.version} or restart the daemon?`;
-  const updateBtn = isZh ? `安装 v${extension.version}` : `Install v${extension.version}`;
-  const restartBtn = isZh ? "重启守护进程" : "Restart daemon";
+    ? `后台组件版本（${daemon.version}）与插件（${extension.version}）不一致，是否更新？`
+    : `Backend version (${daemon.version}) differs from extension (${extension.version}). Update now?`;
+  const updateBtn = isZh ? "更新" : "Update";
+  const restartBtn = isZh ? "重启" : "Restart";
   const ignoreBtn = isZh ? "忽略" : "Ignore";
 
   const choice = await vscode.window.showWarningMessage(
@@ -91,7 +255,7 @@ export async function promptVersionMismatch(
     ignoreBtn,
   );
   if (choice === updateBtn) {
-    runInstallInTerminal(extension.version);
+    await installShubWithProgress(extension.version, onRestartDaemon);
   } else if (choice === restartBtn) {
     await onRestartDaemon();
   }

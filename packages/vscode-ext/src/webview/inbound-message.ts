@@ -79,6 +79,8 @@ export type UiExtensionMessage =
     }
   | { type: "setup/install-all"; requestId?: string }
   | { type: "daemon/restart"; requestId?: string }
+  | { type: "daemon/update"; requestId?: string }
+  | { type: "daemon/uninstall"; requestId?: string }
   | { type: "daemon/reconnect"; requestId?: string }
   | {
       type: "setup/switch-shub";
@@ -235,6 +237,10 @@ export function parseInboundWebviewMessage(raw: unknown): ParsedInbound {
         return { kind: "extension", message: { type: "setup/install-all", requestId } };
       case "daemon/restart":
         return { kind: "extension", message: { type: "daemon/restart", requestId } };
+      case "daemon/update":
+        return { kind: "extension", message: { type: "daemon/update", requestId } };
+      case "daemon/uninstall":
+        return { kind: "extension", message: { type: "daemon/uninstall", requestId } };
       case "setup/switch-shub": {
         const mode = o.mode;
         if (mode === "dev" || mode === "release" || mode === "auto") {
