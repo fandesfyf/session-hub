@@ -762,8 +762,9 @@ function cmdInstallMcp(args: string[], json: boolean): number {
 
 function cmdInstallSkill(args: string[], json: boolean): number {
   const target = parseInstallTarget(takeFlag(args, "--target") ?? "all");
+  const skill = takeFlag(args, "--skill");
   const dryRun = hasFlag(args, "--dry-run");
-  const results = installSkill(target, dryRun);
+  const results = installSkill(target, dryRun, skill);
   emit({ results }, json);
   return 0;
 }

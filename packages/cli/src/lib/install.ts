@@ -265,8 +265,17 @@ function skillDestFor(
 export function installSkill(
   target: InstallTarget,
   dryRun: boolean,
+  onlySkill?: string,
 ): Array<{ skill: string; target: string; dest: string; copied: boolean }> {
-  const skillIds = listBundledSkillIds();
+  const allSkillIds = listBundledSkillIds();
+  const skillIds = onlySkill
+    ? allSkillIds.filter((id) => id === onlySkill)
+    : allSkillIds;
+  if (onlySkill && skillIds.length === 0) {
+    throw new Error(
+      `Unknown skill "${onlySkill}". Available: ${allSkillIds.join(", ")}`,
+    );
+  }
   const targets =
     target === "all"
       ? (["cursor", "claude", "codex"] as const)
