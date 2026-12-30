@@ -2,7 +2,7 @@
   "name": "session-hub",
   "displayName": "Session Hub",
   "description": "%sessionHub.description%",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "publisher": "session-hub",
   "license": "Apache-2.0",
   "icon": "media/icon.png",

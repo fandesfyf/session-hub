@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.9] - 2026-12-30
+
+### Added & Improved
+
+- **Progress-bar backend installer & formal prompts**: replaced terminal popup with a smooth `withProgress` notification bar for installing/updating/uninstalling `@session-hub/cli` & `@session-hub/mcp-server` with concise, non-truncated buttons.
+- **Settings service controls & security note**: added **Update backend** and **Uninstall backend** buttons plus explicit security & boundary notes inside Settings (`SetupView.tsx`).
+- **First-run MCP & Skills onboarding**: after daemon startup and version check, prompts to install MCP & Skills if none are configured yet across Cursor, Claude Desktop, and Codex.
+- **Accurate `shub` path display**: resolved bare `"shub"` to its real executable path on `PATH` in `shub-channel.ts` so Settings shows the true source (`release`) and full path.
+
 ## [0.1.8] - 2026-12-30
 
 ### Added & Fixed
@@ -97,6 +106,7 @@ First stable release of **session-hub**: local, offline, cross-CLI AI coding ses
 
 - `@session-hub/core`, `@session-hub/cli`, `@session-hub/mcp-server`, and marketplace VSIX `session-hub` **0.1.0**.
 
+[0.1.9]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.9
 [0.1.8]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.8
 [0.1.7]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.7
 [0.1.6]: https://github.com/fandesfyf/session-hub/releases/tag/v0.1.6
